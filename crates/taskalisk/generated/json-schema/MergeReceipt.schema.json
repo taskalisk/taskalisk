@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flyingrobots.dev/taskalisk/schemas/MergeReceipt",
+  "title": "MergeReceipt",
+  "type": "object",
+  "required": [
+    "schema",
+    "profile",
+    "evaluator_semantics",
+    "result_kind",
+    "subject_id",
+    "policy_id",
+    "policy_digest",
+    "evidence_manifest_digest",
+    "evaluation_input_digest",
+    "ordinary_eligibility",
+    "effective_eligibility"
+  ],
+  "properties": {
+    "schema": {
+      "type": "string"
+    },
+    "profile": {
+      "type": "string"
+    },
+    "evaluator_semantics": {
+      "type": "string"
+    },
+    "result_kind": {
+      "type": "string"
+    },
+    "subject_id": {
+      "type": "string"
+    },
+    "policy_id": {
+      "type": "string"
+    },
+    "policy_digest": {
+      "type": "string"
+    },
+    "evidence_manifest_digest": {
+      "type": "string"
+    },
+    "evaluation_input_digest": {
+      "type": "string"
+    },
+    "ordinary_eligibility": {
+      "type": "boolean"
+    },
+    "effective_eligibility": {
+      "type": "boolean"
+    }
+  }
+}

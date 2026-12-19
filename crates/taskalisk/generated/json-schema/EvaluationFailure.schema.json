@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flyingrobots.dev/taskalisk/schemas/EvaluationFailure",
+  "title": "EvaluationFailure",
+  "type": "object",
+  "required": [
+    "kind",
+    "detail"
+  ],
+  "properties": {
+    "kind": {
+      "type": "string"
+    },
+    "detail": {
+      "type": "string"
+    }
+  }
+}

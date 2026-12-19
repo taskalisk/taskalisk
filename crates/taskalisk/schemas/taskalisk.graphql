@@ -1,0 +1,161 @@
+schema @cliTool(
+  name: "taskalisk"
+  version: "0.1.0"
+  intent: "Decide merge admission for one pull request at the exact expected head"
+) {
+  query: Query
+}
+
+type Query {
+  version: String!
+}
+
+directive @cliTool(name: String!, version: String!, intent: String!) on SCHEMA
+directive @cliCommand(
+  name: String!
+  intent: String!
+  idempotent: Boolean!
+  network: Boolean!
+  emits: [String!]! = []
+) on INPUT_OBJECT
+directive @pos(index: Int!, rest: Boolean = false) on INPUT_FIELD_DEFINITION
+directive @flag(name: String!, short: String) on INPUT_FIELD_DEFINITION
+directive @cliResult(id: String!, version: String!) on OBJECT
+
+"""Decide merge admission for one pull request at the exact expected head."""
+input AdmitArgs @cliCommand(
+  name: "admit"
+  intent: "Decide merge admission for one pull request at the exact expected head"
+  idempotent: true
+  network: true
+  emits: ["MergeAdmission"]
+) {
+  pullRequest: String! @pos(index: 0)
+  head: String! @flag(name: "--head")
+  trust: [String!] @flag(name: "--trust")
+  requireReviewer: [String!] @flag(name: "--require-reviewer")
+  check: [String!] @flag(name: "--check")
+  axioShadowDir: String @flag(name: "--axio-shadow-dir")
+  axioBin: String @flag(name: "--axio-bin")
+  axioTimeoutMs: Int @flag(name: "--axio-timeout-ms")
+}
+
+type MergeAdmission @cliResult(id: "taskalisk.merge_admission", version: "1.0.0") {
+  admitted: Boolean!
+}
+
+enum CollectionState {
+  complete
+  incomplete
+}
+
+enum CiOutcome {
+  success
+  failure
+  pending
+}
+
+type Subject {
+  id: String!
+  repository: String!
+  pull_request: Int!
+  target: String!
+  base: String!
+  head: String!
+  integration: String!
+}
+
+type Observation {
+  identity: String!
+  obligation: String!
+  producer: String!
+  repository: String!
+  pull_request: Int!
+  target: String!
+  base: String!
+  head: String!
+  integration: String!
+  attempt: Int!
+  tick: Int!
+  collection: CollectionState!
+  outcome: String!
+}
+
+type ObligationSpec {
+  id: String!
+  producer: String!
+  positive_outcomes: [String!]!
+  adverse_outcomes: [String!]!
+}
+
+type ShadowPolicy {
+  id: String!
+  semantics: String!
+  required: [String!]!
+  trusted_ci: [String!]!
+  trusted_review: [String!]!
+  roster: [ObligationSpec!]!
+}
+
+type MergeBundle {
+  schema: String!
+  subject: Subject!
+  policy: ShadowPolicy!
+  observations: [Observation!]!
+  collection_complete: Boolean!
+}
+
+type MergeReceipt {
+  schema: String!
+  profile: String!
+  evaluator_semantics: String!
+  result_kind: String!
+  subject_id: String!
+  policy_id: String!
+  policy_digest: String!
+  evidence_manifest_digest: String!
+  evaluation_input_digest: String!
+  ordinary_eligibility: Boolean!
+  effective_eligibility: Boolean!
+}
+
+type EvaluationError {
+  schema: String!
+  evaluator_semantics: String!
+  result_kind: String!
+  error_category: String!
+  reason: String!
+}
+
+type EvaluationFailure {
+  kind: String!
+  detail: String!
+}
+
+union Evaluation = MergeReceipt | EvaluationError | EvaluationFailure
+
+type ShadowAudit {
+  schema: String!
+  authorizes_merge: Boolean!
+  authoritative_eligible: Boolean!
+  pull_request: String!
+  repository: String!
+  pull_request_number: Int!
+  target: String!
+  base_sha: String
+  expected_head: String!
+  head_sha: String!
+  head_now_sha: String!
+  integration_sha: String
+  collection_complete: Boolean!
+  legacy_eligible: Boolean!
+  legacy_refusals: [String!]!
+  axio_bundle_file: String!
+  axio_eligible: Boolean
+  axio_ordinary_eligible: Boolean
+  axio_subject_id: String
+  axio_policy_id: String
+  classification: String!
+  detail: String
+  axio_receipt: MergeReceipt
+}

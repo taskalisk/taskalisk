@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flyingrobots.dev/taskalisk/schemas/MergeBundle",
+  "title": "MergeBundle",
+  "type": "object",
+  "required": [
+    "schema",
+    "subject",
+    "policy",
+    "observations",
+    "collection_complete"
+  ],
+  "properties": {
+    "schema": {
+      "type": "string"
+    },
+    "subject": {
+      "$ref": "https://flyingrobots.dev/taskalisk/schemas/Subject"
+    },
+    "policy": {
+      "$ref": "https://flyingrobots.dev/taskalisk/schemas/ShadowPolicy"
+    },
+    "observations": {
+      "type": "array",
+      "items": {
+        "$ref": "https://flyingrobots.dev/taskalisk/schemas/Observation"
+      }
+    },
+    "collection_complete": {
+      "type": "boolean"
+    }
+  }
+}

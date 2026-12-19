@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flyingrobots.dev/taskalisk/schemas/ShadowPolicy",
+  "title": "ShadowPolicy",
+  "type": "object",
+  "required": [
+    "id",
+    "semantics",
+    "required",
+    "trusted_ci",
+    "trusted_review",
+    "roster"
+  ],
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "semantics": {
+      "type": "string"
+    },
+    "required": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "trusted_ci": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "trusted_review": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "roster": {
+      "type": "array",
+      "items": {
+        "$ref": "https://flyingrobots.dev/taskalisk/schemas/ObligationSpec"
+      }
+    }
+  }
+}
