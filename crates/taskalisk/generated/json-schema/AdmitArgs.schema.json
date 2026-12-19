@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flyingrobots.dev/taskalisk/schemas/AdmitArgs",
+  "title": "AdmitArgs",
+  "description": "Decide merge admission for one pull request at the exact expected head.",
+  "type": "object",
+  "required": [
+    "pullRequest",
+    "head"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "pullRequest": {
+      "type": "string"
+    },
+    "head": {
+      "type": "string"
+    },
+    "trust": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "allOf": [
+            {
+              "type": "string"
+            },
+            {
+              "not": {
+                "type": [
+                  "null",
+                  "array"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "requireReviewer": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "allOf": [
+            {
+              "type": "string"
+            },
+            {
+              "not": {
+                "type": [
+                  "null",
+                  "array"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "check": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "allOf": [
+            {
+              "type": "string"
+            },
+            {
+              "not": {
+                "type": [
+                  "null",
+                  "array"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "axioShadowDir": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "axioBin": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "axioTimeoutMs": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  }
+}
