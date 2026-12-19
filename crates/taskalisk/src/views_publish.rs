@@ -18,8 +18,8 @@ use crate::render::{self, Display};
 use crate::view_comments::{self, Comment, Input, RENDERER, Refusal};
 use crate::views_enroll::{self, Enrollment, Inventory};
 use crate::views_ledger::{
-    Digest, IntentDecision, Ledger, LedgerError, ProfileIdentity, Publication, RendererIdentity,
-    RunIdentity, STATE_REF, Settlement,
+    BASELINE_REF, Digest, IntentDecision, Ledger, LedgerError, ProfileIdentity, Publication,
+    RendererIdentity, RunIdentity, STATE_REF, Settlement,
 };
 
 /// The subcommand.
@@ -1138,6 +1138,27 @@ fn push_ledger(dir: &Path) -> Result<(), String> {
     git(
         dir,
         &["push", "-q", REMOTE, &format!("{STATE_REF}:{STATE_REF}")],
+    )?;
+    // The publisher pushes the baseline after the state branch, so a later
+    // open can refuse a remote rewind. A missing local baseline after a
+    // published state tip is unverified evidence, not a skipped push.
+    let baseline = git(
+        dir,
+        &["for-each-ref", "--format=%(objectname)", BASELINE_REF],
+    )?;
+    if baseline.trim().is_empty() {
+        return Err(format!(
+            "{BASELINE_REF} is missing after {STATE_REF} was published"
+        ));
+    }
+    git(
+        dir,
+        &[
+            "push",
+            "-q",
+            REMOTE,
+            &format!("{BASELINE_REF}:{BASELINE_REF}"),
+        ],
     )?;
     Ok(())
 }
