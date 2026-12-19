@@ -199,6 +199,37 @@ test("a compatible filter stays and a hidden selection explains the cleared filt
   assert.match(await page.locator("[data-explorer-filter-note]").innerText(), /cleared|filter/i);
 });
 
+test("applying a filter that hides the selected issue reveals that card", async t => {
+  const page = await open(t);
+  await remount(page, await sevenNode(page));
+  await node(page, "issue:o/r#5").click();
+  await page.getByRole("button", { name: "Show open issues" }).click();
+  assert.equal((await frame(page)).selected, "o/r#5");
+  assert.equal(await node(page, "issue:o/r#5").count(), 1);
+  assert.match(await page.locator("[data-explorer-filter-note]").innerText(), /cleared|filter/i);
+});
+
+test("search that excludes the selected title reveals that card", async t => {
+  const page = await open(t);
+  await remount(page, await sevenNode(page));
+  await node(page, "issue:o/r#5").click();
+  await page.getByRole("searchbox", { name: "Search issues" }).fill("Root capture");
+  assert.equal((await frame(page)).selected, "o/r#5");
+  assert.equal(await node(page, "issue:o/r#5").count(), 1);
+  assert.match(await page.locator("[data-explorer-filter-note]").innerText(), /cleared|filter/i);
+});
+
+test("choosing the already selected hidden issue reveals that card", async t => {
+  const page = await open(t);
+  await remount(page, await sevenNode(page));
+  await node(page, "issue:o/r#5").click();
+  await page.getByRole("button", { name: "Show open issues" }).click();
+  await page.keyboard.press("/");
+  await node(page, "choice:o/r#5").click();
+  assert.equal((await frame(page)).selected, "o/r#5");
+  assert.equal(await node(page, "issue:o/r#5").count(), 1);
+});
+
 test("search keeps matching cards and preserves the selected issue", async t => {
   const page = await open(t);
   await remount(page, await sevenNode(page));
