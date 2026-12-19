@@ -41,8 +41,8 @@ The [shared frame](../README.md#explorer-input-frame) owns selection, overlays a
 | Control | What to check |
 | --- | --- |
 | Issue cards | Use `h`, `j`, `k`, `l` or the arrows to move focus in document order. `Enter` or `Space` activates a focused button. On a phone, scroll the inspector below the cards in portrait or beside them in landscape. |
-| **Search issues** | Type in the footer field to keep matching cards. A compatible filter stays when you select a visible card. |
-| **Show open issues** | Hide blocked cards. Selecting a hidden issue clears the filter and explains that change. |
+| **Search issues** | Type in the footer field to keep matching cards. A compatible filter stays when you select a visible card. A query that would hide the selected card is cleared and explained. |
+| **Show open issues** | Hide blocked cards. Selecting a hidden issue, or applying a filter that would hide the current selection, clears the filter and explains that change. |
 | **Group by workstream** | Toggle grouping between milestone and workstream. The selected issue stays selected. |
 | **Zoom in**, **Zoom out**, **Fit** | Change the viewport scale. **Fit** shows the whole graph. Selecting an off-screen card brings it back into view. |
 | **Isolate connections** | Keep the selected issue and its declared neighbours. |

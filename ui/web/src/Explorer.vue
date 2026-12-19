@@ -106,22 +106,27 @@ function measureCompact() {
   compact.value = window.innerHeight < 420;
 }
 
-function clearIncompatible(issueId: string | null) {
-  if (!issueId) return;
+function hiddenByLocalFilter(issueId: string | null) {
+  if (!issueId) return false;
   const row = screen.value.fields.get("issue:" + issueId);
-  if (!row) return;
+  if (!row || host.frame.hidden.includes(issueId)) return false;
   const node = nodes.value.get(issueId);
-  const hidden = (openOnly.value && row.facts.state !== "open")
-    || !matchesQuery(row, node, query.value);
-  if (!hidden) return;
+  const related = isolate.value ? neighbours(host.frame, issueId) : null;
+  return (openOnly.value && row.facts.state !== "open")
+    || !matchesQuery(row, node, query.value)
+    || Boolean(related && !related.has(issueId));
+}
+
+function revealSelected(issueId: string | null) {
+  if (!hiddenByLocalFilter(issueId)) return;
   openOnly.value = false;
   query.value = "";
   isolate.value = false;
   filterNote.value = "Cleared the filter to reveal the selected issue.";
 }
 
-watch(selectedId, async issueId => {
-  clearIncompatible(issueId);
+watch([selectedId, openOnly, query, isolate], async ([issueId]) => {
+  revealSelected(issueId);
   await nextTick();
   canvas.value?.reveal(issueId);
 });
