@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useEventListener, usePreferredDark } from "@vueuse/core";
-import { Button as Press } from "@ui-sdk/vue/button";
 import {
-  Check, CircleCheck, CircleDot, Layers, LockKeyhole, Monitor, Moon, Network, PanelRight, Sun, Waypoints,
+  Check, Layers, Monitor, Moon, Network, PanelRight, Sun, Waypoints,
 } from "@lucide/vue";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,14 +13,20 @@ import {
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { Separator } from "@/components/ui/separator";
+import GraphCanvas from "@/components/graph/GraphCanvas.vue";
 import type { Host } from "./host";
+import {
+  graphNodes, matchesQuery, neighbours, type GroupBy,
+} from "./graph-layout";
 import { reference, type Field } from "./scene";
 import { navigate } from "./keyboard";
 import Findings from "./Findings.vue";
 import Overlays from "./Overlays.vue";
 import Keys from "./Keys.vue";
+import IssueCard from "./IssueCard.vue";
 
 const { host } = defineProps<{ host: Host }>();
 const screen = host.screen;
@@ -44,8 +49,98 @@ const palette = computed(() => screen.value.hints.filter(hint => hint.facts.key 
 const toolbar = computed(() => screen.value.hints.filter(hint => ["v", "d", "?"].includes(String(hint.facts.key))));
 const rest = computed(() => screen.value.hints.filter(hint => !toolbar.value.includes(hint) && !palette.value.includes(hint)));
 const title = (row: Field) => row.label.split(" · ").slice(row.facts.state ? 2 : 1).join(" · ");
-const symbols = new Map([["open", CircleDot], ["blocked", LockKeyhole], ["done", CircleCheck]]);
-const statusColor = (state: unknown) => state === "blocked" ? "text-destructive" : "text-primary";
+
+const query = ref("");
+const openOnly = ref(false);
+const isolate = ref(false);
+const groupBy = ref<GroupBy>("milestone");
+const zoom = ref(1);
+const filterNote = ref("");
+const compact = ref(false);
+const canvas = ref<{ fit: () => number; reveal: (id: string | null) => void } | null>(null);
+const selectedId = computed(() => {
+  screen.value;
+  return host.frame.selected;
+});
+const graphBoard = computed(() => {
+  screen.value;
+  return host.frame.observation.kind === "graph";
+});
+const spatial = computed(() => {
+  screen.value;
+  return !compact.value && graphBoard.value && host.frame.view === "graph"
+    && host.frame.panes.graph === "viewport";
+});
+const nodes = computed(() => {
+  screen.value;
+  return graphNodes(host.frame);
+});
+const captureCount = computed(() => {
+  screen.value;
+  const observation = host.frame.observation;
+  return observation.kind === "graph" ? observation.nodes.length : observation.issues.length;
+});
+const visibleRows = computed(() => {
+  const hidden = new Set(host.frame.hidden);
+  const related = isolate.value && host.frame.selected ? neighbours(host.frame, host.frame.selected) : null;
+  return screen.value.lanes.flatMap(group => group.rows).filter(row => {
+    const id = String(row.facts.issueId);
+    const node = nodes.value.get(id);
+    if (hidden.has(id)) return false;
+    if (openOnly.value && row.facts.state !== "open") return false;
+    if (!matchesQuery(row, node, query.value)) return false;
+    if (related && !related.has(id)) return false;
+    return true;
+  });
+});
+const visibleIds = computed(() => new Set(visibleRows.value.map(row => String(row.facts.issueId))));
+const filtered = computed(() => visibleRows.value.length !== captureCount.value);
+const countLabel = computed(() => filtered.value
+  ? visibleRows.value.length + " of " + captureCount.value + " issues"
+  : captureCount.value + " issues");
+const lanes = computed(() => screen.value.lanes.map(group => ({
+  ...group, rows: group.rows.filter(row => visibleIds.value.has(String(row.facts.issueId))),
+})).filter(group => group.rows.length));
+
+function measureCompact() {
+  compact.value = window.innerHeight < 420;
+}
+
+function hiddenByLocalFilter(issueId: string | null) {
+  if (!issueId) return false;
+  const row = screen.value.fields.get("issue:" + issueId);
+  if (!row || host.frame.hidden.includes(issueId)) return false;
+  const node = nodes.value.get(issueId);
+  const related = isolate.value ? neighbours(host.frame, issueId) : null;
+  return (openOnly.value && row.facts.state !== "open")
+    || !matchesQuery(row, node, query.value)
+    || Boolean(related && !related.has(issueId));
+}
+
+function revealSelected(issueId: string | null) {
+  if (!hiddenByLocalFilter(issueId)) return;
+  openOnly.value = false;
+  query.value = "";
+  isolate.value = false;
+  filterNote.value = "Cleared the filter to reveal the selected issue.";
+}
+
+watch([selectedId, openOnly, query, isolate], async ([issueId]) => {
+  revealSelected(issueId);
+  await nextTick();
+  canvas.value?.reveal(issueId);
+});
+
+onMounted(measureCompact);
+useEventListener(window, "resize", measureCompact);
+
+function zoomBy(factor: number) {
+  zoom.value = Math.min(2.5, Math.max(0.35, Number((zoom.value * factor).toFixed(2))));
+}
+
+function fit() {
+  zoom.value = canvas.value?.fit() ?? 1;
+}
 
 useEventListener(host.target.ownerDocument, "keydown", event => {
   if (!menu.value) navigate(host, event);
@@ -64,7 +159,8 @@ useEventListener(host.target.ownerDocument, "keydown", event => {
           {{ name }}
         </CardTitle>
         <CardDescription v-if="scope" v-bind="scope.attrs" :title="scope.label" class="line-clamp-2 text-xs sm:text-sm">
-          {{ scope.label.replaceAll(" " + repository + "#", " #") }}
+          {{ scope.label.replaceAll(" " + repository + "#", " #") }} · {{ countLabel }}
+          <template v-if="host.frame.observation.kind === 'graph' && host.frame.observation.scope === 'repository'"> · inventory</template>
         </CardDescription>
       </CardContent>
       <Keys v-if="!screen.layer" :host :hints="palette" />
@@ -92,6 +188,22 @@ useEventListener(host.target.ownerDocument, "keydown", event => {
     <CardHeader class="flex shrink-0 flex-wrap items-center gap-2 px-3 py-2 sm:px-6" data-explorer-toolbar>
       <Badge class="mr-auto hidden h-8 gap-2 rounded-md px-3 text-sm sm:inline-flex"><Network />Explore</Badge>
       <slot name="mode" />
+      <Button
+        variant="outline" size="sm" :aria-pressed="openOnly" aria-label="Show open issues"
+        @click="openOnly = !openOnly"
+      >Show open issues</Button>
+      <Button
+        variant="outline" size="sm" aria-label="Group by workstream"
+        :aria-pressed="groupBy === 'workstream'"
+        @click="groupBy = groupBy === 'workstream' ? 'milestone' : 'workstream'"
+      >Group by workstream</Button>
+      <Button variant="outline" size="sm" aria-label="Zoom out" @click="zoomBy(1 / 1.2)">Zoom out</Button>
+      <Button variant="outline" size="sm" aria-label="Zoom in" @click="zoomBy(1.2)">Zoom in</Button>
+      <Button variant="outline" size="sm" aria-label="Fit" @click="fit">Fit</Button>
+      <Button
+        variant="outline" size="sm" aria-label="Isolate connections" :aria-pressed="isolate"
+        @click="isolate = !isolate"
+      >Isolate connections</Button>
       <ButtonGroup v-if="!screen.layer" aria-label="Explorer tools" class="mx-auto sm:mr-0">
         <Keys :host :hints="toolbar" />
       </ButtonGroup>
@@ -99,60 +211,43 @@ useEventListener(host.target.ownerDocument, "keydown", event => {
     <Separator />
     <CardContent class="flex min-h-0 flex-1 flex-col bg-muted px-0 landscape:flex-row sm:flex-row">
       <CardContent
-        class="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-auto p-4"
-        :class="{ 'sm:flex-row sm:flex-wrap sm:content-start sm:items-start': columns }"
-        tabindex="-1" data-explorer-board :data-view="host.frame.view" role="region" aria-label="Issues"
+        class="flex min-h-0 min-w-0 flex-1 flex-col gap-4 p-4"
+        :class="spatial ? 'overflow-hidden' : ['overflow-auto', { 'sm:flex-row sm:flex-wrap sm:content-start sm:items-start': columns }]"
+        tabindex="-1" data-explorer-board :data-view="host.frame.view" :data-spatial="spatial ? 'available' : 'unavailable'"
+        role="region" aria-label="Issues"
       >
+        <CardDescription v-if="filterNote" data-explorer-filter-note>{{ filterNote }}</CardDescription>
         <CardTitle v-if="screen.fields.has('empty')" data-bijou-node-id="empty">
           {{ screen.fields.get("empty")?.label }}
         </CardTitle>
-        <CardContent
-          v-for="group in screen.lanes" :key="group.id" :data-bijou-node-id="group.id"
-          class="min-w-0 shrink-0 space-y-3 px-0"
-          :class="columns && (group.id === 'completed' ? 'sm:basis-full' : 'sm:grow sm:basis-44')"
+        <GraphCanvas
+          v-if="graphBoard && visibleRows.length" ref="canvas"
+          :rows="visibleRows" :frame="host.frame" :group-by="groupBy" :zoom="zoom" :selected="selectedId"
+          :spatial="spatial"
         >
-          <CardHeader class="px-0">
-            <CardTitle v-bind="group.heading.attrs" role="heading" aria-level="2" class="flex items-center gap-2">
-              {{ group.heading.label }} <Badge variant="secondary">{{ group.rows.length }}</Badge>
-            </CardTitle>
-          </CardHeader>
+          <template #default="{ row }">
+            <IssueCard :host :row />
+          </template>
+        </GraphCanvas>
+        <template v-else>
           <CardContent
-            class="grid gap-3 px-0"
-            :class="{ 'sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4': !columns || group.id === 'completed' }"
+            v-for="group in lanes" :key="group.id" :data-bijou-node-id="group.id"
+            class="min-w-0 shrink-0 space-y-3 px-0"
+            :class="columns && (group.id === 'completed' ? 'sm:basis-full' : 'sm:grow sm:basis-44')"
           >
-            <Button
-              v-for="row in group.rows" :key="row.id" as-child variant="outline"
-              class="grid h-auto w-full min-w-0 grid-cols-2 gap-2 bg-card p-3 text-left whitespace-normal
-                aria-pressed:border-primary aria-pressed:ring-2 aria-pressed:ring-primary
-                focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            <CardHeader class="px-0">
+              <CardTitle v-bind="group.heading.attrs" role="heading" aria-level="2" class="flex items-center gap-2">
+                {{ group.heading.label }} <Badge variant="secondary">{{ group.rows.length }}</Badge>
+              </CardTitle>
+            </CardHeader>
+            <CardContent
+              class="grid gap-3 px-0"
+              :class="{ 'sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4': !columns || group.id === 'completed' }"
             >
-              <Press
-                v-bind="host.control(row)"
-                :disabled="!row.request"
-                :aria-label="row.label.replace(/^> /, '')"
-                :aria-pressed="row.facts.selected === true"
-                :data-status="row.facts.state"
-              >
-                <Badge
-                  :variant="row.facts.selected ? 'default' : 'secondary'"
-                  class="h-auto max-w-full font-mono whitespace-normal wrap-anywhere"
-                >
-                  <Check v-if="row.facts.selected" aria-hidden="true" />{{ reference(repository, row) }}
-                </Badge>
-                <Badge
-                  v-if="row.facts.state" variant="ghost" class="justify-self-end px-0 capitalize dark:text-foreground"
-                  :class="statusColor(row.facts.state)"
-                >
-                  <component :is="symbols.get(String(row.facts.state)) ?? CircleDot" :class="statusColor(row.facts.state)" />
-                  {{ row.facts.state }}
-                </Badge>
-                <Badge variant="ghost" class="col-span-2 h-auto w-full justify-start rounded-none p-0 text-sm font-semibold whitespace-normal">
-                  {{ title(row) }}
-                </Badge>
-              </Press>
-            </Button>
+              <IssueCard v-for="row in group.rows" :key="row.id" :host :row />
+            </CardContent>
           </CardContent>
-        </CardContent>
+        </template>
         <Card v-if="!screen.hasDrawer && screen.group('diagnostics').length" data-bijou-node-id="diagnostics" class="shrink-0">
           <CardHeader><CardTitle role="heading" aria-level="2">Diagnostics</CardTitle></CardHeader>
           <CardContent><Findings :key="screen.captureKey" :host /></CardContent>
@@ -180,9 +275,8 @@ useEventListener(host.target.ownerDocument, "keydown", event => {
                 </Badge>
                 <Badge
                   v-if="selected.facts.state" variant="ghost" class="capitalize dark:text-foreground"
-                  :class="statusColor(selected.facts.state)"
+                  :class="selected.facts.state === 'blocked' ? 'text-destructive' : 'text-primary'"
                 >
-                  <component :is="symbols.get(String(selected.facts.state)) ?? CircleDot" :class="statusColor(selected.facts.state)" />
                   {{ selected.facts.state }}
                 </Badge>
               </CardHeader>
@@ -215,6 +309,10 @@ useEventListener(host.target.ownerDocument, "keydown", event => {
       <CardDescription v-if="!screen.layer" class="hidden md:block"><Kbd>h j k l</Kbd> Move</CardDescription>
       <CardDescription v-if="palette.length" class="hidden md:block"><Kbd>Esc</Kbd> Palette</CardDescription>
       <Keys v-if="!screen.layer" :host :hints="rest" />
+      <Input
+        v-model="query" type="search" aria-label="Search issues" placeholder="Search issues"
+        class="h-8 w-40 sm:w-56"
+      />
     </CardFooter>
   </Card>
   <Overlays :host :dark />

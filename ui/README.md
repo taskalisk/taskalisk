@@ -50,7 +50,7 @@ Supply the expected `repository` as `owner/repo`, the complete UTF-8 stdout of a
 
 | Companion | Required evidence | Snapshot |
 | --- | --- | --- |
-| `graph` | Exit status 0, a compiled successful plan, all five artifact records and the exact `dag.json` bytes | `graph` retains roots, observed nodes, declared and reduced edges, waves, frontier, batch and metrics. Missing node fields stay `null`. |
+| `graph` | Exit status 0, a compiled successful plan, all five artifact records and the exact `dag.json` bytes | `graph` retains roots, observed nodes, declared and reduced edges, waves, frontier, batch and metrics. Open nodes keep the plan `workstream`. Completed prerequisites store `workstream: null`. Missing node fields stay `null`. |
 | `inventory` | Exit status 2, a repository-wide structural failure with supporting findings and a [matching open issue inventory](test/fixtures/failed.inventory.json) | `diagnostics` contains open issues, errors and findings. It withholds graph data, scheduling, advice and simulations even if the failed plan contains a batch. |
 
 _Table 1. The companion must match the plan outcome. Only the graph case can have `scope: "rooted"`._

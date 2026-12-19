@@ -133,6 +133,7 @@ export class Host {
       ? popup.querySelector<HTMLElement>('input, [aria-current="true"]') ?? popup
       : find("issue:" + request.issueId) ?? this.target.querySelector<HTMLElement>("[data-explorer-board]"));
     destination?.focus();
+    destination?.scrollIntoView({ block: "nearest", inline: "nearest" });
     return !!destination && destination.ownerDocument.activeElement === destination;
   }
 }

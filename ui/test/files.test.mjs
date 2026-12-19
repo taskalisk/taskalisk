@@ -59,6 +59,15 @@ test("a rooted graph retains capture identity, observed status and the ordered p
   assert.equal(graph.nodes[1].rank, null);
 });
 
+test("open graph nodes keep the plan workstream and completed nodes omit it", async () => {
+  const rooted = await read(files("root"));
+  assert.deepEqual(rooted.nodes.map((node) => node.workstream), ["feature", "feature"]);
+  const full = await read(files("full"));
+  assert.equal(full.nodes[0].workstream, "feature");
+  assert.equal(full.nodes[1].state, "done");
+  assert.equal(full.nodes[1].workstream, null);
+});
+
 test("a full graph keeps completed blockers and their unknown values", async () => {
   const graph = await read(files("full"));
   assert.equal(graph.scope, "repository");
