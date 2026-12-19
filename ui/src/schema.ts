@@ -50,6 +50,7 @@ export interface NodeDetail {
   wave: number;
   priority_score: number;
   size_hours: number | null;
+  workstream: string;
   completed_parents: string[];
   open_parents: string[];
   directly_unlocks: string[];
@@ -90,7 +91,7 @@ export type Line = {
 interface Dag {
   source: { repository: string; roots: string[] };
   artifact_hash: string;
-  nodes: Omit<GraphNode, "priorityScore" | "sizeHours">[];
+  nodes: Omit<GraphNode, "priorityScore" | "sizeHours" | "workstream">[];
   edges: GraphObservation["edges"];
   frontier: string[];
   waves: Wave[];
