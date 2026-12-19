@@ -1,6 +1,6 @@
 # Views: the generated comment on a container
 
-Reference for the view contract. [ADR 0003](decisions/0003-milestone-and-roadmap-upkeep.md) proposes the views, ADRs [0004](decisions/0004-views-live-in-a-generated-comment.md) to [0013](decisions/0013-define-the-root-failure-scope-and-board-partition.md) decide where they are published, by whom and under what limits, and [ADR 0017](adr/0017-witnessed-view-publication-and-drift-repair.md) establishes the external Git publication ledger, failure precedence, and explicit drift repair. The exact failure matrix and board predicates were adopted in the [decision rulings](decisions/decision-rulings.md). Status: the renderer is implemented as `taskalisk views render` (flyingrobots/taskalisk#277; see [The renderer](#the-renderer-taskalisk-views-render)), and the publication ledger's storage as a library (flyingrobots/taskalisk#378; see [The publication ledger](#the-publication-ledger)). Enrolment, the writer, the workflow and the doctor rules are not built yet; each rule names the witness that will show it.
+Reference for the view contract. [ADR 0003](decisions/0003-milestone-and-roadmap-upkeep.md) proposes the views, ADRs [0004](decisions/0004-views-live-in-a-generated-comment.md) to [0013](decisions/0013-define-the-root-failure-scope-and-board-partition.md) decide where they are published, by whom and under what limits, and [ADR 0017](adr/0017-witnessed-view-publication-and-drift-repair.md) establishes the external Git publication ledger, failure precedence, and explicit drift repair. The exact failure matrix and board predicates were adopted in the [decision rulings](decisions/decision-rulings.md). Status: the renderer is implemented as `taskalisk views render` (flyingrobots/taskalisk#277; see [The renderer](#the-renderer-taskalisk-views-render)), the publication ledger's storage as a library (flyingrobots/taskalisk#378; see [The publication ledger](#the-publication-ledger)), and the writer as `taskalisk views publish` (taskalisk/taskalisk#279; see [Write protocol](#write-protocol)), which reads the enrolment inventory. The enrolment workflow that creates comments, the sync workflow and the doctor rules are not built yet; each unbuilt rule names the witness that will show it.
 
 ## Roles and scope
 
@@ -219,7 +219,7 @@ The board is a Markdown table in v1, and the status-coloured Mermaid dependency 
 
 ## Write protocol
 
-The writer has two phases. Preflight decides what the run may write and can refuse the whole run. Publication then writes one comment at a time using a write-ahead intent and reconciliation protocol backed by the durable Git ledger on `refs/heads/taskalisk/views-state` ([ADR 0017](adr/0017-witnessed-view-publication-and-drift-repair.md)).
+The writer has two phases. Preflight decides what the run may write and can refuse the whole run. Publication then writes one comment at a time using a write-ahead intent and reconciliation protocol backed by the durable Git ledger on `refs/heads/taskalisk/views-state` ([ADR 0017](adr/0017-witnessed-view-publication-and-drift-repair.md)). A first publication needs the reviewed default-branch inventory and a captured ledger; the writer fails closed when either is missing.
 
 **Preflight, before the first mutation:**
 
@@ -248,7 +248,7 @@ A refusal in steps 1, 3, 4, 5, 7 (version/divergence) or 8 means zero comment mu
 
 **Publication, batched intents before and settlement after comment writes:**
 
-Because ledger writes (`contents: write`) and comment writes (`issues: write`) run in isolated jobs, the workflow records the batch of publication intents on `refs/heads/taskalisk/views-state` before the comment publisher job runs, updates each approved comment one target at a time in the publisher job, and settles the observed outcomes in a downstream ledger job:
+Because ledger writes (`contents: write`) and comment writes (`issues: write`) run in isolated jobs, the workflow records the batch of publication intents on `refs/heads/taskalisk/views-state` before the comment publisher job runs, updates each approved comment one target at a time in the publisher job, and settles the observed outcomes in a downstream ledger job. The current `taskalisk views publish` command performs that sequence in one process; the isolated jobs remain the unbuilt workflow:
 
 9. In the preflight/intent job, persist a publication intent on `refs/heads/taskalisk/views-state` for every target that will be written, binding `previous_body_digest`, `intended_body_digest`, `view_digest`, `renderer`, `profile`, and `run`. Ordinary unchanged runs avoid ledger commits.
 10. In the comment publisher job, recheck each target comment immediately before writing and update the comment by its ID with the intended text. (GitHub's comment update API offers no body-digest compare-and-swap; rechecking narrows the race window without claiming atomicity.)
@@ -274,7 +274,7 @@ The update in step 10 is the only step that writes to GitHub comments. Rate limi
 
 ### The publication ledger
 
-The ledger's storage is implemented as a library, `taskalisk::views_ledger` over the state-branch helpers of `issue-dag-git` (flyingrobots/taskalisk#378). Nothing calls it yet: the writer (flyingrobots/taskalisk#279) and the workflow will, and they fetch and push the branch. Its witnesses are `crates/taskalisk/tests/views_ledger.rs` and `crates/issue-dag-git/tests/state_ref.rs`.
+The ledger's storage is implemented as a library, `taskalisk::views_ledger` over the state-branch helpers of `issue-dag-git` (flyingrobots/taskalisk#378). The writer (`taskalisk views publish`, taskalisk/taskalisk#279) fetches, opens, writes and pushes `refs/heads/taskalisk/views-state`; the workflow will too. Its witnesses are `crates/taskalisk/tests/views_ledger.rs` and `crates/issue-dag-git/tests/state_ref.rs`.
 
 - **Layout.** `refs/heads/taskalisk/views-state` holds one flat tree with one JSON log per enrolled target, `OWNER~REPO~ISSUE~COMMENT_ID.json` (`~` is in no GitHub owner or repository name): `version` (1), `target` (`repository`, `issue`, `comment_id`, `expected_author`) and `entries`, oldest first. An entry is an `intent` (the target, `previous_body_digest`, `intended_body_digest`, `view_digest`, `renderer`, `profile`, `run`) or a `receipt` (the same, plus `observed_body_digest` and `outcome`). Witness: `the_ledger_file_is_one_json_log_per_target`.
 - **Capture.** The first entry is a `captured` receipt of the enrolled comment's initial body. A target is never captured twice, and neither is its comment ID under another issue, repository or author, because a GitHub comment ID names one comment. Owner, repository and author are compared in lower case, and a log is never read for another author. Capture creates a missing branch and cannot tell a deleted branch from one never created, so a writer must not capture over an unexplained missing branch. Witnesses: `a_captured_target_is_never_captured_again`, `a_comment_id_is_captured_for_one_target_only`, `owner_and_repository_case_never_make_a_second_target`, `a_log_is_never_read_for_another_author`, `comment_identities_outside_github_names_are_refused`.
@@ -371,25 +371,28 @@ Stale, drifted and unverified are different states, and the doctor reports them 
 
 ## Acceptance witnesses
 
-Each witness is a test or a recorded live check, named when it is implemented. The renderer's witnesses are implemented in `crates/taskalisk/tests/views_render.rs`, and the publication ledger's are listed under [The publication ledger](#the-publication-ledger); the rest have not run.
+Each witness is a test or a recorded live check, named when it is implemented. The renderer's witnesses are implemented in `crates/taskalisk/tests/views_render.rs`, the publication ledger's are listed under [The publication ledger](#the-publication-ledger), and the writer's are implemented in `crates/taskalisk/tests/views_publish.rs`; the workflow and live witnesses have not run.
 
 - A membership change without a dependency change: affected views change, and the planning result is unchanged. Planning means the frontier, the ranking and the batch. Implemented: `a_membership_change_changes_the_affected_views_and_not_the_plan`.
-- A second sync with no input change makes zero comment mutations.
+- A second sync with no input change makes zero comment mutations. Implemented: `a_first_publish_writes_each_enrolled_comment_and_a_second_writes_nothing`.
 - Every board overlap above, an empty milestone, and unique membership. Implemented: `each_member_is_in_exactly_one_column_by_the_first_rule_that_applies`, `the_roadmap_and_its_milestones_render_as_the_golden_comments`, `a_task_in_two_milestones_is_refused`.
-- Wrong repository, wrong parent, wrong comment ID and wrong author are each refused, and so are an ambiguous enrolment and a deleted target. None is rebound.
-- A run of the publisher leaves every issue body and every human-authored comment byte for byte unchanged.
-- The four combinations of version change and input change behave as the preflight table says.
-- A comment edited by hand is never overwritten by an ordinary run; independently established drift causes global preflight refusal and requires `taskalisk views repair`.
-- One comment whose bytes match the publication ledger but whose record cannot be parsed is refused locally while two valid peers publish, and the run is unsuccessful.
-- An update whose read-back differs ends `mismatch`, and a lost response that is never resolved ends `outcome-unknown`; each makes the run unsuccessful.
-- A topology error, a missing required prerequisite, an identity failure and a guard refusal each produce zero comment mutations. The renderer's part, a topology error rendering no view, is implemented: the `*_is_refused` tests.
-- The first target is written and the second request fails or is lost: the run reports both, and the unknown outcome is observed before any retry.
+- Wrong repository, wrong parent, wrong comment ID and wrong author are each refused, and so are an ambiguous enrolment and a deleted target. None is rebound. Implemented: `a_wrong_repository_parent_comment_id_or_author_is_refused_and_never_rebound`, `an_ambiguous_enrolment_or_a_deleted_target_is_refused`.
+- A run of the publisher leaves every issue body and every human-authored comment byte for byte unchanged. Implemented: `a_publish_run_leaves_issue_bodies_and_human_comments_unchanged`.
+- The four combinations of version change and input change behave as the preflight table says. Implemented: `the_four_version_and_input_combinations_follow_the_preflight_table`.
+- A comment edited by hand is never overwritten by an ordinary run; independently established drift causes global preflight refusal and requires `taskalisk views repair`. Implemented: `drifted_or_unverified_evidence_stops_the_whole_run_even_when_the_marker_is_broken`.
+- One comment whose bytes match the publication ledger but whose record cannot be parsed is refused locally while two valid peers publish, and the run is unsuccessful. Implemented: `a_verified_malformed_comment_is_refused_locally_while_valid_peers_publish`.
+- One ledger-matched generated comment whose sections cannot be parsed is refused locally while two valid peers publish, and the run is unsuccessful. Implemented: `a_ledger_matched_comment_whose_sections_cannot_be_parsed_is_refused_locally`.
+- A feature-branch enrolment inventory does not select write targets when the default branch has none. Implemented: `a_feature_branch_inventory_does_not_select_targets_when_the_default_branch_has_none`.
+- A rewritten local `origin/HEAD` does not select a feature-branch inventory. Implemented: `a_rewritten_origin_head_does_not_select_a_feature_branch_inventory`.
+- An update whose read-back differs ends `mismatch`, and a lost response that is never resolved ends `outcome-unknown`; each makes the run unsuccessful. Implemented: `mismatch_and_outcome_unknown_make_the_run_unsuccessful`.
+- A topology error, a missing required prerequisite, an identity failure and a guard refusal each produce zero comment mutations. The renderer's part, a topology error rendering no view, is implemented: the `*_is_refused` tests. The writer's part is implemented: `topology_identity_and_guard_refusals_write_nothing`.
+- The first target is written and the second request fails or is lost: the run reports both, and the unknown outcome is observed before any retry. Implemented: `a_partial_publication_reports_every_target`, `an_unknown_outcome_is_observed_before_any_retry`.
 - A long comment stays within budget by degrading, or is refused. Implemented: `a_graph_over_its_section_budget_is_dropped_whole`, `a_board_over_budget_goes_after_the_graph`, `a_comment_that_cannot_fit_is_refused` (unit tests in `crates/taskalisk/src/view_comments.rs`).
 - A pull request changes the sync code: the workflow still runs the pinned revision, and the run records the executable's digest.
 - Rate limits: a representative real run is measured for REST and GraphQL calls and elapsed time before the job is enabled.
 - Mermaid: the constructs that Taskalisk emits, including titles with quotes, brackets and backticks, render on GitHub. The golden milestone graphs (`tests/fixtures/render/views/comments/*.mmd`) parse with the CI-pinned mermaid-cli; a live render on GitHub is still owed.
 
-The regeneration exemption goes into `AGENTS.md` only after the boundary witnesses pass. Until then it is not in force.
+The boundary witnesses in `crates/taskalisk/tests/views_publish.rs` pass, so the regeneration exemption is in `AGENTS.md`.
 
 ## Remaining live checks before production enablement
 

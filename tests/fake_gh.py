@@ -74,7 +74,15 @@ State shape:
    "classic_protection": {"refs/heads/<branch>": rule},  # classic branch protection by the query's $qualified ref
    "branches": {"owner/repo": {"branch": {...}}},     # repos/<owner>/<repo>/branches/<branch> answers this; any other branch
                                                       # answers an unprotected branch (protection.enabled false)
-   "record_env": [str, ...]}                          # appends these variables' values, JSON, to $FAKE_GH_LOG.env
+   "record_env": [str, ...],                          # appends these variables' values, JSON, to $FAKE_GH_LOG.env
+   "issue_comments": {"ID": {"id": int, "issue": "owner/repo#N", "author": str, "author_type": "User"|"Bot",
+                             "body": str}},           # REST issue comments, keyed by comment ID
+   "comment_patch_fail": bool,                        # every PATCH of an issue comment fails (HTTP 502)
+   "comment_patch_fail_after": int,                   # that many comment PATCHes succeed, then every later one fails
+   "comment_patch_lost": bool,                        # a comment PATCH applies, then gh fails as if the answer was lost
+   "comment_patch_mismatch": str,                     # after a successful comment PATCH, replace the body with this text
+   "comment_get_fail": bool,                          # every GET of an issue comment fails (HTTP 502)
+   "comment_get_fail_after": int}                     # that many comment GETs succeed, then every later one fails
 """
 import json, os, re, sys
 from urllib.parse import unquote
@@ -309,6 +317,55 @@ def graphql_merge_gate(state, query, variables):
                                           "statusCheckRollup": merge_gate_rollup(gate)}}]},
     }}}}))
 
+def issue_comment(state, method, repo, comment_id, args):
+    """One REST issue comment: GET reads it; PATCH replaces its body and nothing else."""
+    comments = state.setdefault("issue_comments", {})
+    comment = comments.get(comment_id)
+    if comment is None or not comment.get("issue", "").lower().startswith(repo.lower() + "#"):
+        fail("gh: Not Found (HTTP 404)")
+    if method == "GET":
+        if state.get("comment_get_fail"):
+            fail("gh: Bad Gateway (HTTP 502)")
+        if "comment_get_fail_after" in state:
+            if state["comment_get_fail_after"] <= 0:
+                fail("gh: Bad Gateway (HTTP 502)")
+            state["comment_get_fail_after"] -= 1
+            save(state)
+        print(json.dumps(comment_obj(repo, comment)))
+        return
+    if method == "PATCH":
+        if state.get("comment_patch_fail"):
+            fail("gh: Bad Gateway (HTTP 502)")
+        if "comment_patch_fail_after" in state:
+            if state["comment_patch_fail_after"] <= 0:
+                fail("gh: Bad Gateway (HTTP 502)")
+            state["comment_patch_fail_after"] -= 1
+            save(state)
+        payload = json.loads(sys.stdin.read())
+        comment["body"] = payload["body"]
+        if "comment_patch_mismatch" in state:
+            comment["body"] = state["comment_patch_mismatch"]
+        comments[comment_id] = comment
+        save(state)
+        if state.get("comment_patch_lost"):
+            fail("gh: connection reset after the request was sent (fake)")
+        print(json.dumps(comment_obj(repo, comment)))
+        return
+    fail(f"fake gh: unsupported method {method}")
+
+
+def comment_obj(repo, comment):
+    issue = comment["issue"].split("#", 1)[1]
+    author = comment.get("author")
+    return {
+        "id": comment["id"],
+        "body": comment.get("body", ""),
+        "user": {"login": author, "type": comment.get("author_type", "User")} if author else None,
+        "issue_url": f"https://api.github.com/repos/{repo}/issues/{issue}",
+        "html_url": f"https://github.com/{repo}/issues/{issue}#issuecomment-{comment['id']}",
+    }
+
+
 def merge_gate_comment(comment):
     author = None if comment.get("author") is None else {
         "login": comment["author"], "__typename": comment.get("type", "User")}
@@ -477,6 +534,10 @@ def main(argv):
     path = args[0]
     if path in state.get("fail_paths", {}):
         fail(state["fail_paths"][path])
+    m = re.fullmatch(r"repos/([^/]+/[^/]+)/issues/comments/(\d+)", path)
+    if m:
+        issue_comment(state, method, m.group(1), m.group(2), args)
+        return
     m = re.fullmatch(r"repos/([^/]+/[^/]+)/branches/([^?]+)", path)
     if m:
         # A branch: as "branches" gives it, else unprotected; with "main_ci", main's tip is "a" * 40.

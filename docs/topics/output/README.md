@@ -19,6 +19,7 @@ For the operator procedure and a worked name-reuse example, see [Validate retire
 | `edit` | the live inputs to `plan` | one child issue's `.blocked_by` |
 | [`parked`](#deliberately-held-tasks) | the live inputs to `plan` | nothing |
 | [`views render --roadmap OWNER/REPO#N`](#generated-view-comments) | the live inputs to `plan` | nothing |
+| [`views publish --roadmap OWNER/REPO#N`](#published-view-comments) | the live inputs to `plan`, `.taskalisk/views/enrollments.json` on the default branch, enrolled issue comments, and `refs/heads/taskalisk/views-state` | each enrolled generated comment, and the publication ledger |
 | `create --repo OWNER/REPO --title TITLE --body-file FILE` | a local task draft | nothing |
 | `create ... --approve DIGEST` | the same draft and the GitHub writer's access | a new issue and its self ID |
 | [`rfc --rfc FILE --repo OWNER/REPO [--filed ROW=OWNER/REPO#N]`](#draft-tasks-from-an-rfc) | one local RFC | nothing |
@@ -429,6 +430,27 @@ hashed, so each comment matches its own record. A comment whose rendered
 text still spells a secret's value is refused alone (`view.secret`) and is
 not printed.
 
+## Published view comments
+
+Run `taskalisk views publish --repo . --roadmap OWNER/REPO#N` to write each
+enrolled container's generated comment under the write protocol of
+[views.md](../../views.md#write-protocol). The command compiles the same plan
+as `taskalisk views render`, reads the enrolment inventory from the reviewed
+default branch, fetches and pushes `refs/heads/taskalisk/views-state`, and
+updates comments by ID. A first publication needs that default-branch
+inventory and a captured ledger; the writer fails closed when either is
+missing. It never writes an issue body or a human-authored comment, and it
+never creates or deletes a comment. `--reviewed` marks an explicit reviewed
+run for a renderer or profile change.
+
+The result is one `taskalisk.publication` line (1.0.0) per enrolled
+container that the run reports: `container`, `comment_id`, `outcome`
+(`unchanged`, `written-and-verified`, `refused`, `failed`, `mismatch` or
+`outcome-unknown`), `digest` and `unsuccessful`. `--human` prints one prose
+line per target. A preflight refusal exits 2 and writes no comment. A run
+that ends with any unsuccessful target reports `view.publication_failed` and
+exits 2.
+
 ## Create a task issue
 
 Run `taskalisk create --repo OWNER/REPO --title TITLE --body-file FILE --human`
@@ -562,6 +584,7 @@ The table gives each one's version. A version is a draft until a release names i
 | `taskalisk.mission_pin` | 1.0.0 | `mission_pin` | `mission pin` run: whether the manifest was pinned, its digest, the pinning identity and every refusal (see [Mission manifests](../missions.md)) |
 | `taskalisk.mission` | 1.0.0 | `mission` | `mission show` run: one pinned manifest, the current one or an earlier one by digest |
 | `taskalisk.view` | 1.0.0 | `view` | generated comment of a `views render` run (see *Generated view comments*) |
+| `taskalisk.publication` | 1.0.0 | `publication` | one enrolled container's outcome of a `views publish` run (see *Published view comments*) |
 
 Errors and warnings are the writer's `parley.error` (2.0.0) and `parley.warning` lines on stderr;
 discovery is `parley.command` and `parley.schema`; a usage error is `parley.startup.failed`.

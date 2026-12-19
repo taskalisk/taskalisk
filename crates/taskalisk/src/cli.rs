@@ -243,8 +243,10 @@ pub(crate) struct Arguments {
     /// `--repo`: a checkout directory or `OWNER/NAME`.
     pub(crate) repo: Option<String>,
     pub(crate) roots: Vec<String>,
-    /// `views render`: each `--roadmap` given.
+    /// `views render` or `views publish`: each `--roadmap` given.
     pub(crate) roadmaps: Vec<String>,
+    /// `views`: `render` or `publish`.
+    pub(crate) views_subcommand: &'static str,
     capacities: Vec<String>,
     pub(crate) trust: Vec<String>,
     trust_owners: Vec<String>,
@@ -275,6 +277,11 @@ impl Arguments {
     /// `--offline`: no `gh` or `git` read.
     fn offline(&self) -> bool {
         self.given.contains("--offline")
+    }
+
+    /// `views publish --reviewed`: an explicit reviewed renderer or profile change.
+    pub(crate) fn reviewed(&self) -> bool {
+        self.given.contains("--reviewed")
     }
 }
 
@@ -340,20 +347,39 @@ fn command(args: &[String]) -> (Option<String>, Vec<String>, bool) {
     (Some(inferred.to_owned()), args.to_vec(), true)
 }
 
-/// `views` names its one subcommand, `render`, as the first positional
-/// argument of the rest, which may follow options as the command itself
-/// may (`taskalisk --repo OWNER/NAME views render ...`); only `--help` may stand
-/// in for it.
+/// `views` names its subcommand, `render` or `publish`, as the first
+/// positional argument of the rest, which may follow options as the
+/// command itself may (`taskalisk --repo OWNER/NAME views render ...`);
+/// only `--help` may stand in for it.
 fn views_subcommand(rest: &mut Vec<String>) -> Result<&'static str, StartupFailure> {
-    if let Some(i) = first_positional(rest)
-        && rest[i] == crate::views_command::SUBCOMMAND
-    {
-        rest.remove(i);
-    } else if !rest.iter().any(|a| matches!(a.as_str(), "--help" | "-h")) {
-        return Err(usage(
-            "views takes the subcommand render: taskalisk views render --roadmap OWNER/REPO#N",
-        ));
+    if let Some(i) = first_positional(rest) {
+        let name = rest[i].as_str();
+        if name == crate::views_command::SUBCOMMAND || name == crate::views_publish::SUBCOMMAND {
+            let sub = if name == crate::views_publish::SUBCOMMAND {
+                crate::views_publish::SUBCOMMAND
+            } else {
+                crate::views_command::SUBCOMMAND
+            };
+            rest.remove(i);
+            return Ok(sub);
+        }
+    } else if rest.iter().any(|a| matches!(a.as_str(), "--help" | "-h")) {
+        return Ok(crate::views_command::SUBCOMMAND);
     }
+    if rest.iter().any(|a| matches!(a.as_str(), "--help" | "-h")) {
+        return Ok(crate::views_command::SUBCOMMAND);
+    }
+    Err(usage(
+        "views takes the subcommand render or publish: taskalisk views render --roadmap OWNER/REPO#N",
+    ))
+}
+
+/// Selects `views` and records `render` or `publish`.
+fn select_views(
+    parsed: &mut Arguments,
+    rest: &mut Vec<String>,
+) -> Result<&'static str, StartupFailure> {
+    parsed.views_subcommand = views_subcommand(rest)?;
     Ok(crate::views_command::COMMAND)
 }
 
@@ -387,7 +413,7 @@ fn parse(raw: &[String]) -> Result<Arguments, StartupFailure> {
         Some("edit") => "edit",
         Some("audit") => crate::audit::COMMAND,
         Some("parked") => crate::parked::COMMAND,
-        Some("views") => views_subcommand(&mut rest)?,
+        Some("views") => select_views(&mut parsed, &mut rest)?,
         Some(other) => {
             return Err(unsupported(&format!("the {other} command")));
         }
@@ -396,7 +422,7 @@ fn parse(raw: &[String]) -> Result<Arguments, StartupFailure> {
         parsed.profile = PlanningProfile::V2;
     }
     let subcommand = (parsed.command == crate::views_command::COMMAND)
-        .then(|| crate::views_command::SUBCOMMAND.to_owned());
+        .then(|| parsed.views_subcommand.to_owned());
     parsed.argv = std::iter::once(parsed.command.to_owned())
         .chain(subcommand)
         .chain(rest.iter().cloned())
@@ -543,7 +569,8 @@ fn switch(
         // The status-coloured diagram: the Python's flowchart with each
         // node coloured by its state, posted with its legend.
         "--emit-mermaid" => Some(View::StatusMermaid),
-        "--from-github" | "--trust-codeowners" | "--capture-bundle" | "--offline" => None,
+        "--from-github" | "--trust-codeowners" | "--capture-bundle" | "--offline"
+        | "--reviewed" => None,
         _ => return Ok(false),
     };
     if inline.is_some() {
@@ -581,11 +608,17 @@ fn view_contradictions(parsed: &Arguments) -> Result<(), StartupFailure> {
             .find(|flag| parsed.given.contains(*flag))
     {
         return Err(usage(format!(
-            "{flag} belongs to plan: views render reads the live plan and writes one view line per comment"
+            "{flag} belongs to plan: views reads the live plan and does not take this flag"
         )));
     }
     if parsed.command != crate::views_command::COMMAND && !parsed.roadmaps.is_empty() {
-        return Err(usage("--roadmap belongs to views render"));
+        return Err(usage("--roadmap belongs to views render or views publish"));
+    }
+    if parsed.reviewed()
+        && (parsed.command != crate::views_command::COMMAND
+            || parsed.views_subcommand != crate::views_publish::SUBCOMMAND)
+    {
+        return Err(usage("--reviewed belongs to views publish"));
     }
     Ok(())
 }
@@ -957,6 +990,11 @@ fn execute(
             None if arguments.command == crate::parked::COMMAND => {
                 crate::parked::live(run, arguments, cwd);
             }
+            None if arguments.command == crate::views_command::COMMAND
+                && arguments.views_subcommand == crate::views_publish::SUBCOMMAND =>
+            {
+                crate::views_publish::live(run, arguments, cwd);
+            }
             None if arguments.command == crate::views_command::COMMAND => {
                 crate::views_command::live(run, arguments, cwd);
             }
@@ -1099,6 +1137,11 @@ fn effects(arguments: &Arguments, cwd: &Path) -> Value {
     }
     if arguments.command == crate::parked::COMMAND {
         return crate::parked::effects(&READS);
+    }
+    if arguments.command == crate::views_command::COMMAND
+        && arguments.views_subcommand == crate::views_publish::SUBCOMMAND
+    {
+        return crate::views_publish::effects(&READS);
     }
     if arguments.command == crate::views_command::COMMAND {
         return crate::views_command::effects(&READS);
@@ -1263,6 +1306,7 @@ fn help(run: &mut Run<'_>, command: &str) {
     }
     if command == crate::views_command::COMMAND {
         crate::views_command::describe(run, &READS, true);
+        crate::views_publish::describe(run, &READS, true);
         return;
     }
     let mut described: Vec<(&str, &str)> = if command == "edit" {
