@@ -62,6 +62,7 @@ export interface GraphNode {
   readonly untrusted: boolean | null;
   readonly sizeHours: number | null;
   readonly priorityScore: number | null;
+  readonly workstream: string | null;
 }
 
 export interface Metrics {

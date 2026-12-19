@@ -53,7 +53,7 @@ function nodesOf(run: Run, dag: ReturnType<typeof readDag>): GraphNode[] {
     if (state === "done") {
       check(!detail && completed.delete(id) && [status, wave, rank, title, url, milestone, opaque, untrusted]
         .every((value) => value === null), "Invalid completed prerequisite");
-      return { ...node, priorityScore: null, sizeHours: null };
+      return { ...node, priorityScore: null, sizeHours: null, workstream: null };
     }
     check(detail && detail.status === status && detail.wave === wave &&
       (detail.event === "frontier_node" ? detail.rank : null) === rank &&
@@ -62,6 +62,7 @@ function nodesOf(run: Run, dag: ReturnType<typeof readDag>): GraphNode[] {
     // issue-dag L4 uses null for absent estimates and 1..=MAX_NUMBER for explicit hours.
     check(detail.size_hours === null || (detail.size_hours > 0 && detail.size_hours <= 2_147_483_647),
       "Invalid task estimate");
+    check(typeof detail.workstream === "string" && detail.workstream.length > 0, "Invalid task workstream");
     // Check the two Rust presentations of a state. Use the artifact's
     // state directly, and never infer readiness from links in Explorer.
     check((status === "open" && state === (wave === 0 ? "open" : "blocked")) ||
@@ -71,7 +72,7 @@ function nodesOf(run: Run, dag: ReturnType<typeof readDag>): GraphNode[] {
     check(url === null || url.toLowerCase() === "https://github.com/" + id.toLowerCase().replace("#", "/issues/"),
       "Invalid issue URL");
     details.delete(id);
-    return { ...node, sizeHours: detail.size_hours, priorityScore: detail.priority_score };
+    return { ...node, sizeHours: detail.size_hours, priorityScore: detail.priority_score, workstream: detail.workstream };
   });
   check(!details.size && !completed.size, "Graph omits observed nodes");
   return nodes;
