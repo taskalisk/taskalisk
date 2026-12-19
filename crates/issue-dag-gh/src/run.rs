@@ -45,12 +45,22 @@ pub enum Refusal {
 
 impl Runner {
     /// Runs `gh` with `argv` and returns its standard output.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Refusal::NotFound`] when `gh` reports HTTP 404, and
+    /// [`Refusal::Failed`] for any other failure.
     pub fn run(&self, source: &str, argv: &[String]) -> Result<Vec<u8>, Refusal> {
         self.run_with(source, argv, None)
     }
 
     /// Runs `gh` with `argv` and `input` on its standard input, and returns
     /// its standard output.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Refusal::NotFound`] when `gh` reports HTTP 404, and
+    /// [`Refusal::Failed`] for any other failure.
     pub fn run_with(
         &self,
         source: &str,
@@ -62,6 +72,10 @@ impl Runner {
 
     /// gh exits 1 for GraphQL field errors even when it returns data.
     /// The reader must validate every error path before using any returned aliases.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`GhError`] when `gh` fails, including HTTP 404.
     pub fn run_graphql_batch(&self, source: &str, argv: &[String]) -> Result<Vec<u8>, GhError> {
         self.request(source, argv, None, true)
             .map_err(|refusal| strict_error(source, refusal))
@@ -135,6 +149,10 @@ impl Runner {
     }
 
     /// Runs `gh`; HTTP 404 is a failure like any other.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`GhError`] when `gh` fails, including HTTP 404.
     pub fn run_strict(&self, source: &str, argv: &[String]) -> Result<Vec<u8>, GhError> {
         self.run(source, argv)
             .map_err(|refusal| strict_error(source, refusal))

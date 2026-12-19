@@ -115,7 +115,9 @@ pub fn live(run: &mut Run<'_>, arguments: &Arguments, cwd: &Path) -> u8 {
         }
     };
     cli::report_live_home(run, &resolved);
-    let p = cli::parameters(arguments, resolved.home.clone());
+    let Some(p) = cli::live_parameters(run, arguments, resolved.home.clone(), &resolved.dir) else {
+        return 2;
+    };
     let forge = GhForge::new(resolved.home.clone()).current_dir(&resolved.dir);
     let (findings, invalid) = match audit(&forge, &p, &resolved.dir) {
         Ok(rows) => rows,

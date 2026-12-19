@@ -1,0 +1,15 @@
+{
+  "_schema": {
+    "id": "taskalisk.repository_alias_destination",
+    "version": "1.0.0"
+  },
+  "event": "repository_alias_destination",
+  "launch_authorized": false,
+  "reason": null,
+  "repository_id": 1450491487,
+  "run": "01M9W5TNJQKPJA3WRTX92DPZVZ",
+  "seq": 262,
+  "t": 1797315796012,
+  "target": "taskalisk/taskalisk#10",
+  "verdict": "verified"
+}

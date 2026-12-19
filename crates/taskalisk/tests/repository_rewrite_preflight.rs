@@ -830,3 +830,48 @@ fn planned_settings_that_approve_an_alias_the_baseline_does_not_refuse() {
     assert_eq!(error["detail"]["reason"], "no_approved_alias");
     assert_eq!(error["detail"]["repositories"], json!([old]));
 }
+
+/// `skills/taskalisk/SKILL.md`, `compare-repo-moves-rewrite-preflight-lines`:
+/// `--rewrite-preflight --baseline FILE --alias-settings FILE` prints
+/// `taskalisk.repository_rewrite_preflight` (`verdict: ready`) instead of a
+/// comparison line, only when the baseline is alias-intact and the planned
+/// settings enrol every reached repository, reading only the two files.
+#[test]
+fn skill_claim_compare_repo_moves_rewrite_preflight_lines() {
+    let scratch = Scratch::new();
+    let ok = scratch.preflight(
+        &evidence("candidate.json"),
+        &evidence("settings-candidate.json"),
+    );
+    let stdout_lines = lines(&ok.stdout);
+    let result = ready(&ok);
+    assert_eq!(
+        result["_schema"]["id"],
+        "taskalisk.repository_rewrite_preflight"
+    );
+    assert_eq!(result["verdict"], "ready");
+    assert!(
+        !stdout_lines
+            .iter()
+            .any(|line| line["_schema"]["id"] == "taskalisk.repository_move_comparison"),
+        "rewrite preflight printed a comparison line: {stdout_lines:?}"
+    );
+
+    let not_alias_intact = scratch.preflight(
+        &evidence("baseline.json"),
+        &evidence("settings-candidate.json"),
+    );
+    one(
+        &refused(&not_alias_intact),
+        "repository_move.baseline_not_alias_intact",
+    );
+
+    let missing_peer = scratch.write(
+        "missing-peer.json",
+        &settings_with(|evidence| remove(&mut evidence["enrolled_repositories"], PEER)),
+    );
+    let unenrolled = scratch.preflight(&evidence("candidate.json"), &missing_peer);
+    one(&refused(&unenrolled), "repository_move.enrolment_missing");
+
+    assert_eq!(scratch.github_calls(), "", "the preflight read GitHub");
+}

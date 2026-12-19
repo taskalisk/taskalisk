@@ -1,0 +1,1 @@
+../../../docs/decisions/0006-generated-writes-are-exempt-from-propose-then-apply.md

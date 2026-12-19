@@ -1,0 +1,144 @@
+{
+  "source": {
+    "id": "explorer.diagnostic",
+    "artifactVersion": "bijou-block/1",
+    "sourceName": "diagnostic.graphql",
+    "sourceHash": "sha256:0eef1bc206422da10c46da1d83a956ddeec5e2b76de7d0305bb648ba2483ee86"
+  },
+  "artifactHash": "sha256:24089f2fd5f5895e4f1cc1df328475fa6b8dcb76be1a87e800dfa3ad21f2fae2",
+  "irVersion": "ui-scene-ir/1",
+  "sceneId": "explorer.diagnostic.terminal-browser",
+  "sceneHash": "sha256:6c3520da4598ffd9c9b640b76212b037c6901927acb754e43a2165492ee75dca",
+  "targetProfiles": [
+    {
+      "kind": "bijou-terminal",
+      "cols": 40,
+      "rows": 4
+    },
+    {
+      "kind": "geordi-browser",
+      "width": 640,
+      "height": 160
+    }
+  ],
+  "actions": [
+    {
+      "id": "open-issue",
+      "command": "issue.open",
+      "keybindings": [
+        "Enter"
+      ],
+      "label": {
+        "kind": "i18n",
+        "key": "diagnostic.issue",
+        "fallback": "Open example/atlas#42"
+      },
+      "targetNodeId": "example/atlas#42"
+    }
+  ],
+  "terminal": {
+    "receiptVersion": "ui-scene-receipt/1",
+    "sceneHash": "sha256:6c3520da4598ffd9c9b640b76212b037c6901927acb754e43a2165492ee75dca",
+    "sourceHash": "sha256:0eef1bc206422da10c46da1d83a956ddeec5e2b76de7d0305bb648ba2483ee86",
+    "nodeIds": [
+      "example/atlas#42",
+      "explorer.diagnostic.root",
+      "finding",
+      "selection",
+      "severity"
+    ],
+    "componentIds": [
+      "Diagnostic"
+    ],
+    "i18nKeys": [
+      "diagnostic.finding",
+      "diagnostic.issue",
+      "diagnostic.selection",
+      "diagnostic.severity"
+    ],
+    "tokenRefs": [],
+    "actionIds": [
+      "open-issue"
+    ],
+    "bindingIds": [
+      "selection-label"
+    ],
+    "outputs": {
+      "terminal": {
+        "layoutHash": "sha256:8dc63f62f6a185cc67c9d1085491cb7d2fc0b58984e7fae7ae7c916c798eb0b6",
+        "surfaceHash": "sha256:958ac0ed93e3469d91d2e1cd543f7f9b8d69914bb402d4ba3ff21cc059c11f8a"
+      }
+    }
+  },
+  "browser": {
+    "receiptVersion": "ui-scene-receipt/1",
+    "sceneHash": "sha256:6c3520da4598ffd9c9b640b76212b037c6901927acb754e43a2165492ee75dca",
+    "sourceHash": "sha256:0eef1bc206422da10c46da1d83a956ddeec5e2b76de7d0305bb648ba2483ee86",
+    "nodeIds": [
+      "example/atlas#42",
+      "explorer.diagnostic.root",
+      "finding",
+      "selection",
+      "severity"
+    ],
+    "componentIds": [
+      "Diagnostic"
+    ],
+    "i18nKeys": [
+      "diagnostic.finding",
+      "diagnostic.issue",
+      "diagnostic.selection",
+      "diagnostic.severity"
+    ],
+    "tokenRefs": [],
+    "actionIds": [
+      "open-issue"
+    ],
+    "bindingIds": [
+      "selection-label"
+    ],
+    "outputs": {
+      "browser": {
+        "endpointHash": "sha256:7b066e7c04f0d0093faf03d1cdfe6e3d4dc865df651df60a58ce32b90d40152d",
+        "witnessHash": "sha256:19aa81e3dfeda8dbf798725130b63e72795ad480b2562fdabc29d14959026367"
+      }
+    }
+  },
+  "parity": {
+    "witnessVersion": "ui-scene-parity/1",
+    "status": "compared",
+    "sceneHash": "sha256:6c3520da4598ffd9c9b640b76212b037c6901927acb754e43a2165492ee75dca",
+    "surfaceHash": "sha256:958ac0ed93e3469d91d2e1cd543f7f9b8d69914bb402d4ba3ff21cc059c11f8a",
+    "markupHash": "sha256:19aa81e3dfeda8dbf798725130b63e72795ad480b2562fdabc29d14959026367",
+    "findings": [
+      {"nodeId":"explorer.diagnostic.root","fact":"node","status":"gap","gap":"group-not-drawn","browser":"group"},
+      {"nodeId":"explorer.diagnostic.root","fact":"component","status":"gap","gap":"browser-only-fact","browser":"Diagnostic"},
+      {"nodeId":"example/atlas#42","fact":"x","status":"equal","terminal":"0","browser":"0"},
+      {"nodeId":"example/atlas#42","fact":"y","status":"equal","terminal":"0","browser":"0"},
+      {"nodeId":"example/atlas#42","fact":"text","status":"equal","terminal":"Open example/atlas#42","browser":"Open example/atlas#42"},
+      {"nodeId":"example/atlas#42","fact":"source","status":"equal","terminal":"diagnostic.graphql#type.Diagnostic.field.issue","browser":"diagnostic.graphql#type.Diagnostic.field.issue"},
+      {"nodeId":"example/atlas#42","fact":"i18n-key","status":"equal","terminal":"diagnostic.issue","browser":"diagnostic.issue"},
+      {"nodeId":"example/atlas#42","fact":"component","status":"gap","gap":"browser-only-fact","browser":"Diagnostic"},
+      {"nodeId":"example/atlas#42","fact":"action","status":"gap","gap":"browser-only-fact","browser":"open-issue"},
+      {"nodeId":"severity","fact":"x","status":"equal","terminal":"0","browser":"0"},
+      {"nodeId":"severity","fact":"y","status":"equal","terminal":"1","browser":"1"},
+      {"nodeId":"severity","fact":"text","status":"equal","terminal":"Error","browser":"Error"},
+      {"nodeId":"severity","fact":"source","status":"equal","terminal":"diagnostic.graphql#type.Diagnostic.field.severity","browser":"diagnostic.graphql#type.Diagnostic.field.severity"},
+      {"nodeId":"severity","fact":"i18n-key","status":"equal","terminal":"diagnostic.severity","browser":"diagnostic.severity"},
+      {"nodeId":"severity","fact":"component","status":"gap","gap":"browser-only-fact","browser":"Diagnostic"},
+      {"nodeId":"finding","fact":"x","status":"equal","terminal":"0","browser":"0"},
+      {"nodeId":"finding","fact":"y","status":"equal","terminal":"2","browser":"2"},
+      {"nodeId":"finding","fact":"text","status":"equal","terminal":"Unresolved prerequisite","browser":"Unresolved prerequisite"},
+      {"nodeId":"finding","fact":"source","status":"equal","terminal":"diagnostic.graphql#type.Diagnostic.field.finding","browser":"diagnostic.graphql#type.Diagnostic.field.finding"},
+      {"nodeId":"finding","fact":"i18n-key","status":"equal","terminal":"diagnostic.finding","browser":"diagnostic.finding"},
+      {"nodeId":"finding","fact":"component","status":"gap","gap":"browser-only-fact","browser":"Diagnostic"},
+      {"nodeId":"selection","fact":"x","status":"equal","terminal":"0","browser":"0"},
+      {"nodeId":"selection","fact":"y","status":"equal","terminal":"3","browser":"3"},
+      {"nodeId":"selection","fact":"text","status":"equal","terminal":"Selected","browser":"Selected"},
+      {"nodeId":"selection","fact":"source","status":"equal","terminal":"diagnostic.graphql#type.Diagnostic.field.selection","browser":"diagnostic.graphql#type.Diagnostic.field.selection"},
+      {"nodeId":"selection","fact":"i18n-key","status":"equal","terminal":"diagnostic.selection","browser":"diagnostic.selection"},
+      {"nodeId":"selection","fact":"component","status":"gap","gap":"browser-only-fact","browser":"Diagnostic"},
+      {"nodeId":"selection","fact":"binding","status":"gap","gap":"browser-only-fact","browser":"selection-label"}
+    ]
+  }
+}

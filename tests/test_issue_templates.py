@@ -109,7 +109,7 @@ class ContainerTemplatesTest(unittest.TestCase):
 
 INSTALLED = ROOT / ".github" / "ISSUE_TEMPLATE"
 
-THIS_REPO = ("flyingrobots/taskalisk", 83)
+THIS_REPO = ("taskalisk/taskalisk", 83)
 
 
 class InstalledTemplatesTest(unittest.TestCase):

@@ -27,8 +27,8 @@ const FOLDERS: [(&str, &str, &str); 2] = [
     ),
     (
         ".github/ISSUE_TEMPLATE",
-        "flyingrobots/taskalisk#NEW",
-        "flyingrobots/taskalisk#83",
+        "taskalisk/taskalisk#NEW",
+        "taskalisk/taskalisk#83",
     ),
 ];
 

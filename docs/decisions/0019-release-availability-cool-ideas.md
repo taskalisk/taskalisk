@@ -1,0 +1,11 @@
+# ADR 0019 · COOL IDEAS™
+
+Companion to [ADR 0019](0019-release-availability.md). The owner's ruling of 2026-12-10 lists these as COULD items. Each is a separate follow-up proposal. None is part of ADR 0019, and none blocks its rollout. Each report is read-only and derives from the compiled plan and captured observations.
+
+| Idea | What to build | First proof |
+| --- | --- | --- |
+| **Release leverage reporting** | For each release, report the consumers it would immediately unblock, its transitive reach, the critical-path reduction, the idle agent capacity it would recover, the release effort and the compatibility evidence. Rank releases by immediately unblocked consumers per hour of release effort. Report immediately unblocked consumers apart from consumers that are only reachable downstream, and never count one consumer twice. | Two releases: one unblocks three consumers directly, the other unblocks one consumer that leads to ten more. The report ranks the first higher per hour of effort and shows the second's reach as reach, not as unblocked work. |
+| **Counterfactual planning for a release** | Add a mode such as `taskalisk plan --what-if-release <release-id>`. It computes the frontier under an explicitly stated assumption that the named release is delivered to every target it declares, and compares that frontier with the actual plan. The output labels the assumed observation as assumed. It produces no executable plan. | The same inputs give the same hypothetical frontier on every run. The difference from the actual plan lists exactly the consumers held only by that release. |
+| **Release pressure** | Measure completed work that waits behind unpublished releases: producers merged or closed whose consumers are still held for missing availability. Merged throughput measures production. Verified delivery measures usable output. Report both, and the gap between them over time. | A backlog with merged producers and a held consumer shows nonzero pressure. Recording the release observation brings it to zero for that consumer only. |
+
+Build release leverage reporting first. It extends ruling 8 of ADR 0019, and the other two ideas reuse its count of immediately unblocked consumers.

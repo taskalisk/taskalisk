@@ -1,0 +1,19 @@
+{
+  "name": "@taskalisk/bijou-proof",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test dist/proof.test.js"
+  },
+  "dependencies": {
+    "@flyingrobots/bijou": "8.0.0-alpha.5"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "typescript": "5.9.3"
+  }
+}

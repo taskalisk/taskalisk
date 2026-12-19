@@ -104,7 +104,33 @@ pub fn capture(
         parameters: parameters.clone(),
         observations: observations.clone(),
     };
-    capture_envelope(run, envelope_for_profile(&bundle, profile));
+    let mut envelope = envelope_for_profile(&bundle, profile);
+    if let Ok(value) = &mut envelope {
+        attach_published_scope(value);
+    }
+    capture_envelope(run, envelope);
+    PUBLISHED_SCOPE.with(|slot| *slot.borrow_mut() = None);
+}
+
+/// Adds the live published-scope record to a bundle envelope, when this run
+/// read one. Doctor hashes the same envelope, so the digest stays comparable.
+pub fn attach_published_scope(envelope: &mut Value) {
+    if let Some(published) = published_scope() {
+        envelope["parameters"]["published_scope"] = published;
+    }
+}
+
+thread_local! {
+    static PUBLISHED_SCOPE: std::cell::RefCell<Option<Value>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Records the published-scope receipt facts for the capture that follows.
+pub fn remember_published_scope(value: Value) {
+    PUBLISHED_SCOPE.with(|slot| *slot.borrow_mut() = Some(value));
+}
+
+fn published_scope() -> Option<Value> {
+    PUBLISHED_SCOPE.with(|slot| slot.borrow().clone())
 }
 
 pub fn capture_envelope(run: &mut Run<'_>, envelope: Result<Value, BundleError>) {

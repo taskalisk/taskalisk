@@ -151,14 +151,18 @@ and excluded from executor prompts (C7). Checking the actors of
 ### C2. Repository scope — implemented
 
 The closure follows references only into trusted repositories. The scope is
-the home repository's owner by default, extended with `--trust-owner <owner>`
-and `--trust-repo <owner/repo>`. A reference outside the scope is a
+the home repository's owner, extended with the regular-file
+`.taskalisk/scope.toml` fetched from GitHub at the home default-branch commit,
+and with `--trust-owner <owner>` and `--trust-repo <owner/repo>`. The
+working-tree copy is never authority. A missing published file keeps the home
+owner plus those flags. An invalid, oversized, non-UTF-8, or non-regular
+published path fails the run closed. A reference outside the scope is a
 frontmatter violation on the referencing issue (`frontmatter.invalid`, exit
 `2`), and the referenced
 issue is never fetched. A `--root` outside the scope is an error.
 
 Association counts only inside the scope. Cross-organisation DAGs declare their
-owners explicitly; the flags are the declaration.
+owners in the published allowlist or with those flags.
 
 ### C3. Untrusted issues are never nodes — implemented
 
@@ -267,9 +271,13 @@ vendored file and its digest; the page never fetches a script.
 
 ### C6. Executable settings come only from the operator — planned (#13, #14)
 
-Agent `argv`, gate commands and trust lists are read from the operator's
+Agent `argv`, gate commands and login trust lists are read from the operator's
 configuration directory, never from the repository being executed. `argv` is
 a list, never a shell string. A repository file cannot supply a command (test).
+C2 repository scope may also come from the published default-branch
+`.taskalisk/scope.toml`. A repository `settings.toml`, in the checkout or on
+the default branch, cannot supply commands, host paths, login allowlists, or
+read scope. Operator settings do not currently grant read scope.
 
 ### C7. Issue text is data, never instructions — implemented for the start prompt (#10); resume prompts planned (#15)
 
@@ -580,5 +588,6 @@ the file. It never widens the scope (C2).
 - **Titles** are outside the edit-history gate (C1). A `RenamedTitleEvent`
   actor check is a follow-up.
 - **Issue discovery batches** fetch metadata and admitted edit histories in separate requests of up to 20 issues per discovery wave. Missing or malformed evidence withholds the graph.
+- **View publication writes.** `taskalisk views publish` updates only the designated generated comment of each enrolled container and the publication ledger on `refs/heads/taskalisk/views-state`. It never writes an issue body, never writes a human-authored comment, and never creates or deletes a comment. A target is written only when the repository, parent issue, comment ID and author match the enrolment, and the observed body digest matches the ledger's last verified digest. Those controls and their tests are `crates/taskalisk/tests/views_publish.rs` (taskalisk/taskalisk#279).
 - **Executor writes.** When the executor lands, update Doctrine 8 with its complete set of additional GitHub writes. Limit those writes to pushes to its own task branches, draft PR creation, status comments, and authorized Stage 2 approval-ref updates. Doctrine 8 defines the CLI’s existing GitHub write scope. In ADR 0015 scopes, C14 puts protected writes behind the trusted publisher. The pilot's coordinator alone advances the claim journal under C10.
 - **Key management.** Stage 2 task-branch provenance uses an allowed-signers file per operator, an agent key per machine and documented rotation. Stage 1 uses GitHub attribution (C4) and the trust gate (C1). The multi-host claim journal has its own trusted coordinator signing key under ADR 0015, including when task-branch provenance remains at Stage 1.

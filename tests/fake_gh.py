@@ -76,9 +76,18 @@ State shape:
    "classic_protection": {"refs/heads/<branch>": rule},  # classic branch protection by the query's $qualified ref
    "branches": {"owner/repo": {"branch": {...}}},     # repos/<owner>/<repo>/branches/<branch> answers this; any other branch
                                                       # answers an unprotected branch (protection.enabled false)
-   "record_env": [str, ...]}                          # appends these variables' values, JSON, to $FAKE_GH_LOG.env
+   "record_env": [str, ...],                          # appends these variables' values, JSON, to $FAKE_GH_LOG.env
+   "issue_comments": {"ID": {"id": int, "issue": "owner/repo#N", "author": str, "author_type": "User"|"Bot",
+                             "body": str}},           # REST issue comments, keyed by comment ID
+   "comment_patch_fail": bool,                        # every PATCH of an issue comment fails (HTTP 502)
+   "comment_patch_fail_after": int,                   # that many comment PATCHes succeed, then every later one fails
+   "comment_patch_lost": bool,                        # a comment PATCH applies, then gh fails as if the answer was lost
+   "comment_patch_mismatch": str,                     # after a successful comment PATCH, replace the body with this text
+   "comment_get_fail": bool,                          # every GET of an issue comment fails (HTTP 502)
+   "comment_get_fail_after": int}                     # that many comment GETs succeed, then every later one fails
 """
 import json, os, re, sys
+from urllib.parse import unquote
 
 def load():
     with open(os.environ["FAKE_GH_STATE"]) as f:
@@ -322,6 +331,55 @@ def graphql_merge_gate(state, query, variables):
                                           "statusCheckRollup": merge_gate_rollup(gate)}}]},
     }}}}))
 
+def issue_comment(state, method, repo, comment_id, args):
+    """One REST issue comment: GET reads it; PATCH replaces its body and nothing else."""
+    comments = state.setdefault("issue_comments", {})
+    comment = comments.get(comment_id)
+    if comment is None or not comment.get("issue", "").lower().startswith(repo.lower() + "#"):
+        fail("gh: Not Found (HTTP 404)")
+    if method == "GET":
+        if state.get("comment_get_fail"):
+            fail("gh: Bad Gateway (HTTP 502)")
+        if "comment_get_fail_after" in state:
+            if state["comment_get_fail_after"] <= 0:
+                fail("gh: Bad Gateway (HTTP 502)")
+            state["comment_get_fail_after"] -= 1
+            save(state)
+        print(json.dumps(comment_obj(repo, comment)))
+        return
+    if method == "PATCH":
+        if state.get("comment_patch_fail"):
+            fail("gh: Bad Gateway (HTTP 502)")
+        if "comment_patch_fail_after" in state:
+            if state["comment_patch_fail_after"] <= 0:
+                fail("gh: Bad Gateway (HTTP 502)")
+            state["comment_patch_fail_after"] -= 1
+            save(state)
+        payload = json.loads(sys.stdin.read())
+        comment["body"] = payload["body"]
+        if "comment_patch_mismatch" in state:
+            comment["body"] = state["comment_patch_mismatch"]
+        comments[comment_id] = comment
+        save(state)
+        if state.get("comment_patch_lost"):
+            fail("gh: connection reset after the request was sent (fake)")
+        print(json.dumps(comment_obj(repo, comment)))
+        return
+    fail(f"fake gh: unsupported method {method}")
+
+
+def comment_obj(repo, comment):
+    issue = comment["issue"].split("#", 1)[1]
+    author = comment.get("author")
+    return {
+        "id": comment["id"],
+        "body": comment.get("body", ""),
+        "user": {"login": author, "type": comment.get("author_type", "User")} if author else None,
+        "issue_url": f"https://api.github.com/repos/{repo}/issues/{issue}",
+        "html_url": f"https://github.com/{repo}/issues/{issue}#issuecomment-{comment['id']}",
+    }
+
+
 def merge_gate_comment(comment):
     author = None if comment.get("author") is None else {
         "login": comment["author"], "__typename": comment.get("type", "User")}
@@ -490,6 +548,10 @@ def main(argv):
     path = args[0]
     if path in state.get("fail_paths", {}):
         fail(state["fail_paths"][path])
+    m = re.fullmatch(r"repos/([^/]+/[^/]+)/issues/comments/(\d+)", path)
+    if m:
+        issue_comment(state, method, m.group(1), m.group(2), args)
+        return
     m = re.fullmatch(r"repos/([^/]+/[^/]+)/branches/([^?]+)", path)
     if m:
         # A branch: as "branches" gives it, else unprotected; with "main_ci", main's tip is "a" * 40.
@@ -542,11 +604,17 @@ def main(argv):
         # A repository: any the state names, unless the token cannot see it.
         identity = state.get("repository_identities", {}).get(m.group(1).lower())
         if identity is not None:
-            print(identity["full_name"] if "--jq" in args else json.dumps(identity)); return
+            if "--jq" in args:
+                print(identity["full_name"]); return
+            identity = dict(identity)
+            identity.setdefault("default_branch", state.get("default_branch", "main"))
+            print(json.dumps(identity)); return
         name = next((r for r in repositories(state) if r.lower() == m.group(1).lower()), None)
         if name is None or is_private(state, name):
             fail("gh: Not Found (HTTP 404)")
-        print(name if "--jq" in args else json.dumps({"full_name": name})); return
+        if "--jq" in args:
+            print(name); return
+        print(json.dumps({"full_name": name, "default_branch": state.get("default_branch", "main")})); return
     m = re.fullmatch(r"repos/([^/]+/[^/]+)/rulesets/(\d+)", path)
     if m:
         ruleset = state.get("ruleset_details", {}).get(m.group(1).lower(), {}).get(m.group(2))
@@ -641,6 +709,53 @@ def main(argv):
         if state.get("collaborators_forbidden"):
             fail("gh: Must have push access to view repository collaborators (HTTP 403)")
         fail("gh: Not Found (HTTP 404)")
+    m = re.fullmatch(r"repos/([^/]+/[^/]+)/commits/([^/?]+)", path)
+    if m and "/" not in m.group(2):
+        # The default-branch commit a published read scope is pinned to.
+        branch = state.get("default_branch", "main")
+        requested = unquote(m.group(2))
+        if requested not in (branch, state.get("published_commit", "a" * 40)):
+            fail("gh: Not Found (HTTP 404)")
+        commit = state.get("published_commit", "a" * 40)
+        tree = state.get("published_tree", "b" * 40)
+        print(json.dumps({"sha": commit, "commit": {"tree": {"sha": tree}}})); return
+    m = re.fullmatch(r"repos/([^/]+/[^/]+)/git/trees/([0-9a-f]{40})", path)
+    if m:
+        tree = m.group(2)
+        root = state.get("published_tree", "b" * 40)
+        nested = state.get("published_nested_tree", "c" * 40)
+        scope = state.get("published_scope")
+        if tree == root:
+            entries = []
+            if scope is not None or state.get("published_taskalisk") or "published_settings" in state:
+                kind = (scope or {}).get("kind", "file")
+                if kind == "not-directory":
+                    entries.append({"path": ".taskalisk", "mode": "100644", "type": "blob", "sha": "d" * 40, "size": 1})
+                else:
+                    entries.append({"path": ".taskalisk", "mode": "040000", "type": "tree", "sha": nested})
+            print(json.dumps({"sha": tree, "truncated": False, "tree": entries})); return
+        if tree == nested:
+            entries = []
+            if scope is not None:
+                kind = scope.get("kind", "file")
+                mode = {"file": "100644", "symlink": "120000", "directory": "040000", "submodule": "160000"}.get(kind, "100644")
+                typ = {"file": "blob", "symlink": "blob", "directory": "tree", "submodule": "commit"}.get(kind, "blob")
+                text = scope.get("text", "")
+                raw = text.encode() if isinstance(text, str) else bytes(text)
+                entries.append({"path": "scope.toml", "mode": mode, "type": typ, "sha": "e" * 40, "size": len(raw)})
+            if "published_settings" in state:
+                text = state["published_settings"]
+                raw = text.encode() if isinstance(text, str) else bytes(text)
+                entries.append({"path": "settings.toml", "mode": "100644", "type": "blob", "sha": "f" * 40, "size": len(raw)})
+            print(json.dumps({"sha": tree, "truncated": False, "tree": entries})); return
+        fail("gh: Not Found (HTTP 404)")
+    m = re.fullmatch(r"repos/([^/]+/[^/]+)/git/blobs/([0-9a-f]{40})", path)
+    if m:
+        scope = state.get("published_scope") or {}
+        text = scope.get("text", "")
+        if isinstance(text, list):
+            sys.stdout.buffer.write(bytes(text)); return
+        sys.stdout.write(text); return
     m = re.fullmatch(r"repos/([^/]+/[^/]+)/git/ref/heads/main", path)
     if m:
         sha = state.get("main_revision", {}).get(m.group(1).lower())

@@ -112,7 +112,11 @@ pub fn live(run: &mut Run<'_>, arguments: &Arguments, cwd: &Path) {
     let Some(branches) = cli::listed_branches(run, &resolved.dir) else {
         return;
     };
-    let parameters = cli::parameters(arguments, resolved.home.clone());
+    let Some(parameters) =
+        cli::live_parameters(run, arguments, resolved.home.clone(), &resolved.dir)
+    else {
+        return;
+    };
     let forge = GhForge::new(resolved.home).current_dir(&resolved.dir);
     let profile = arguments.profile;
     let outcome = plan_with_profile(&parameters, &forge, profile);

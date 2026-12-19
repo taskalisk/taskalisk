@@ -80,9 +80,9 @@ fn difference(kind: &str, side: &str, related: &IssueRef) -> Entry {
         family: "relationship",
         concerns: Some(related.to_string()),
         message: if side == "frontmatter" {
-            "The relationship appears only in frontmatter."
+            "The relationship appears only in frontmatter.".to_owned()
         } else {
-            "The relationship appears only in GitHub."
+            "The relationship appears only in GitHub.".to_owned()
         },
         detail: Some(json!({"kind": kind, "side": side})),
     }

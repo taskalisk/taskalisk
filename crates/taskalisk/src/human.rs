@@ -105,6 +105,7 @@ pub fn render(line: &Value) -> Option<String> {
         "mission_pin" | "mission" => Some(crate::mission::prose(line)),
         "parked" => Some(crate::parked::prose(line)),
         "view" => Some(crate::views_command::prose(line)),
+        "publication" => Some(crate::views_publish::prose(line)),
         "plan_comparison" => Some(comparison(line)),
         "repository_alias_destination" => Some(format!(
             "Destination policy for {} is {}.",

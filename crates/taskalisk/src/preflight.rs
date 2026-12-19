@@ -2,6 +2,7 @@
 
 mod preview;
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -210,15 +211,15 @@ pub fn main(
     if let Some(options) = &options {
         let outcome = match target {
             Some(issue) => {
-                preview::read(cwd, options, issue, secrets).map(|line| run.preview(line))
+                preview::read(&mut run, cwd, options, issue, secrets).map(|line| run.preview(line))
             }
             None => preflight(&mut run, cwd, options).map(|line| run.result(line)),
         };
         if let Err(failure) = outcome {
             run.error(
                 failure.code,
-                failure.message,
-                None,
+                failure.message.as_ref(),
+                failure.remedy,
                 Some(false),
                 failure.context,
             );
@@ -231,7 +232,8 @@ pub fn main(
 
 struct Failure {
     code: &'static str,
-    message: &'static str,
+    message: Cow<'static, str>,
+    remedy: Option<&'static str>,
     context: Option<Value>,
 }
 
@@ -239,7 +241,17 @@ impl Failure {
     const fn new(code: &'static str, message: &'static str) -> Self {
         Self {
             code,
-            message,
+            message: Cow::Borrowed(message),
+            remedy: None,
+            context: None,
+        }
+    }
+
+    fn published(error: crate::published_scope::ScopeError) -> Self {
+        Self {
+            code: error.code,
+            message: Cow::Owned(error.problem),
+            remedy: Some("fix or remove .taskalisk/scope.toml on the default branch, then rerun"),
             context: None,
         }
     }
@@ -289,7 +301,9 @@ fn preflight(run: &mut Run<'_>, cwd: &Path, options: &Options) -> Result<Value, 
     let mut arguments = cli::Arguments::default();
     arguments.trust.clone_from(&settings.trust);
     arguments.trust.extend(options.trust.iter().cloned());
-    let parameters = cli::parameters(&arguments, home.clone());
+    let Some(parameters) = cli::live_parameters(run, &arguments, home.clone(), repo_dir) else {
+        return Err(PLAN);
+    };
     let forge = GhForge::new(home.clone()).current_dir(repo_dir);
     let profile = PROFILE;
     run.step(

@@ -1,67 +1,95 @@
+---
+title: Contributing to Taskalisk
+summary: How to pick frontier work, write tests first, format pull request changelog entries, cut releases, and pass the Taskalisk merge gate.
+type: how-to
+audience: contributors and maintainers opening or reviewing pull requests in taskalisk/taskalisk
+visibility: public
+authors: [James Ross, Gemini 4 Carbon]
+created: 2026-11-01T00:00:00Z
+updated: 2026-12-19T12:00:00Z
+related: [AGENTS.md, GLOSSARY.md, docs/topics/output/README.md]
+---
+
 # Contributing
 
-Thank you for helping. Taskalisk plans its own work, so contributions follow the same rules its agents do. [AGENTS.md](AGENTS.md) is the full version; this is the short one.
+Taskalisk plans its own backlog, so human and agent contributions follow the same workflow rules. The [agent working instructions](AGENTS.md) give the full policy; this guide summarizes what every contributor needs to land a change cleanly.
 
 ## Before you start
 
-- Read [GLOSSARY.md](GLOSSARY.md) for how Taskalisk defines tasks, containers, milestones, workstreams, and completion evidence.
-- Every open issue carries `issue-dag/2` frontmatter. File a new issue from one of the templates in `.github/ISSUE_TEMPLATE/`, and set its `.id` to the number GitHub assigns.
-- Build with `cargo build --release --locked -p taskalisk` and pick work from `target/release/taskalisk plan --repo . --human`.
+Prepare a local release build and select an unblocked task from the compiled frontier before starting implementation:
+
+1. Read the [planning and completion glossary](GLOSSARY.md) for how Taskalisk defines tasks, containers, milestones, workstreams, and completion evidence.
+2. File any new issue from `.github/ISSUE_TEMPLATE/` so it carries `issue-dag/2` frontmatter, and set `.id` to `taskalisk/taskalisk#N` once GitHub assigns the issue number.
+3. Build with `cargo build --release --locked -p taskalisk` and pick work from `target/release/taskalisk plan --repo . --human`. A live plan reads the default-branch `.taskalisk/scope.toml`, whose published list names `flyingrobots/baker-street`. `--trust-owner` or `--trust-repo` can widen one run.
+
+Starting from the compiled frontier ensures prerequisites are satisfied before code is written.
 
 ## How a change lands
 
-- Work on a branch and open a pull request that says `Closes flyingrobots/taskalisk#N`. Open it ready for review, not as a draft.
-- Write the tests first and show them failing for the intended reason; then make them pass. Every compiler change comes with a test, and a security control without a test is not implemented.
-- Describe every user-visible change in the pull request body's `## Changelog` section: one line per change, `- Added: `, `- Changed: ` or `- Fixed: ` followed by the change and its issue as `flyingrobots/taskalisk#N`, or the single line `none` (Changelog entries, below). Never edit `CHANGELOG.md` in an ordinary pull request.
-- Update the docs your change makes untrue in the same pull request: the skills in `skills/`, the references under `docs/topics/`, and the schemas in `skills/taskalisk/schemas/`.
-- A sentence in a skill that states what the binary prints carries a marker, `<!-- claim: ID -->`, and a test file under `crates/taskalisk/tests/` holds the test `skill_claim_ID` (each `-` written `_`) that runs the binary and checks it, beside that command's other tests. A marked claim without a test fails the suite, which lists it as unverified.
-- Never amend, rebase or force-push a pushed branch, and never skip hooks.
-- `cargo test --workspace --locked` tests the compiler. Run `python3 -m unittest discover -s tests` for repository tooling checks.
+Every pull request moves from failing tests to verified implementation while keeping documentation, skill claims, and changelog metadata synchronized. Table 1 lists the requirements each pull request satisfies before merge.
+
+| Requirement | What to do |
+| --- | --- |
+| Branch and pull request | Work on a branch and open a pull request stating `Closes taskalisk/taskalisk#N` (external contributors open it ready for review rather than as a draft). Never amend, rebase, or force-push a pushed branch, and never skip Git hooks. |
+| Tests first | Write the tests first and observe them failing for the intended reason, then make them pass. Every compiler change requires a test, and a security control without a test is not implemented (`cargo test --workspace --locked` and `python3 -m unittest discover -s tests`). |
+| Pull request changelog | Record user-visible changes in the pull request body's `## Changelog` section (`- Added: `, `- Changed: `, or `- Fixed: ` citing `taskalisk/taskalisk#N`, or `none`). Never edit `CHANGELOG.md` in an ordinary pull request. |
+| Documentation and schemas | Update any documentation made untrue by the change in the same pull request (`skills/`, `docs/topics/`, and `skills/taskalisk/schemas/`). |
+| Verified skill claims | Any sentence in a skill stating what the binary prints carries `<!-- claim: ID -->`, paired with a `skill_claim_ID` test (each `-` written `_`) under `crates/taskalisk/tests/`. A marked claim without that test fails the suite, which lists it as unverified. The suite does not detect an unmarked sentence, so a contributor marks every such claim by hand. |
+
+_Table 1. Requirements for landing a pull request in `taskalisk/taskalisk`. Offline tests, CI workflows, or the merge gate enforce these rules. A contributor still marks every skill sentence that states what the binary prints, because the suite checks only the marked claims._
+
+Keeping tests, skill claims, and documentation in the same pull request prevents contract drift on `main`.
 
 ## Changelog entries
 
-Each pull request body has a `## Changelog` section, and the pull request template starts one. Nothing acts on it until a release. The Changelog check only reads it: it fails a pull request whose body has no valid section and says what to add, so a malformed section is caught at review time rather than at release time, and it reruns when you edit the body. Nobody edits `CHANGELOG.md` in an ordinary pull request, so two open pull requests never conflict there.
-
-The section holds either the single line `none`, for a change with nothing to tell users, or one line per user-visible change:
+Each pull request body carries a `## Changelog` section validated by CI on open and edit, while `CHANGELOG.md` stays untouched until release time so concurrent pull requests never conflict. Listing 1 shows a valid two-entry section, and Table 2 specifies the exact grammar shared by the CI check and the release generator.
 
 ```markdown
 ## Changelog
 
-- Added: `taskalisk widgets` lists the widgets of a plan (flyingrobots/taskalisk#290).
-- Fixed: `taskalisk plan` keeps a title that contains a tab (flyingrobots/taskalisk#291).
+- Added: `taskalisk widgets` lists the widgets of a plan (taskalisk/taskalisk#290).
+- Fixed: `taskalisk plan` keeps a title that contains a tab (taskalisk/taskalisk#291).
 ```
 
-_Listing 1. A `## Changelog` section with two entries. Each becomes one line of the release section, with its tag._
-
-The rules, exactly:
+_Listing 1. Illustrative `## Changelog` section with two user-visible entries. Each line becomes one bullet under its tag in the next release section._
 
 | Rule | Detail |
 | --- | --- |
-| Heading | A line `## Changelog`. Fenced code blocks and HTML comments (`<!-- -->`) are removed before the section is found, so a heading inside either does not count. A body with two sections is refused. |
-| Extent | From the heading to the next heading of any level, or the end of the body. Blank lines are ignored. |
-| Entry | One line: `- `, a tag, `: `, then the text. The tag is `Added`, `Changed` or `Fixed`, spelled exactly so. |
-| Reference | Each entry's text cites at least one issue as `owner/repo#N`, such as `flyingrobots/taskalisk#254`. A bare `#N` does not count. |
-| `none` | The section's only line. It cannot be combined with entries. |
+| Heading | A line `## Changelog`. Fenced code blocks and HTML comments (`<!-- -->`) are stripped first, so headings inside either do not count; two `## Changelog` sections are refused. |
+| Extent | Runs from `## Changelog` to the next heading of any level or the end of the body; blank lines are ignored. |
+| Entry | One line: `- `, an exact tag (`Added`, `Changed`, or `Fixed`), `: `, and the entry text. |
+| Reference | Each entry cites at least one issue as `owner/repo#N` (for example `taskalisk/taskalisk#254`); a bare `#N` is refused. |
+| `none` | Stands alone as the section's only line when a change has nothing user-visible to report. |
 
-_Table 1. The `## Changelog` grammar that the check and the release workflow share. A body that breaks any rule fails the check with a message naming the line._
+_Table 2. The `## Changelog` grammar enforced by `scripts/release_changelog.py check`. Any violation fails the check with a line-specific fix message._
+
+Edit the pull request body directly whenever the Changelog check reports a grammar error; the check reruns automatically on body edits.
 
 ## Releases
 
-A maintainer cuts a release by starting the Release changelog workflow (`.github/workflows/release.yml`) with the version, `X.Y.Z`. It finds the pull requests merged into `main` since the latest `v*` tag, from the first-parent merge commits, and reads each body once over the REST API. It writes their entries into a new `## X.Y.Z - DATE` section of `CHANGELOG.md`, in merge order, newest first: one line per entry, `- TAG: text Pull request owner/repo#N.`, and "Contributed by @login." for an author who is not a repository collaborator. A pull request reverted by another in the same release (GitHub's `Reverts owner/repo#N` line, outside code blocks and comments) drops out with its revert. The workflow commits the file to `release/vX.Y.Z` and opens the release pull request; it never pushes to `main`. Because the workflow opens the pull request with `GITHUB_TOKEN`, a maintainer with write access approves the `pull_request` workflow runs in the merge box before the normal merge gate runs. Review checks the final text there; if `main` advances while the release pull request is open, close that pull request and delete `release/vX.Y.Z` before re-running the workflow so the notes cover everything up to the merge base. The release merges through the merge gate, and the maintainer tags the merge commit `vX.Y.Z`.
+A maintainer cuts a release by dispatching `.github/workflows/release.yml` with the version `X.Y.Z`. The workflow inspects first-parent merges on `main` since the latest `v*` tag, fetches each pull request body once over the GitHub REST API, and formats a new `## X.Y.Z - DATE` section in merge order (newest first, crediting non-collaborator authors with `Contributed by @login.` and dropping any pull request paired with a `Reverts owner/repo#N` revert in the same range, including pre-transfer `Reverts flyingrobots/taskalisk#N` markers). It commits the updated `CHANGELOG.md` to `release/vX.Y.Z` and opens a release pull request without pushing to `main`; because `GITHUB_TOKEN` opens that pull request, a maintainer with write access approves the `pull_request` workflow runs in the merge box before the normal merge gate runs (if `main` advances first, close the pull request, delete `release/vX.Y.Z`, and rerun the workflow). The release pull request merges through the merge gate, and a maintainer tags that merge commit `vX.Y.Z`. The next release reads first-parent merges since the latest `v*` tag, so an untagged release would be listed again.
 
-A merged pull request without a valid section stops the workflow, which names it: correct that body (it can be edited after the merge) and run the workflow again. Pull requests merged before the Changelog check existed (before flyingrobots/taskalisk#254) are listed by number and title instead, and the entries written by hand under `## Unreleased` for that period are folded into the same release. To see the section without writing anything, run `python3 scripts/release_changelog.py release --version X.Y.Z`; `--help` lists the options.
+If a merged pull request lacks a valid `## Changelog` section, the workflow stops and names the pull request so a maintainer can fix its body post-merge and rerun; pull requests merged before `flyingrobots/taskalisk#254` introduced the check are listed by number and title alongside the hand-written `## Unreleased` entries from that period, and `python3 scripts/release_changelog.py release --version X.Y.Z` previews the section without writing anything.
 
-## If you contribute from a fork
+## Contribute from a fork
 
-- CI does not run on a first-time contributor's pull request until a maintainer approves the workflow run, so expect a short wait before checks appear.
-- `main` requires signed commits. If your commits are unsigned, a maintainer squash-merges the pull request, and GitHub signs the resulting commit.
-- The Changelog check reads only your pull request body from the event payload and runs the checker script from the default branch, not from your fork, so it needs no secrets and a change to the script in your branch does not change how your body is judged. Fix a failing check by editing the body; the check reruns on the edit.
-- Taskalisk never counts a fork's pull request as in-flight work in its plan (the threat model's trust rules). That affects only planning, not whether your change is welcome.
+Contributors working from a fork run through the same checks with four platform behaviors to keep in mind. Table 3 summarizes how fork pull requests are handled.
+
+| Topic | Behavior on fork pull requests |
+| --- | --- |
+| Workflow approval | GitHub Actions waits for a maintainer to approve workflow runs on a first-time contributor's pull request before checks appear. |
+| Signed commits on `main` | `main` requires signed commits; if a branch's commits are unsigned, a maintainer squash-merges the pull request so GitHub signs the resulting commit. |
+| Changelog check isolation | `.github/workflows/changelog.yml` reads only the pull request body from the event payload using `scripts/release_changelog.py` from `main`, requiring no secrets. |
+| Planning trust gate | Taskalisk ignores fork pull requests when computing in-flight plan claims under the threat model; this affects backlog planning only, never contribution review. |
+
+_Table 3. Platform and trust rules affecting pull requests opened from external forks. None require repository secrets on the fork._
+
+Maintainers handle workflow approval, review receipts, and signed squash merges during review.
 
 ## The merge gate
 
-A pull request merges only with a Baker Street `READY` review, no unresolved review threads or open review requests, and green CI. The maintainers run the review; you do not need to run it yourself. A maintainer records the reviewer's decision on the pull request as a review receipt for its current head (the format is in [the output reference](docs/topics/output/README.md#review-receipts)); a verdict in prose alone does not count. `taskalisk gate` reports all three results at that head, and the merge records them.
+A pull request merges only with a Baker Street `READY` review, zero unresolved review threads or open review requests, and green CI. Maintainers run the fresh-context review and post the reviewer's verbatim decision on the pull request as a `taskalisk.review_receipt` comment for the exact head SHA (defined in the [review receipts output reference](docs/topics/output/README.md#review-receipts)); a prose-only verdict never satisfies the gate. `taskalisk gate` and `taskalisk admit` report all three checks at the candidate head, and the merge records them.
 
 ## License
 
-By contributing you agree that your contribution is licensed under the [Apache License 2.0](LICENSE).
+By contributing to Taskalisk, you agree that your contribution is licensed under the [Apache License 2.0 text](LICENSE).

@@ -19,8 +19,9 @@
 //! be read as an option, a range, a URL or a path.
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
-use super::{GitError, GitRepository, git, git_with, text};
+use super::{At, GitError, GitRepository, git, git_with, text};
 
 /// The identity of every commit the helpers make: the author and committer
 /// are fixed, so a commit never depends on, or fails for want of, a
@@ -61,6 +62,102 @@ fn check_ref(reference: &str) -> Result<(), GitError> {
         return Err(invalid());
     }
     Ok(())
+}
+
+/// The local repository `url` names, when the remote is a path this
+/// process can inspect. `None` means the remote is not a local
+/// repository. A URL that names a local path which is not a directory is
+/// an error: an empty listing must not become a missing ref.
+fn local_remote_directory(url: &str, base: &Path) -> Result<Option<PathBuf>, String> {
+    let raw = if let Some(rest) = url.strip_prefix("file://") {
+        rest.strip_prefix("localhost").unwrap_or(rest)
+    } else if url.contains("://") {
+        return Ok(None);
+    } else if !url.starts_with('/') && !url.starts_with('.') && url.contains(':') {
+        // `host:path` and `user@host:path`, which are not local paths.
+        return Ok(None);
+    } else if url.starts_with('/')
+        || url.starts_with('.')
+        || url.contains('/')
+        || Path::new(url).is_dir()
+    {
+        url
+    } else {
+        return Ok(None);
+    };
+    if raw.is_empty() {
+        return Err(format!("local remote URL {url:?} names no path"));
+    }
+    let path = Path::new(raw);
+    let resolved = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        base.join(path)
+    };
+    if resolved.is_dir() {
+        Ok(Some(resolved))
+    } else {
+        Err(format!(
+            "local remote {} is not a directory",
+            resolved.display()
+        ))
+    }
+}
+
+/// The commit `reference` points at in the repository at `directory`, or
+/// `None` when that repository has no such ref. A symbolic ref is
+/// unreadable, including a dangling one, which `for-each-ref` omits.
+fn read_direct_ref_in(directory: &Path, reference: &str) -> Result<Option<String>, GitError> {
+    let at = At::Discover(directory);
+    let symbolic = ["symbolic-ref", "--quiet", reference];
+    match git(at, &symbolic) {
+        Ok(target) => {
+            return Err(GitError::Unreadable {
+                command: super::command_line(at, &symbolic),
+                why: format!(
+                    "{reference} is a symbolic ref to {}",
+                    String::from_utf8_lossy(&target).trim_end()
+                ),
+            });
+        }
+        Err(GitError::Failed {
+            status: Some(1), ..
+        }) => {}
+        Err(other) => return Err(other),
+    }
+    let args = [
+        "for-each-ref",
+        "--format=%(refname)%00%(objectname)%00%(objecttype)%00%(symref)",
+        reference,
+    ];
+    let out = text(at, &args, git(at, &args)?)?;
+    for line in out.lines() {
+        let fields: Vec<&str> = line.split('\0').collect();
+        let [name, oid, kind, symref] = fields[..] else {
+            return Err(GitError::Unreadable {
+                command: super::command_line(at, &args),
+                why: format!("{line:?} is not four fields"),
+            });
+        };
+        if name != reference {
+            continue;
+        }
+        if !symref.is_empty() {
+            return Err(GitError::Unreadable {
+                command: super::command_line(at, &args),
+                why: format!("{reference} is a symbolic ref to {symref}"),
+            });
+        }
+        if kind != "commit" {
+            return Err(GitError::Unreadable {
+                command: super::command_line(at, &args),
+                why: format!("{reference} points at a {kind}, not a commit"),
+            });
+        }
+        check_oid(oid)?;
+        return Ok(Some(oid.to_owned()));
+    }
+    Ok(None)
 }
 
 /// Refuses a file name that is not one plain path component, or that a
@@ -412,6 +509,107 @@ impl GitRepository {
             command: super::command_line(at, &args),
             why,
         })
+    }
+
+    /// The commit `reference` points at on `remote`, or `None` when the
+    /// remote has no such branch. Unlike [`read_remote_ref`](Self::read_remote_ref),
+    /// a symbolic remote ref is unreadable, never peeled: a baseline that
+    /// follows another branch would hide a rewind of that branch
+    /// (taskalisk/taskalisk#495). It only reads: no object is fetched and
+    /// no ref moves. The remote-name rules are those of
+    /// [`read_remote_ref`](Self::read_remote_ref).
+    ///
+    /// # Errors
+    ///
+    /// The same errors as [`read_remote_ref`](Self::read_remote_ref), and
+    /// [`GitError::Unreadable`] when the remote ref is symbolic. Git omits
+    /// a dangling symbolic ref from `ls-remote`; when the remote URL is a
+    /// local repository, that repository is inspected so the dangling ref
+    /// is still unreadable rather than absent.
+    pub fn read_remote_direct_ref(
+        &self,
+        remote: &str,
+        reference: &str,
+    ) -> Result<Option<String>, GitError> {
+        check_ref(reference)?;
+        if !reference.starts_with("refs/heads/") {
+            return Err(GitError::InvalidName {
+                name: reference.to_owned(),
+            });
+        }
+        let at = self.at();
+        let not_a_remote = || GitError::InvalidName {
+            name: remote.to_owned(),
+        };
+        let configured = text(at, &["remote"], git(at, &["remote"])?)?;
+        if remote.starts_with('-') || !configured.lines().any(|name| name == remote) {
+            return Err(not_a_remote());
+        }
+        let key = format!("remote.{remote}.url");
+        let lookup = ["config", "--default", "", "--get", key.as_str()];
+        let url = text(at, &lookup, git(at, &lookup)?)?;
+        if url.trim_end_matches('\n').is_empty() {
+            return Err(not_a_remote());
+        }
+        let args = ["ls-remote", "--symref", "--refs", remote, reference];
+        let out = text(at, &args, git(at, &args)?)?;
+        for line in out.lines() {
+            let unreadable = || GitError::Unreadable {
+                command: super::command_line(at, &args),
+                why: format!("{line:?} is not an object ID and a ref"),
+            };
+            let (left, name) = line.split_once('\t').ok_or_else(unreadable)?;
+            if name == reference
+                && let Some(target) = left.strip_prefix("ref: ")
+            {
+                return Err(GitError::Unreadable {
+                    command: super::command_line(at, &args),
+                    why: format!("{reference} on {remote} is a symbolic ref to {target}"),
+                });
+            }
+        }
+        let commits = out
+            .lines()
+            .filter(|line| !line.starts_with("ref: "))
+            .collect::<Vec<_>>()
+            .join("\n");
+        // Git omits a dangling symbolic ref from every `ls-remote` form, so
+        // an empty listing is not proof of absence when the remote is a
+        // local repository whose refs can be inspected.
+        remote_tip(&commits, reference)
+            .map_err(|why| GitError::Unreadable {
+                command: super::command_line(at, &args),
+                why,
+            })?
+            .map_or_else(
+                || self.direct_ref_hidden_from_listing(remote, reference),
+                |oid| Ok(Some(oid)),
+            )
+    }
+
+    /// When `ls-remote` listed no `reference`, decide whether that absence
+    /// is real. A local remote is inspected directly, because git hides a
+    /// dangling symbolic ref from the listing. A remote that is not a
+    /// local repository cannot show that ref over the wire, so an empty
+    /// listing stays a missing ref.
+    fn direct_ref_hidden_from_listing(
+        &self,
+        remote: &str,
+        reference: &str,
+    ) -> Result<Option<String>, GitError> {
+        let at = self.at();
+        let args = ["remote", "get-url", remote];
+        let url = text(at, &args, git(at, &args)?)?;
+        let Some(directory) = local_remote_directory(url.trim(), self.path()).map_err(|why| {
+            GitError::Unreadable {
+                command: super::command_line(at, &args),
+                why,
+            }
+        })?
+        else {
+            return Ok(None);
+        };
+        read_direct_ref_in(&directory, reference)
     }
 
     /// Whether commit `ancestor` is `descendant` or one of its ancestors

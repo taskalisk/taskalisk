@@ -6,7 +6,7 @@ title: "ROADMAP"
 
 ```yaml
 .dag: issue-dag/2
-.id: flyingrobots/taskalisk#NEW
+.id: taskalisk/taskalisk#NEW
 .kind: container
 .children: []
 ```

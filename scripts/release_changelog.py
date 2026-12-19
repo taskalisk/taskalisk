@@ -23,7 +23,8 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 # --- Settings: edit these to use the script in another repository. -------------------------------
-REPOSITORY = "flyingrobots/taskalisk"  # owner/name whose pull requests `release` reads (--repo overrides)
+REPOSITORY = "taskalisk/taskalisk"  # owner/name whose pull requests `release` reads (--repo overrides)
+HISTORICAL_REPOSITORIES = ("flyingrobots/taskalisk",)  # verified historical names accepted in `Reverts` lines
 TAGS = ("Added", "Changed", "Fixed")  # entry tags, in the order the release section lists them
 HEADING = "Changelog"  # the pull request body section: `## Changelog`
 TAG_GLOB = "v*"  # release tags; `release` starts after the latest one reachable from --to
@@ -257,6 +258,9 @@ def _sentence(text: str) -> str:
 
 def _reverted_pairs(pulls: Sequence[Merged], repo: str) -> Dict[int, int]:
     """Reverted pull request number -> the reverting one, for pairs that are both in `pulls`."""
+    accepted = {repo.lower()}
+    if repo.lower() == REPOSITORY.lower():
+        accepted.update(name.lower() for name in HISTORICAL_REPOSITORIES)
     numbers = {p.number for p in pulls}
     pairs: Dict[int, int] = {}
     for pull in pulls:
@@ -264,7 +268,7 @@ def _reverted_pairs(pulls: Sequence[Merged], repo: str) -> Dict[int, int]:
             continue
         for match in REVERTS.finditer("\n".join(_prose_lines(pull.body))):
             target = int(match.group("number"))
-            if match.group("repo").lower() == repo.lower() and target in numbers and target != pull.number:
+            if match.group("repo").lower() in accepted and target in numbers and target != pull.number:
                 pairs[target] = pull.number
     return pairs
 

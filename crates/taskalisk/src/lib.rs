@@ -44,6 +44,7 @@ pub mod parley;
 mod preflight;
 #[cfg(target_os = "macos")]
 mod progress;
+mod published_scope;
 #[cfg(unix)]
 pub mod publisher;
 pub mod render;
@@ -58,4 +59,6 @@ pub mod task_lease;
 pub mod view_comments;
 pub mod views;
 mod views_command;
+mod views_enroll;
 pub mod views_ledger;
+mod views_publish;

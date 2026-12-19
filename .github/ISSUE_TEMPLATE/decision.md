@@ -6,7 +6,7 @@ labels: lane:inbox, type:spike
 
 ```yaml
 .dag: issue-dag/2
-.id: flyingrobots/taskalisk#NEW
+.id: taskalisk/taskalisk#NEW
 .kind: task
 .type: decision
 .blocked_by: []

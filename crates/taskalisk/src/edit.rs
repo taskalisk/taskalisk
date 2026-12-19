@@ -201,7 +201,9 @@ pub fn edit_live(
         Err(error) => return Failure::git(&error).report(run),
     };
     let home = resolved.home.clone();
-    let parameters = cli::parameters(arguments, home.clone());
+    let Some(parameters) = cli::live_parameters(run, arguments, home.clone(), &resolved.dir) else {
+        return;
+    };
     let forge = GhForge::new(home.clone()).current_dir(&resolved.dir);
     let profile = arguments.profile;
     let checked = check_edit_with_profile(
@@ -373,7 +375,7 @@ fn refuse(run: &mut Run<'_>, request: &Request, refusal: &EditRefusal) {
             run,
             "edge.out_of_scope",
             &format!("{reference} is outside the trusted repositories"),
-            "add --trust-owner or --trust-repo, or choose an issue inside the scope",
+            "publish or update .taskalisk/scope.toml on the default branch, pass --trust-owner or --trust-repo, or choose an issue inside the scope",
             none,
         ),
         EditRefusal::PullRequest => request.refuse(

@@ -1,0 +1,80 @@
+{
+  "_schema": {
+    "id": "taskalisk.dag",
+    "version": "1.0.0"
+  },
+  "artifact_hash": "be1b66d8473bd1149016477335baa4668745253e3b3f38baf63d5a73ab46397c",
+  "critical_path": [
+    "o/r#1",
+    "o/r#2"
+  ],
+  "edges": {
+    "completed": [],
+    "declared": [
+      {
+        "from": "o/r#1",
+        "to": "o/r#2"
+      }
+    ],
+    "reduced": [
+      {
+        "from": "o/r#1",
+        "to": "o/r#2"
+      }
+    ],
+    "redundant": []
+  },
+  "frontier": [
+    "o/r#1"
+  ],
+  "nodes": [
+    {
+      "id": "o/r#1",
+      "milestone": null,
+      "opaque": false,
+      "rank": 1,
+      "state": "open",
+      "status": "open",
+      "title": "(title not recorded in the bundle)",
+      "untrusted": false,
+      "url": null,
+      "wave": 0
+    },
+    {
+      "id": "o/r#2",
+      "milestone": null,
+      "opaque": false,
+      "rank": null,
+      "state": "blocked",
+      "status": "open",
+      "title": "(title not recorded in the bundle)",
+      "untrusted": false,
+      "url": null,
+      "wave": 1
+    }
+  ],
+  "source": {
+    "repository": "o/r",
+    "roots": []
+  },
+  "waves": [
+    {
+      "ids": [
+        "o/r#1"
+      ],
+      "label": "Wave 0",
+      "wave": 0
+    },
+    {
+      "ids": [
+        "o/r#2"
+      ],
+      "label": "Wave 1",
+      "wave": 1
+    }
+  ],
+  "weighted_critical_path": [
+    "o/r#1",
+    "o/r#2"
+  ]
+}

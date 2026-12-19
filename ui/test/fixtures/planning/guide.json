@@ -1,0 +1,23 @@
+{
+  "artifact_hash": "943c8dbdf936451b30e5e4bd301625e00c670d219a5be4a84c8f36fc3f028eda",
+  "planning_profile": "taskalisk/weighted-critical-path/1",
+  "author": "Example planning agent",
+  "objective": "Review the data contract before testing the client.",
+  "evidence": ["o/r#1", "o/r#6"],
+  "uncertainty": "The first task lacks an estimate.",
+  "next_action": "Confirm the contract with the maintainer.",
+  "steps": [
+    {
+      "id": "o/r#1",
+      "why": "Inspect the prerequisite first.",
+      "sources": ["o/r#6"],
+      "claims": [
+        {
+          "claim": "The query selects a target.",
+          "sources": ["https://github.com/o/r/blob/0123456789abcdef0123456789abcdef01234567/src/query.graphql#L5-L8"]
+        },
+        { "claim": "The client may need an update." }
+      ]
+    }
+  ]
+}

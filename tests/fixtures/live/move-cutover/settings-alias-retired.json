@@ -1,0 +1,54 @@
+{
+  "settings": "taskalisk-repository-alias-settings/1",
+  "profile": "taskalisk/verified-repository-aliases-preview/1",
+  "parameters": {
+    "home": "taskalisk/taskalisk",
+    "roots": [],
+    "read_scope": {
+      "owners": [],
+      "repositories": [
+        "taskalisk/taskalisk",
+        "flyingrobots/baker-street"
+      ]
+    },
+    "trust": {
+      "policy": "taskalisk/threat-model",
+      "logins": [
+        "flyingrobots"
+      ],
+      "codeowners": false
+    },
+    "capacities": {}
+  },
+  "metadata_scope": {
+    "owners": [],
+    "repositories": [
+      "taskalisk/taskalisk",
+      "flyingrobots/baker-street"
+    ]
+  },
+  "effect_scope": {
+    "owners": [],
+    "repositories": [
+      "taskalisk/taskalisk"
+    ]
+  },
+  "alias_evidence": {
+    "approvals": [],
+    "historical_ids": {
+      "flyingrobots/taskalisk": 1450491487,
+      "flyingrobots/baker-street": 1442170411
+    },
+    "approved_destinations": [
+      "taskalisk/taskalisk"
+    ],
+    "enrolled_repositories": {
+      "taskalisk/taskalisk": 1450491487,
+      "flyingrobots/baker-street": 1442170411
+    },
+    "ordering": {
+      "1450491487": "flyingrobots/taskalisk",
+      "1442170411": "flyingrobots/baker-street"
+    }
+  }
+}

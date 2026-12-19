@@ -1,0 +1,46 @@
+{
+  "_schema": {
+    "id": "taskalisk.repository_rewrite_preflight",
+    "version": "1.0.0"
+  },
+  "baseline": {
+    "alias_approvals": [
+      {
+        "canonical": "taskalisk/taskalisk",
+        "historical": "flyingrobots/taskalisk",
+        "id": 1450491487
+      }
+    ],
+    "canonical_home": "taskalisk/taskalisk",
+    "capture_sha256": "b108d92d10e52cb5567f9fc709b6f5e7b228e3d0deeddaf0513fed09156124bd",
+    "input_sha256": "b108d92d10e52cb5567f9fc709b6f5e7b228e3d0deeddaf0513fed09156124bd",
+    "profile": "taskalisk/verified-repository-aliases-preview/1"
+  },
+  "comparison_would_accept": true,
+  "event": "repository_rewrite_preflight",
+  "moved": [
+    {
+      "canonical": "taskalisk/taskalisk",
+      "canonical_references": 0,
+      "historical": "flyingrobots/taskalisk",
+      "historical_references": 523,
+      "id": 1450491487
+    }
+  ],
+  "repositories": [
+    {
+      "id": 1442170411,
+      "repository": "flyingrobots/baker-street"
+    },
+    {
+      "id": 1450491487,
+      "repository": "taskalisk/taskalisk"
+    }
+  ],
+  "rewrite_may_proceed": true,
+  "run": "01M9VP6Q39AGZXGJWS1WDRVCEK",
+  "seq": 3,
+  "settings_sha256": "1c8a5f7dc7f3fc0571ecfa4a080703db68ba864e00b0d5a1124eadd6028d3bcb",
+  "t": 1797299330186,
+  "verdict": "ready"
+}

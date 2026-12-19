@@ -1,0 +1,228 @@
+{
+  "_schema": {
+    "id": "taskalisk.dag",
+    "version": "1.0.0"
+  },
+  "artifact_hash": "943c8dbdf936451b30e5e4bd301625e00c670d219a5be4a84c8f36fc3f028eda",
+  "critical_path": [
+    "o/r#2",
+    "o/r#4",
+    "o/r#7"
+  ],
+  "edges": {
+    "completed": [],
+    "declared": [
+      {
+        "from": "o/r#1",
+        "to": "o/r#3"
+      },
+      {
+        "from": "o/r#1",
+        "to": "o/r#4"
+      },
+      {
+        "from": "o/r#1",
+        "to": "o/r#5"
+      },
+      {
+        "from": "o/r#1",
+        "to": "o/r#6"
+      },
+      {
+        "from": "o/r#2",
+        "to": "o/r#3"
+      },
+      {
+        "from": "o/r#2",
+        "to": "o/r#4"
+      },
+      {
+        "from": "o/r#4",
+        "to": "o/r#7"
+      },
+      {
+        "from": "o/r#8",
+        "to": "o/r#3"
+      }
+    ],
+    "reduced": [
+      {
+        "from": "o/r#1",
+        "to": "o/r#3"
+      },
+      {
+        "from": "o/r#1",
+        "to": "o/r#4"
+      },
+      {
+        "from": "o/r#1",
+        "to": "o/r#5"
+      },
+      {
+        "from": "o/r#1",
+        "to": "o/r#6"
+      },
+      {
+        "from": "o/r#2",
+        "to": "o/r#3"
+      },
+      {
+        "from": "o/r#2",
+        "to": "o/r#4"
+      },
+      {
+        "from": "o/r#8",
+        "to": "o/r#3"
+      },
+      {
+        "from": "o/r#4",
+        "to": "o/r#7"
+      }
+    ],
+    "redundant": []
+  },
+  "frontier": [
+    "o/r#1",
+    "o/r#2",
+    "o/r#8"
+  ],
+  "nodes": [
+    {
+      "id": "o/r#1",
+      "milestone": null,
+      "opaque": false,
+      "rank": 1,
+      "state": "open",
+      "status": "open",
+      "title": "(title not recorded in the bundle)",
+      "untrusted": false,
+      "url": null,
+      "wave": 0
+    },
+    {
+      "id": "o/r#2",
+      "milestone": null,
+      "opaque": false,
+      "rank": 2,
+      "state": "open",
+      "status": "open",
+      "title": "(title not recorded in the bundle)",
+      "untrusted": false,
+      "url": null,
+      "wave": 0
+    },
+    {
+      "id": "o/r#8",
+      "milestone": null,
+      "opaque": true,
+      "rank": 3,
+      "state": "blocked",
+      "status": "blocked",
+      "title": "(untrusted issue)",
+      "untrusted": true,
+      "url": null,
+      "wave": 0
+    },
+    {
+      "id": "o/r#5",
+      "milestone": null,
+      "opaque": false,
+      "rank": null,
+      "state": "parked",
+      "status": "parked",
+      "title": "(title not recorded in the bundle)",
+      "untrusted": false,
+      "url": null,
+      "wave": 1
+    },
+    {
+      "id": "o/r#6",
+      "milestone": null,
+      "opaque": false,
+      "rank": null,
+      "state": "blocked",
+      "status": "open",
+      "title": "(title not recorded in the bundle)",
+      "untrusted": false,
+      "url": null,
+      "wave": 1
+    },
+    {
+      "id": "o/r#4",
+      "milestone": null,
+      "opaque": false,
+      "rank": null,
+      "state": "blocked",
+      "status": "open",
+      "title": "(title not recorded in the bundle)",
+      "untrusted": false,
+      "url": null,
+      "wave": 1
+    },
+    {
+      "id": "o/r#3",
+      "milestone": null,
+      "opaque": false,
+      "rank": null,
+      "state": "blocked",
+      "status": "open",
+      "title": "(title not recorded in the bundle)",
+      "untrusted": false,
+      "url": null,
+      "wave": 1
+    },
+    {
+      "id": "o/r#7",
+      "milestone": null,
+      "opaque": false,
+      "rank": null,
+      "state": "blocked",
+      "status": "open",
+      "title": "(title not recorded in the bundle)",
+      "untrusted": false,
+      "url": null,
+      "wave": 2
+    }
+  ],
+  "source": {
+    "repository": "o/r",
+    "roots": [
+      "o/r#3",
+      "o/r#5",
+      "o/r#6",
+      "o/r#7"
+    ]
+  },
+  "waves": [
+    {
+      "ids": [
+        "o/r#1",
+        "o/r#2",
+        "o/r#8"
+      ],
+      "label": "Wave 0",
+      "wave": 0
+    },
+    {
+      "ids": [
+        "o/r#5",
+        "o/r#6",
+        "o/r#4",
+        "o/r#3"
+      ],
+      "label": "Wave 1",
+      "wave": 1
+    },
+    {
+      "ids": [
+        "o/r#7"
+      ],
+      "label": "Wave 2",
+      "wave": 2
+    }
+  ],
+  "weighted_critical_path": [
+    "o/r#1",
+    "o/r#6"
+  ]
+}

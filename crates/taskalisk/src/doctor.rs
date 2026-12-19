@@ -546,7 +546,11 @@ fn diagnose_live(run: &mut Run<'_>, cwd: &Path, arguments: &Arguments) -> u8 {
     let Some(home) = live_home(run, cwd, arguments) else {
         return 2;
     };
-    let mut parameters = cli::parameters(&cli::Arguments::default(), home.clone());
+    let Some(mut parameters) =
+        cli::live_parameters(run, &cli::Arguments::default(), home.clone(), cwd)
+    else {
+        return 2;
+    };
     parameters.roots.clone_from(&arguments.roots);
     let forge = GhForge::new(home).current_dir(cwd);
     let profile = arguments.profile.unwrap_or_default();
@@ -630,7 +634,7 @@ fn diagnose_live(run: &mut Run<'_>, cwd: &Path, arguments: &Arguments) -> u8 {
 }
 
 fn record_observation_digest(run: &mut Run<'_>, bundle: &Bundle, profile: PlanningProfile) -> bool {
-    let Ok(input) = issue_dag_bundle::envelope_for_profile(bundle, profile) else {
+    let Ok(mut input) = issue_dag_bundle::envelope_for_profile(bundle, profile) else {
         run.error(
             "bundle.invalid",
             "the live planning profile has no observation envelope",
@@ -640,6 +644,7 @@ fn record_observation_digest(run: &mut Run<'_>, bundle: &Bundle, profile: Planni
         );
         return false;
     };
+    crate::replay::attach_published_scope(&mut input);
     run.input_at(0, &input.to_string());
     true
 }
@@ -758,7 +763,7 @@ struct Entry {
     severity: Severity,
     family: &'static str,
     concerns: Option<String>,
-    message: &'static str,
+    message: String,
     detail: Option<Value>,
 }
 
@@ -850,7 +855,15 @@ fn finding(
             severity: finding.severity(),
             family,
             concerns: finding.concerns.as_ref().map(ToString::to_string),
-            message: finding.message,
+            message: if finding.code().as_str() == "profile.D3" {
+                crate::published_scope::out_of_scope_finding(
+                    finding.message,
+                    finding.concerns.as_ref(),
+                    false,
+                )
+            } else {
+                finding.message.to_owned()
+            },
             detail,
         },
     )
@@ -913,7 +926,7 @@ fn entries(
                     severity: warning.severity(),
                     family: "plan",
                     concerns: None,
-                    message: warning.message,
+                    message: warning.message.to_owned(),
                     detail,
                 },
             ));
@@ -927,7 +940,7 @@ fn entries(
                 severity: trust.severity(),
                 family: "trust",
                 concerns: None,
-                message: trust.message,
+                message: trust.message.to_owned(),
                 detail: Some(json!({"login": trust.login, "rule": trust.rule})),
             },
         ));
@@ -978,7 +991,7 @@ fn cause_entry(unavailable: &str, cause: &Cause) -> (Option<String>, Entry) {
             severity: code.severity(),
             family: "cause",
             concerns: None,
-            message,
+            message: message.to_owned(),
             detail: Some(json!({
                 "rule": cause.label(),
                 "not_found": cause.as_str(),

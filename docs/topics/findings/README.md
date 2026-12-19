@@ -547,8 +547,11 @@ its other keys too.
 A document names a reference in a repository outside the run's read scope.
 The planner never reads it, so it is not a node. Each document that names it
 receives this finding, open or closed, and the finding concerns the
-reference. A root reference outside the scope rejects the run instead (rule
-I2), with no findings.
+reference. A plan finding names that unread reference and the grant that
+would admit it: `.taskalisk/scope.toml` on the default branch, or
+`--trust-repo` or `--trust-owner`. A doctor finding names the unread
+reference and `.taskalisk/scope.toml`. A root reference outside the scope
+rejects the run instead (rule I2), with no findings.
 
 In case `d3-outside-the-scope`, the read scope is the owner `o`, and `o/r#1`
 names `x/y#1` in `.blocked_by`: `o/r#1` receives `profile.D3` concerning
@@ -556,8 +559,9 @@ names `x/y#1` in `.blocked_by`: `o/r#1` receives `profile.D3` concerning
 `profile.X3` (case `d3-closed-document-naming-it` shows that a closed
 document receives only D3).
 
-To fix: widen the read scope to the repository, if the reference belongs in
-the plan, or remove the reference from the document.
+To fix: publish or update `.taskalisk/scope.toml` on the default branch, or
+remove the reference from the document. A plan may also pass `--trust-repo`
+or `--trust-owner` for that run. Live doctor rejects those flags.
 
 ### `profile.D4`
 

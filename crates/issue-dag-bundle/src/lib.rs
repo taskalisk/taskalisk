@@ -245,7 +245,7 @@ fn parameters(value: &Value, require_home_scope: bool) -> Read<Parameters> {
         value,
         at,
         &["home", "roots", "read_scope", "trust", "capacities"],
-        &[],
+        &["published_scope"],
     )?;
     let home = repo(&p["home"], "parameters.home")?;
     let roots = list(&p["roots"], "parameters.roots")?

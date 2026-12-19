@@ -1,0 +1,59 @@
+{
+  "_schema": {
+    "id": "taskalisk.repository_move_comparison",
+    "version": "1.0.0"
+  },
+  "baseline": {
+    "alias_approvals": [],
+    "canonical_home": "flyingrobots/taskalisk",
+    "capture_sha256": "f76f338aa90005ac9b6e74930a35e7d2a7bcf8717af5c9df83a98b9a5dc12d04",
+    "input_sha256": "f76f338aa90005ac9b6e74930a35e7d2a7bcf8717af5c9df83a98b9a5dc12d04",
+    "profile": "taskalisk/verified-repository-aliases-preview/1"
+  },
+  "candidate": {
+    "alias_approvals": [
+      {
+        "canonical": "taskalisk/taskalisk",
+        "historical": "flyingrobots/taskalisk",
+        "id": 1450491487
+      }
+    ],
+    "canonical_home": "taskalisk/taskalisk",
+    "capture_sha256": "b108d92d10e52cb5567f9fc709b6f5e7b228e3d0deeddaf0513fed09156124bd",
+    "input_sha256": "b108d92d10e52cb5567f9fc709b6f5e7b228e3d0deeddaf0513fed09156124bd",
+    "profile": "taskalisk/verified-repository-aliases-preview/1"
+  },
+  "destination_preflight": {
+    "reason": "remaining_live_preflight_not_observed",
+    "scope_sha256": "60ea073a76af2b62565a9038197f94f0c9f00e674dd3e0e9c8b7bfdb22bdf991",
+    "verdict": "unverified"
+  },
+  "event": "repository_move_comparison",
+  "graph": {
+    "baseline_cycle_findings": [],
+    "baseline_diagnostics": null,
+    "baseline_projection": "complete",
+    "baseline_sha256": "23ad1e139b0f5321d08b22340e9617945860f29f054ae849b9f64af351e61fc8",
+    "candidate_cycle_findings": [],
+    "candidate_diagnostics": null,
+    "candidate_projection": "complete",
+    "candidate_sha256": "23ad1e139b0f5321d08b22340e9617945860f29f054ae849b9f64af351e61fc8",
+    "changed_fields": [],
+    "compared_fields": [
+      "batch",
+      "containers",
+      "cycles",
+      "dependencies",
+      "dispatchable",
+      "frontier",
+      "home",
+      "nodes",
+      "rank",
+      "ready"
+    ],
+    "verdict": "equivalent"
+  },
+  "run": "01M9VP63W6QTYXEFPQF21P9M3S",
+  "seq": 3,
+  "t": 1797299310501
+}

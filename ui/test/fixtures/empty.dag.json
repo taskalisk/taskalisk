@@ -1,0 +1,21 @@
+{
+  "_schema": {
+    "id": "taskalisk.dag",
+    "version": "1.0.0"
+  },
+  "artifact_hash": "f8b6d03e89696a327f3320d7a2807463258e512e7b7bfc022d70a1c21fa19aa7",
+  "critical_path": [],
+  "edges": {
+    "completed": [],
+    "declared": [],
+    "reduced": [],
+    "redundant": []
+  },
+  "frontier": [],
+  "nodes": [],
+  "source": {
+    "repository": "o/r",
+    "roots": []
+  },
+  "waves": []
+}

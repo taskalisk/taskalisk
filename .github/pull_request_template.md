@@ -12,8 +12,8 @@ Closes owner/repo#N
 Required: the Changelog check fails without it. Do not edit CHANGELOG.md; nothing reads this section until the release workflow copies it there.
 Write one line per user-visible change, each starting with "- Added: ", "- Changed: " or "- Fixed: " and citing its issue as owner/repo#N:
 
-- Added: `taskalisk widgets` lists the widgets of a plan (flyingrobots/taskalisk#290).
-- Fixed: `taskalisk plan` keeps a title that contains a tab (flyingrobots/taskalisk#291).
+- Added: `taskalisk widgets` lists the widgets of a plan (taskalisk/taskalisk#290).
+- Fixed: `taskalisk plan` keeps a title that contains a tab (taskalisk/taskalisk#291).
 
 A change with nothing to tell users takes the single line: none
 -->

@@ -12,9 +12,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use issue_dag_git::GitRepository;
 use taskalisk::views_ledger::{
-    Baseline, CommentIdentity, Digest, IntentDecision, Ledger, LedgerEntry, LedgerError,
-    Observation, ProfileIdentity, Publication, PublicationOutcome, RendererIdentity, RunIdentity,
-    STATE_REF, Settlement, TIP_REF, classify,
+    BASELINE_REF, Baseline, CommentIdentity, Digest, IntentDecision, Ledger, LedgerEntry,
+    LedgerError, Observation, ProfileIdentity, Publication, PublicationOutcome, RendererIdentity,
+    RunIdentity, STATE_REF, Settlement, TIP_REF, classify,
 };
 
 /// A directory that is removed when the test ends.
@@ -1303,6 +1303,7 @@ fn a_ledger_that_descends_from_the_earlier_run_and_the_remote_opens() {
         "the tip the run leaves is recorded"
     );
     push_state(&repo);
+    push_baseline(&repo);
 
     let mut second = Ledger::open(&opened, "origin").expect("descends from both");
     assert_eq!(
@@ -1328,6 +1329,7 @@ fn a_local_branch_behind_the_remote_is_refused_before_any_write() {
         .capture(&publication(target(1), "run-0"), &previous)
         .expect("capture");
     push_state(&repo);
+    push_baseline(&repo);
     let ours = state_tip(&repo);
 
     // Another writer advances the remote with a commit this clone lacks.
@@ -1405,6 +1407,8 @@ fn a_local_branch_rewritten_after_the_last_run_is_refused_before_any_write() {
     assert_eq!(ledger_state(&repo), before, "nothing is written");
 
     git(&repo, &["update-ref", TIP_REF, &rewritten, &left]);
+    git(&repo, &["update-ref", BASELINE_REF, &rewritten]);
+    push_baseline(&repo);
     Ledger::open(&opened, "origin").expect("the recorded repair opens");
 }
 
@@ -1501,11 +1505,10 @@ fn a_remote_that_cannot_be_read_is_unverified() {
     );
 }
 
-/// Where `docs/views.md` and the module comment say a baseline must survive
-/// the checkout before automatic publication, each names the issue that owes
-/// it, flyingrobots/taskalisk#495, so the gap is owned, not prose only.
+/// Where `docs/views.md` and the module comment describe the durable
+/// baseline, each names taskalisk/taskalisk#495.
 #[test]
-fn the_missing_durable_baseline_names_the_issue_that_owes_it() {
+fn the_durable_baseline_names_the_issue_that_owns_it() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     for relative in ["../../docs/views.md", "src/views_ledger.rs"] {
         let path = root.join(relative);
@@ -1517,8 +1520,8 @@ fn the_missing_durable_baseline_names_the_issue_that_owes_it() {
             .collect::<Vec<_>>()
             .join(" ");
         assert!(
-            text.contains("baseline that survives the checkout (flyingrobots/taskalisk#495)"),
-            "{relative} must cite flyingrobots/taskalisk#495 where it names the baseline that survives the checkout"
+            text.contains("taskalisk/taskalisk#495"),
+            "{relative} must cite taskalisk/taskalisk#495 where it names the durable baseline"
         );
     }
 }
@@ -1536,6 +1539,7 @@ fn a_recorded_tip_that_cannot_be_read_is_unverified() {
         .capture(&publication(target(1), "run-0"), &previous)
         .expect("capture");
     push_state(&repo);
+    push_baseline(&repo);
     Ledger::open(&opened, "origin").expect("the branch, the tip and the remote agree");
 
     git(&repo, &["update-ref", "-d", TIP_REF]);
@@ -1671,7 +1675,7 @@ fn the_documented_witnesses_of_the_check_exist_and_are_complete() {
         .split_once("\nfn with_remote(")
         .expect("the check's tests start at with_remote");
     let guards = [
-        "the_missing_durable_baseline_names_the_issue_that_owes_it",
+        "the_durable_baseline_names_the_issue_that_owns_it",
         "the_documented_witnesses_of_the_check_exist_and_are_complete",
     ];
     let mut tests = 0;
@@ -1688,4 +1692,294 @@ fn the_documented_witnesses_of_the_check_exist_and_are_complete() {
         );
     }
     assert!(tests > 0, "found no test of the check in this file");
+}
+
+// A durable baseline survives a fresh checkout (taskalisk/taskalisk#495).
+// The recorded tip of #456 is local. These cases plant or require a remote
+// baseline, then open a ledger from a fresh clone.
+
+fn push_baseline(repo: &Path) {
+    git(
+        repo,
+        &[
+            "push",
+            "-q",
+            "origin",
+            &format!("{BASELINE_REF}:{BASELINE_REF}"),
+        ],
+    );
+}
+
+fn remote_oid(remote: &Path, reference: &str) -> String {
+    git(
+        remote,
+        &["for-each-ref", "--format=%(objectname)", reference],
+    )
+}
+
+fn set_remote_ref(remote: &Path, reference: &str, oid: &str) {
+    git(remote, &["update-ref", reference, oid]);
+}
+
+fn delete_remote_ref(remote: &Path, reference: &str) {
+    git(remote, &["update-ref", "-d", reference]);
+}
+
+/// Publishes one capture to `origin` and records `tip` as the remote
+/// baseline, as the publisher will after a successful run.
+fn publish_capture(repo: &Path, opened: &GitRepository, previous: &Digest) -> String {
+    Ledger::open(opened, "origin")
+        .expect("open")
+        .capture(&publication(target(1), "run-0"), previous)
+        .expect("capture");
+    let tip = state_tip(repo);
+    push_state(repo);
+    push_baseline(repo);
+    tip
+}
+
+/// A fresh clone of `remote`. Fetches the state branch when the remote
+/// still has it. The local recorded tip of #456 does not survive.
+fn fresh_clone(scratch: &Scratch, remote: &Path, label: &str) -> (PathBuf, GitRepository) {
+    let clone = scratch.0.join(label);
+    git(
+        &scratch.0,
+        &[
+            "clone",
+            "-q",
+            remote.to_str().expect("utf-8 path"),
+            clone.to_str().expect("utf-8 path"),
+        ],
+    );
+    let listed = git(&clone, &["ls-remote", "--refs", "origin", STATE_REF]);
+    if !listed.is_empty() {
+        git(
+            &clone,
+            &["fetch", "-q", "origin", &format!("{STATE_REF}:{STATE_REF}")],
+        );
+    }
+    assert!(
+        git(&clone, &["for-each-ref", "--format=%(objectname)", TIP_REF]).is_empty(),
+        "a fresh clone keeps no recorded tip"
+    );
+    let opened = GitRepository::open(&clone).expect("open clone");
+    (clone, opened)
+}
+
+fn assert_refused_before_write(opened: &GitRepository, repo: &Path) -> LedgerError {
+    let before = ledger_state(repo);
+    let refused = Ledger::open(opened, "origin").err().expect(
+        "Ledger::open succeeded; a rewound, rewritten, deleted or unreadable remote must be refused before any write",
+    );
+    assert_eq!(refused.finding(), Some("view.unverified"));
+    assert_eq!(ledger_state(repo), before, "nothing is written");
+    refused
+}
+
+/// After a publication, the ledger records the tip it left in the
+/// baseline ref the publisher pushes. A later fresh clone can read it.
+#[test]
+fn publication_records_a_durable_baseline_the_publisher_can_push() {
+    let scratch = Scratch::new("baseline-record");
+    let (repo, opened) = fixture(&scratch);
+    with_remote(&scratch, &repo);
+    let (previous, _, _) = bodies();
+
+    Ledger::open(&opened, "origin")
+        .expect("the first run opens: no baseline anywhere")
+        .capture(&publication(target(1), "run-0"), &previous)
+        .expect("capture");
+    let tip = state_tip(&repo);
+    assert_eq!(
+        git(
+            &repo,
+            &["for-each-ref", "--format=%(objectname)", BASELINE_REF]
+        ),
+        tip,
+        "publication records the tip it left as the durable baseline"
+    );
+    push_state(&repo);
+    push_baseline(&repo);
+}
+
+/// Golden: publication from a fresh clone over an unchanged remote
+/// succeeds when the remote baseline matches the published tip.
+#[test]
+fn a_fresh_clone_opens_over_an_unchanged_remote() {
+    let scratch = Scratch::new("baseline-golden");
+    let (repo, opened) = fixture(&scratch);
+    let remote = with_remote(&scratch, &repo);
+    let (previous, intended, _) = bodies();
+    publish_capture(&repo, &opened, &previous);
+
+    let (clone, cloned) = fresh_clone(&scratch, &remote, "golden-clone");
+    let mut ledger =
+        Ledger::open(&cloned, "origin").expect("an unchanged remote opens from a fresh clone");
+    assert_eq!(
+        ledger
+            .record_intent(&publication(target(1), "run-1"), Some(&previous), &intended)
+            .expect("intent"),
+        IntentDecision::Recorded
+    );
+    assert_eq!(ledger_commits(&clone), 2);
+}
+
+/// A fresh clone after the remote branch was rewound past the baseline
+/// is refused before any write. The local branch fetched from that
+/// remote descends from it, so the #456 check alone would open.
+#[test]
+fn a_fresh_clone_is_refused_when_the_remote_was_rewound_past_the_baseline() {
+    let scratch = Scratch::new("baseline-rewound");
+    let (repo, opened) = fixture(&scratch);
+    let remote = with_remote(&scratch, &repo);
+    let (previous, intended, _) = bodies();
+    let mut ledger = Ledger::open(&opened, "origin").expect("open");
+    ledger
+        .capture(&publication(target(1), "run-0"), &previous)
+        .expect("capture");
+    let earlier = state_tip(&repo);
+    ledger
+        .record_intent(&publication(target(1), "run-1"), Some(&previous), &intended)
+        .expect("intent");
+    let published = state_tip(&repo);
+    assert_ne!(earlier, published);
+    push_state(&repo);
+    set_remote_ref(&remote, BASELINE_REF, &published);
+
+    git(&remote, &["update-ref", STATE_REF, &earlier, &published]);
+    assert_eq!(remote_oid(&remote, STATE_REF), earlier);
+    assert_eq!(remote_oid(&remote, BASELINE_REF), published);
+
+    let (clone, cloned) = fresh_clone(&scratch, &remote, "rewound-clone");
+    assert_eq!(state_tip(&clone), earlier, "the clone fetched the rewind");
+    assert_refused_before_write(&cloned, &clone);
+}
+
+/// A fresh clone after the remote branch was rewritten since the
+/// baseline is refused before any write.
+#[test]
+fn a_fresh_clone_is_refused_when_the_remote_was_rewritten_since_the_baseline() {
+    let scratch = Scratch::new("baseline-rewritten");
+    let (repo, opened) = fixture(&scratch);
+    let remote = with_remote(&scratch, &repo);
+    let (previous, _, _) = bodies();
+    let published = publish_capture(&repo, &opened, &previous);
+
+    let tree = git(&remote, &["rev-parse", &format!("{published}^{{tree}}")]);
+    let rewritten = git(&remote, &["commit-tree", &tree, "-m", "rewritten"]);
+    git(&remote, &["update-ref", STATE_REF, &rewritten, &published]);
+    assert_eq!(remote_oid(&remote, BASELINE_REF), published);
+
+    let (clone, cloned) = fresh_clone(&scratch, &remote, "rewritten-clone");
+    assert_eq!(state_tip(&clone), rewritten);
+    assert_refused_before_write(&cloned, &clone);
+}
+
+/// A genuine first publication, with no baseline anywhere, succeeds.
+/// Once a baseline exists, a deleted remote branch is refused. The
+/// missing remote branch is a first run only when no baseline exists.
+#[test]
+fn a_first_publication_is_told_apart_from_a_deleted_remote_branch() {
+    let scratch = Scratch::new("baseline-first-or-deleted");
+    let (repo, opened) = fixture(&scratch);
+    let remote = with_remote(&scratch, &repo);
+    let (previous, _, _) = bodies();
+
+    assert!(
+        remote_oid(&remote, STATE_REF).is_empty(),
+        "no state branch yet"
+    );
+    assert!(
+        remote_oid(&remote, BASELINE_REF).is_empty(),
+        "no baseline anywhere"
+    );
+    let (first_clone, first) = fresh_clone(&scratch, &remote, "first-clone");
+    Ledger::open(&first, "origin")
+        .expect("no baseline anywhere is a first publication")
+        .capture(&publication(target(1), "run-0"), &previous)
+        .expect("the first publication writes");
+    assert_eq!(ledger_commits(&first_clone), 1);
+
+    let published = publish_capture(&repo, &opened, &previous);
+    delete_remote_ref(&remote, STATE_REF);
+    assert_eq!(remote_oid(&remote, STATE_REF), "");
+    assert_eq!(remote_oid(&remote, BASELINE_REF), published);
+
+    let (deleted_clone, deleted) = fresh_clone(&scratch, &remote, "deleted-clone");
+    assert!(
+        git(
+            &deleted_clone,
+            &["for-each-ref", "--format=%(objectname)", STATE_REF]
+        )
+        .is_empty(),
+        "the deleted branch is absent locally too"
+    );
+    assert_refused_before_write(&deleted, &deleted_clone);
+}
+
+/// An unreadable baseline is never read as absent. Here the remote
+/// baseline is a symbolic ref, which `ls-remote --refs` would peel to
+/// the current state tip and hide a rewind.
+#[test]
+fn an_unreadable_baseline_fails_closed() {
+    let scratch = Scratch::new("baseline-unreadable");
+    let (repo, opened) = fixture(&scratch);
+    let remote = with_remote(&scratch, &repo);
+    let (previous, _, _) = bodies();
+    publish_capture(&repo, &opened, &previous);
+
+    git(&remote, &["symbolic-ref", BASELINE_REF, STATE_REF]);
+
+    let (clone, cloned) = fresh_clone(&scratch, &remote, "unreadable-clone");
+    assert_refused_before_write(&cloned, &clone);
+}
+
+/// A dangling remote baseline is unreadable, not absent. Git hides that
+/// ref from `ls-remote`, so after the state branch is deleted a fresh
+/// clone must still refuse rather than treat the remote as a first run.
+#[test]
+fn a_dangling_remote_baseline_fails_closed() {
+    let scratch = Scratch::new("baseline-dangling");
+    let (repo, opened) = fixture(&scratch);
+    let remote = with_remote(&scratch, &repo);
+    let (previous, _, _) = bodies();
+    publish_capture(&repo, &opened, &previous);
+
+    delete_remote_ref(&remote, STATE_REF);
+    git(
+        &remote,
+        &["symbolic-ref", BASELINE_REF, "refs/heads/taskalisk/missing"],
+    );
+    assert_eq!(
+        git(&remote, &["symbolic-ref", "--quiet", BASELINE_REF]),
+        "refs/heads/taskalisk/missing"
+    );
+    let listed = git(
+        &repo,
+        &["ls-remote", "--symref", "--refs", "origin", BASELINE_REF],
+    );
+    assert!(
+        listed.is_empty(),
+        "the fixture must hide the dangling baseline from ls-remote: {listed:?}"
+    );
+
+    let (clone, cloned) = fresh_clone(&scratch, &remote, "dangling-clone");
+    assert_refused_before_write(&cloned, &clone);
+}
+
+/// Acceptance: `docs/views.md` no longer says a fresh clone cannot
+/// detect a rewound remote.
+#[test]
+fn docs_no_longer_say_a_fresh_clone_cannot_detect_a_rewound_remote() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let docs = fs::read_to_string(root.join("../../docs/views.md")).expect("docs/views.md");
+    let flat = docs.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        !flat.contains("a rewound, rewritten or deleted remote branch is not detected"),
+        "docs/views.md still says a fresh clone cannot detect a rewound remote"
+    );
+    assert!(
+        !flat.contains("Where no tip survives, as in each workflow job"),
+        "docs/views.md still says no tip survives in each workflow job"
+    );
 }

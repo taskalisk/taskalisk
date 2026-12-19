@@ -7,7 +7,7 @@ stderr is one JSON object that conforms to the [Parley protocol](https://github.
 The decision behind this page is [0002](../../decisions/0002-parley-output-contract.md); the
 tests are indexed in the [test plan](test-plan.md).
 
-For the operator procedure and a worked name-reuse example, see [Validate retirement of a repository alias](retiring-repository-aliases.md). [Rehearse a repository move](repository-move-rehearsal.md) records the move procedure, its refusals and its rollback as rehearsed on GitHub.
+For the operator procedure and a worked name-reuse example, see [Validate retirement of a repository alias](retiring-repository-aliases.md). [Rehearse a repository move](repository-move-rehearsal.md) records the move procedure, its refusals and its rollback as rehearsed on GitHub, and [Production repository cutover to taskalisk/taskalisk](repository-move-cutover.md) records the verified production transfer, frontmatter rewrite and alias-retirement evidence for this repository (`taskalisk/taskalisk#214`).
 
 [Task claim evidence](task-claim-evidence.md) describes the Rust authority boundary and retained receipts.
 
@@ -15,15 +15,16 @@ For the operator procedure and a worked name-reuse example, see [Validate retire
 
 | Command | Reads | Writes beyond its receipt |
 | --- | --- | --- |
-| `plan` | GitHub issues, edit history, pull requests, permissions, CODEOWNERS and local branches, or a saved bundle or evaluation record | the plan's build artifacts when the plan is `ok` (see *Build artifacts*); a bundle and record when capture is requested |
+| `plan` | the home default-branch commit and published `.taskalisk/scope.toml`, GitHub issues, edit history, pull requests, permissions, CODEOWNERS and local branches, or a saved bundle or evaluation record | the plan's build artifacts when the plan is `ok` (see *Build artifacts*); a bundle and record when capture is requested |
 | `edit` | the live inputs to `plan` | one child issue's `.blocked_by` |
 | [`parked`](#deliberately-held-tasks) | the live inputs to `plan` | nothing |
 | [`views render --roadmap OWNER/REPO#N`](#generated-view-comments) | the live inputs to `plan` | nothing |
+| [`views publish --roadmap OWNER/REPO#N`](#published-view-comments) | the live inputs to `plan`, `.taskalisk/views/enrollments.json` on the default branch, enrolled issue comments, and `refs/heads/taskalisk/views-state` | each enrolled generated comment, and the publication ledger |
 | `create --repo OWNER/REPO --title TITLE --body-file FILE` | a local task draft | nothing |
 | `create ... --approve DIGEST` | the same draft and the GitHub writer's access | a new issue and its self ID |
 | [`rfc --rfc FILE --repo OWNER/REPO [--filed ROW=OWNER/REPO#N]`](#draft-tasks-from-an-rfc) | one local RFC | nothing |
 | [`rfc --rfc FILE --repo OWNER/REPO --issues FILE`](#report-rfc-rows-that-drifted-from-their-issues) | one local RFC and one local issues file | nothing |
-| `doctor` | GitHub observations for the home repository or `--repo OWNER/NAME` | nothing |
+| `doctor` | the home default-branch commit and published `.taskalisk/scope.toml`, then GitHub observations for the home repository or `--repo OWNER/NAME` | nothing |
 | `doctor --bundle FILE` | a saved observation bundle | nothing |
 | `doctor --repository-moves --repo OWNER/NAME` | GitHub repository identities, an optional graph capture, and an optional baseline | nothing |
 | `compare-plans --from-bundle FILE --before PROFILE --after PROFILE` | one saved observation bundle | nothing |
@@ -31,8 +32,8 @@ For the operator procedure and a worked name-reuse example, see [Validate retire
 | [`compare-repo-moves --baseline FILE --candidate FILE`](repository-move-comparison.md) | two retained alias captures or evaluation records and optional execution scope | nothing |
 | [`compare-repo-moves --rewrite-preflight --baseline FILE --alias-settings FILE`](repository-move-comparison.md#before-a-frontmatter-rewrite) | one retained alias capture or evaluation record and one alias settings file | nothing |
 | `budget-plan --from-bundle FILE --catalog FILE [--order ISSUE,ISSUE]` | one saved observation bundle and one budget catalog | nothing |
-| [`execute --preview-body OWNER/REPO#N`](#executor-preflight) | one task and its edit history, the checkout's repository, permissions and optional operator settings | nothing |
-| `execute --dry-run --config-dir DIR` | a live plan, current main check runs, git-locks inventory and operator settings | nothing |
+| [`execute --preview-body OWNER/REPO#N`](#executor-preflight) | the published default-branch scope, one task and its edit history, the checkout's repository, permissions and optional operator settings | nothing |
+| `execute --dry-run --config-dir DIR` | the published default-branch scope, a live plan, current main check runs, git-locks inventory and operator settings | nothing |
 | [`gate OWNER/REPO#N [--trust LOGIN]`](#merge-gate-report) | one pull request's head, threads, review requests, comments and head checks, its base branch's required checks, and the permission of each review receipt's author | nothing |
 | [`admit OWNER/REPO#N --head SHA [--require-reviewer LOGIN] [--check NAME] [--trust LOGIN]`](#merge-admission) | what `gate` reads, and the head once more | nothing |
 | [`audit --repo PATH`](#lifecycle-audit) | GitHub issue history, trusted closing PRs, branch ancestry and worktree inventory | nothing |
@@ -429,6 +430,27 @@ hashed, so each comment matches its own record. A comment whose rendered
 text still spells a secret's value is refused alone (`view.secret`) and is
 not printed.
 
+## Published view comments
+
+Run `taskalisk views publish --repo . --roadmap OWNER/REPO#N` to write each
+enrolled container's generated comment under the write protocol of
+[views.md](../../views.md#write-protocol). The command compiles the same plan
+as `taskalisk views render`, reads the enrolment inventory from the reviewed
+default branch, fetches and pushes `refs/heads/taskalisk/views-state`, and
+updates comments by ID. A first publication needs that default-branch
+inventory and a captured ledger; the writer fails closed when either is
+missing. It never writes an issue body or a human-authored comment, and it
+never creates or deletes a comment. `--reviewed` marks an explicit reviewed
+run for a renderer or profile change.
+
+The result is one `taskalisk.publication` line (1.0.0) per enrolled
+container that the run reports: `container`, `comment_id`, `outcome`
+(`unchanged`, `written-and-verified`, `refused`, `failed`, `mismatch` or
+`outcome-unknown`), `digest` and `unsuccessful`. `--human` prints one prose
+line per target. A preflight refusal exits 2 and writes no comment. A run
+that ends with any unsuccessful target reports `view.publication_failed` and
+exits 2.
+
 ## Create a task issue
 
 Run `taskalisk create --repo OWNER/REPO --title TITLE --body-file FILE --human`
@@ -562,6 +584,7 @@ The table gives each one's version. A version is a draft until a release names i
 | `taskalisk.mission_pin` | 1.0.0 | `mission_pin` | `mission pin` run: whether the manifest was pinned, its digest, the pinning identity and every refusal (see [Mission manifests](../missions.md)) |
 | `taskalisk.mission` | 1.0.0 | `mission` | `mission show` run: one pinned manifest, the current one or an earlier one by digest |
 | `taskalisk.view` | 1.0.0 | `view` | generated comment of a `views render` run (see *Generated view comments*) |
+| `taskalisk.publication` | 1.0.0 | `publication` | one enrolled container's outcome of a `views publish` run (see *Published view comments*) |
 
 Errors and warnings are the writer's `parley.error` (2.0.0) and `parley.warning` lines on stderr;
 discovery is `parley.command` and `parley.schema`; a usage error is `parley.startup.failed`.
@@ -741,6 +764,7 @@ For example, the [offline fixture](../../../crates/taskalisk/tests/neighborhood.
 | `gh.mutation_failed` | the `PATCH` of a child's body failed. The Rust binary reports it with `retryable` false: the write may have been applied (`detail.write_outcome` is `unknown`), and it is never retried or undone (E9) | false |
 | `git.command_failed` | a `git` call failed | true |
 | `root.invalid_reference` | never from the command line: there a `--root` that is not `owner/repo#N` is a startup failure (`startup.arguments_invalid`, exit 3, no `retryable`, no receipt). The code remains for discovery called without that check | false |
+| `scope.published_invalid`, `scope.published_unreadable` | the published default-branch `.taskalisk/scope.toml` is invalid or could not be read as a regular file | false |
 | `root.out_of_scope` | a `--root` outside the trusted scope | false |
 | `edge.out_of_scope`, `edge.child_not_issue`, `edge.child_untrusted`, `edge.child_frontmatter_missing`, `edge.child_frontmatter_invalid`, `edge.rewrite_impossible` | an edit refused before any write | false |
 | `edge.cycle`, `edge.graph_invalid` | the plan with the edit, compiled in memory before any write, has a cycle, or a violation, out-of-scope reference or unknown prerequisite, that the plan without it lacks (edge-edit rules E6, E6a). `edge.graph_invalid` with `detail.compared: false` means the plan without the edit is incomplete and `detail.findings` could not be shown to be there already; it does not say that the edit brings them | false |

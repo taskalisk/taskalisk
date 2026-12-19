@@ -1,0 +1,18 @@
+type Diagnostic
+  @bijouBlock(id: "explorer.diagnostic", component: "Diagnostic")
+  @bijouTarget(kind: "bijou-terminal", cols: 40, rows: 4) {
+  issue: String!
+    @bijouText(id: "example/atlas#42", x: 0, y: 0)
+    @bijouI18n(key: "diagnostic.issue", fallback: "Open example/atlas#42")
+    @bijouAction(id: "open-issue", command: "issue.open", key: "Enter")
+  severity: String!
+    @bijouText(id: "severity", x: 0, y: 1)
+    @bijouI18n(key: "diagnostic.severity", fallback: "Error")
+  finding: String!
+    @bijouText(id: "finding", x: 0, y: 2)
+    @bijouI18n(key: "diagnostic.finding", fallback: "Unresolved prerequisite")
+  selection: String!
+    @bijouText(id: "selection", x: 0, y: 3)
+    @bijouI18n(key: "diagnostic.selection", fallback: "Selected")
+    @bijouBind(id: "selection-label", kind: "state", path: "issue.selectionLabel")
+}

@@ -27,7 +27,7 @@ pub(super) fn apply(graph: &Graph, limit: NonZeroU32, groups: &mut BTreeMap<Key,
             severity: Severity::Warning,
             family: "shape",
             concerns: None,
-            message: "the open task's .size_hours must be below the project limit",
+            message: "the open task's .size_hours must be below the project limit".to_owned(),
             detail: Some(json!({"size_hours": hours, "exclusive_limit_hours": limit})),
         });
     }

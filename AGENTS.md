@@ -37,6 +37,12 @@ target/release/taskalisk plan --repo .
 - Record a discovered prerequisite with `--add-edge`, never in prose only.
   An agent proposes this edge, and every issue write below, and applies it
   only after the user approves (the skill's *Propose, then apply* rule).
+  The configured publisher `taskalisk views publish` may update the
+  designated generated comment of an enrolled container without a proposal
+  for each update (`docs/decisions/0006-generated-writes-are-exempt-from-propose-then-apply.md`).
+  The exemption covers nothing else: enrolment, frontmatter and human-text
+  edits, other comments, membership, closing, pinning, and a renderer-version
+  change stay propose-then-apply.
 - Requirements, scope and acceptance checks live in the issue body. A comment
   can discuss or propose a change; the change counts once the body says it.
   When you add a requirement, update the body and, if the work grew, its

@@ -1,105 +1,91 @@
+---
+title: Taskalisk
+summary: Compile GitHub issue frontmatter into a reduced precedence DAG, rank the open frontier, edit prerequisite edges, and install packaged Taskalisk skills.
+type: reference
+audience: engineers and coding agents planning and delivering work from GitHub issues
+visibility: public
+authors: [James Ross, Gemini 4 Carbon]
+created: 2026-11-01T00:00:00Z
+updated: 2026-12-19T12:11:00Z
+related: [docs/frontmatter-model.md, docs/threat-model.md, docs/topics/output/README.md]
+---
+
 # Taskalisk
 
-Taskalisk, an agent skill: compile GitHub issues into a transitively reduced
-precedence DAG from their frontmatter (`docs/frontmatter-model.md`), across
-repositories, rank the open frontier, and edit edges in frontmatter. The skill itself is in
-`skills/taskalisk/`. Install it from a release (below), not by linking a working
-checkout.
+Taskalisk compiles GitHub issues into a transitively reduced precedence directed acyclic graph (DAG) from their `issue-dag/2` frontmatter ([frontmatter model reference](docs/frontmatter-model.md)), ranks the open frontier across repositories, and edits prerequisite edges in frontmatter. The planning skill lives in `skills/taskalisk/` and the frontier execution specification lives in `skills/taskalisk-execute/`. Install the skills packaged in a verified release archive rather than linking a working checkout. Release `v2.1.2` packages only `taskalisk/`. Because public repositories accept issues and fork pull requests from anyone, the compiler enforces the [threat model and binding security policy](docs/threat-model.md) on every run.
 
-A second skill, `skills/taskalisk-execute/`, is the procedure for executing a compiled
-frontier: coordinator-assigned dispatch, draft pull request first, a fresh-context
-Baker Street review, and a strict merge gate. It is a written specification, not an
-executor. New release ZIPs package both skills.
+First-time readers can start with the [FAQ](docs/FAQ.md), which includes a typical first session and answers common setup, trust and scheduling questions.
 
-Repositories are public, so anyone can file an issue or a fork PR. The threat
-model and the binding security policy are in `docs/threat-model.md`; the
-compiler applies its trust gate on every run.
+## Build from source
 
-## Build and run
-
-Build from an approved source revision. Live planning uses `gh` and `git`.
+Build the `taskalisk` binary from an approved source revision before running live planning commands (`gh` and `git` are required for live GitHub reads). Listing 1 compiles the release binary and prints the ranked frontier of this repository.
 
 ```sh
 cargo build --release --locked -p taskalisk
 target/release/taskalisk plan --repo . --human
 ```
 
-Use `cargo install --path crates/taskalisk --locked` from the source checkout to
-put the binary on PATH for the skill.
+_Listing 1. Compile the release binary and plan the `taskalisk/taskalisk` backlog. A live plan reads `.taskalisk/scope.toml` from GitHub at this repository's default-branch commit. This repository's published list names `flyingrobots/baker-street`. The working-tree copy is never authority. A missing published file keeps the home owner, and `--trust-owner` or `--trust-repo` can widen one run._
 
-- `plan` compiles and ranks the backlog, proposes a resource-aware batch,
-  and can render a roadmap or a Mermaid diagram.
-- `plan --capture-bundle` saves the observations and evaluation record.
-  `plan --offline --from-bundle FILE` or `--from-record FILE` replays the plan.
-- `doctor` groups live GitHub findings by issue. Use `doctor --bundle FILE` to check saved observations offline. With `--strict`, warnings fail the check.
-- `edit` validates and applies one prerequisite edit, then replans.
+Run `cargo install --path crates/taskalisk --locked` from the source checkout to place `taskalisk` on `PATH` for the installed skill.
 
-Output defaults to versioned [Parley](https://github.com/flyingrobots/parley)
-JSON Lines. Pass `--human` for prose or use a command's `--help` for its
-schemas. Receipts live in `.parley/receipts/`. See the
-[output contract](docs/topics/output/README.md) for flags and exit statuses.
+## Core commands
+
+Every subcommand defaults to versioned [Parley](https://github.com/flyingrobots/parley) JSON Lines output and writes receipts under `.parley/receipts/`. Pass `--human` for prose output, and consult the [output contract reference](docs/topics/output/README.md) for schemas, flags, and exit statuses. Table 1 summarizes the primary entry points.
+
+| Subcommand | Purpose | Offline replay or check |
+| --- | --- | --- |
+| `plan` | Compile and rank the backlog, propose a resource-aware batch, and optionally render a roadmap or Mermaid diagram | Pass `--capture-bundle` to save observations and the evaluation record, then replay with `plan --offline --from-bundle FILE` or `--from-record FILE` |
+| `doctor` | Group validation and trust findings by issue (`--strict` promotes warnings to failures) | Pass `doctor --bundle FILE` to validate a captured observation bundle with network and Git reads disabled |
+| `edit` | Validate and apply one prerequisite edit to a child issue's `.blocked_by`, then replan | Refuses cycles, untrusted targets, and concurrent body drift before writing |
+
+_Table 1. Primary `taskalisk` subcommands and their offline verification modes. Every live run gates untrusted authors and body editors before admission._
+
+Use `<subcommand> --help` to list the exact JSON Schemas and options declared by each command.
 
 ## Install a release
 
-Set `version` to the release tag. New release ZIPs contain `taskalisk/`
-and `taskalisk-execute/`. Each folder includes its own `LICENSE`, `NOTICE`
-and per-file `SHA256SUMS`. For Rust releases, build and install the binary
-from the same source revision as the ZIP so `taskalisk` is on PATH.
-
-For a two-skill ZIP, run the checks in an empty staging directory:
+Release archives from `taskalisk/taskalisk` package `taskalisk/`. Archives published after `v2.1.2` also package `taskalisk-execute/`. Each packaged folder includes its own `LICENSE`, `NOTICE`, and per-file `SHA256SUMS` (build and install the Rust binary from the same source tag so `taskalisk` is on `PATH`). Run the checksum verification in an empty staging directory as Listing 2 shows.
 
 ```sh
 (
   set -eu
-  gh release download "$version" --repo flyingrobots/taskalisk --pattern "taskalisk-${version}.zip" --pattern SHA256SUMS
+  VERSION="${VERSION:?set VERSION to the release tag, for example v2.1.2}"
+  gh release download "$VERSION" --repo taskalisk/taskalisk --pattern "taskalisk-${VERSION}.zip" --pattern SHA256SUMS
   shasum -a 256 -c SHA256SUMS
-  unzip "taskalisk-${version}.zip" -d verified-skills
+  unzip "taskalisk-${VERSION}.zip" -d verified-skills
   (cd verified-skills/taskalisk && shasum -a 256 -c SHA256SUMS)
-  (cd verified-skills/taskalisk-execute && shasum -a 256 -c SHA256SUMS)
+  if [ -d verified-skills/taskalisk-execute ]; then
+    (cd verified-skills/taskalisk-execute && shasum -a 256 -c SHA256SUMS)
+  fi
 )
 ```
 
-After the checks pass, move the verified folders into your agent host's
-skills directory. Move any existing copies aside first. With agent-hub,
-pass each verified skill directory separately to `sync-agents --skill`.
-For an existing canonical copy, save local edits and use `--force-skill`.
+_Listing 2. Download and verify a release archive before installing. Replace `VERSION` with the release tag, including its leading `v`; the published archive is `taskalisk-` plus that tag. Archives through `v2.1.2` contain only `taskalisk/`, so the executor checksum runs only when that directory is present._
 
-Published ZIPs through v2.1.2 contain only `taskalisk/`. For those ZIPs,
-omit the executor checksum command and install just `taskalisk/`.
+After verification passes, move any existing copies aside and place each verified folder that the archive contains into your agent host's skills directory (or pass each directory to `sync-agents --skill`, adding `--force-skill` after saving local edits). For `v2.1.2`, install `verified-skills/taskalisk` and do not look for `taskalisk-execute`.
 
-## Build a release
+## Build a release archive
 
-From the source checkout, build a local archive for verification:
+Maintainers can build and verify a deterministic skill release archive locally from any committed revision that tracks `SKILL.md`, `LICENSE`, and `NOTICE` in both skill directories (revisions through `v2.1.2` predate two-skill packaging and require the builder from their own tag). Listing 3 builds a local verification archive from `HEAD`.
 
 ```sh
 python3 scripts/build_skill_release.py --version 0.0.0-local --out .runs/release-local
 ```
 
-For a new published release, pass its version without the leading `v` and
-use `--ref` to select its source commit or tag. To reproduce an existing
-release, use the builder from that release's tag.
+_Listing 3. Package tracked skill files at `HEAD` into a deterministic release archive under `.runs/release-local`._
 
-The builder packages the files tracked under `skills/taskalisk/` and
-`skills/taskalisk-execute/` at the committed revision `--ref` (default
-`HEAD`). Each skill must have a tracked `SKILL.md`, `LICENSE`, and `NOTICE`.
-The builder refuses revisions that lack any of these files, including
-published tags through v2.1.2. Untracked, ignored and uncommitted files
-never enter a release. A checkout without symlink support produces the
-same archive.
+For a new published release, pass its version without the leading `v` and use `--ref` to select its source commit or tag. The builder writes `taskalisk-v` followed by that version. To reproduce an existing release, use the builder from that release's tag.
 
-Each link in a skill's folder is replaced by the tracked file it names, such
-as a document in `docs/`. A link that leaves the repository, names an
-untracked file or names another link is refused. An existing output
-directory is never overwritten, and a failed build leaves none behind. The
-same revision always gives identical archive bytes.
+The builder resolves symlinks under `skills/taskalisk/references/` and skill-level `LICENSE`/`NOTICE` links to their tracked repository targets, refuses links that leave the repository or point to untracked files, never overwrites an existing output directory, and produces identical archive bytes on checkouts with or without symlink support.
 
-`skills/taskalisk/references/` holds symlinks, and `LICENSE` and `NOTICE` in
-each skill's folder are symlinks to the files at the root. A checkout made without
-symlink support, such as Git for Windows by default, shows them as one-line
-files naming their targets; read `docs/` directly there. Release archives
-always contain the documents themselves.
+## Test the workspace
 
-## Test
+The default verification suite runs completely offline against the pinned `issue-dag` conformance corpus, compatibility fixtures, `git` 2.36+, `jq`, and `python3` (`tests/fake_gh.py` and the vendored Parley validator).
+
+### Offline formatting, lint, and test suites
+
+Run the four commands in Listing 4 before opening or updating a pull request.
 
 ```sh
 cargo fmt --all --check
@@ -108,28 +94,19 @@ cargo test --workspace --locked
 python3 -m unittest discover -s tests
 ```
 
-The Rust tests use the pinned issue-dag conformance corpus and saved
-compatibility fixtures. CLI integration tests use `git` 2.36 or later
-and `python3` for the fake `gh` and the independent Parley validator. The
-skill's ranked-frontier integration test also uses `jq`.
-The Python suite checks repository tooling, schemas and fixture provenance.
+_Listing 4. Offline formatting, lint, Rust integration, and Python tooling suites. Every check runs without network access._
 
-The Mermaid CI job parses every committed `.mmd` in
-`tests/fixtures/render/views/` with a pinned Mermaid CLI and browser. To
-run the same check locally, install the versions in the
-[test workflow](.github/workflows/test.yml) and run
-`python3 scripts/check_mermaid.py --mmdc /path/to/mmdc`. The script prints
-the number of passing diagrams and names any failures.
-See [the toolchain decision](docs/decisions/0014-parse-golden-mermaid-diagrams-in-ci.md).
+The Mermaid CI job additionally parses every committed `.mmd` file in `tests/fixtures/render/views/` with the pinned Mermaid CLI and browser from the [test workflow](.github/workflows/test.yml) via `python3 scripts/check_mermaid.py --mmdc /path/to/mmdc` (see [ADR 0014 on parsing golden Mermaid diagrams in CI](docs/decisions/0014-parse-golden-mermaid-diagrams-in-ci.md)).
 
-Run the opt-in, read-only live check with an authenticated `gh`:
+### Opt-in live and performance checks
+
+An ignored read-only test compiles a live GitHub backlog with an authenticated `gh`, and separate release-profile tests enforce wall-clock bounds on large graphs in their own CI job so a loaded machine does not flake the default suite. Listing 5 runs the live backlog check against this checkout, and Listing 6 runs the release-mode performance bounds check.
 
 ```sh
-TASKALISK_LIVE_CHECKOUT="$PWD" cargo test --locked -p taskalisk --test live -- --ignored
+TASKALISK_LIVE_CHECKOUT="$PWD" TASKALISK_LIVE_TRUST_OWNERS=flyingrobots cargo test --locked -p taskalisk --test live -- --ignored
 ```
 
-The wall-clock bounds of large graphs are not in the default suite, because a loaded machine would
-fail them. CI runs them in a job of their own, in a release build:
+_Listing 5. Compile the live `taskalisk/taskalisk` backlog and verify zero `issue.untrusted` findings. The published default-branch list already admits `flyingrobots/baker-street`. `TASKALISK_LIVE_TRUST_OWNERS` widens that run further._
 
 ```sh
 cargo test --workspace --locked --release -- --list perf_ > perf-listed.log 2>&1
@@ -137,12 +114,10 @@ cargo test --workspace --locked --release -- --ignored perf_ 2>&1 | tee perf.log
 python3 scripts/check_perf_tests.py perf-listed.log perf.log
 ```
 
-The check fails unless every `perf_` test that exists passed. A bound is a test named `perf_` and
-marked `#[ignore = "wall-clock bound; ..."]`. The offline suite fails when the name and the mark
-disagree.
+_Listing 6. Execute every `perf_` wall-clock bound in release mode and verify none were skipped or failed._
+
+The offline suite fails if any `perf_` test name and its `#[ignore = "wall-clock bound; ..."]` attribute disagree, ensuring every bound stays accounted for in CI.
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). The test-only Parley
-validator, `tests/vendor/parley/parley_emit.py`, is Apache-2.0 under its own
-`parley_emit.LICENSE` and `parley_emit.NOTICE` beside it.
+Taskalisk is licensed under Apache-2.0; see the [Apache License 2.0 text](LICENSE) and [repository attribution notice](NOTICE). The test-only Parley validator at `tests/vendor/parley/parley_emit.py` is also licensed under Apache-2.0 with its companion `parley_emit.LICENSE` and `parley_emit.NOTICE` files beside it.

@@ -107,6 +107,44 @@ class TaskaliskExecuteSkillTest(unittest.TestCase):
         # A solo agent has no coordinator: its handoff goes to the user who asked for the work.
         self.assertIn("a solo agent hands off to the user", s)
 
+    def test_solo_wait_prefers_gh_wait(self):
+        # A solo agent prefers gh-wait, which pins the head, refuses to decide before named checks
+        # register, re-reads state on every attach and ends with an exit status; it asks before
+        # installing it and falls back to the gh event listen procedure when the user declines.
+        s = section(text(), "Review and merge gate")
+        for phrase in ["`command -v gh-wait`",
+                       "`gh-wait checks URL --head SHA --expect NAME",
+                       "--expect` once for every required check",
+                       "`gh-wait review URL --head SHA --by LOGIN --timeout 600`",
+                       "Run it in the background and act on its exit status",
+                       "the login of the bot that actually reviews this repository",
+                       # REST reports `coderabbitai[bot]`; gh-wait matches the GraphQL login exactly.
+                       "`gh pr view N --json reviews -q '.reviews[].author.login'`",
+                       "as printed, without `[bot]`",
+                       "or an earlier pull request's",
+                       "5 (`superseded`), wait again on the new head",
+                       "it needs Git and [Bun](https://bun.sh)",
+                       "otherwise the window just times out",
+                       "gh-wait isn't installed. Want me to download and install it?",
+                       "install it only on a yes, never unasked",
+                       # The install steps end with gh-wait callable, not merely cloned.
+                       "run `./install.sh` from the `gh-wait` checkout",
+                       "Then confirm `command -v gh-wait` finds it",
+                       "run `~/.gh-wait/bin/gh-wait` by its full path",
+                       "On a no, wait with the `gh event listen` procedure below",
+                       "a later push cannot be mistaken for this head",
+                       "refuses to decide before the named checks register",
+                       "closing the missed-event race",
+                       "bounds the whole wait",
+                       "an exit status and a receipt instead of your judgement"]:
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, s)
+        # Exit statuses as gh-wait defines them (src/wait.ts `exits` in flyingrobots/gh-wait).
+        for phrase in ["0 (`passed`)", "1 (`failed` or `no_success`)", "5 (`superseded`)", "8 (`timeout`)",
+                       "0 (`reviewed`)", "a `timeout` of the review wait is the bot window's timeout"]:
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, s)
+
     def test_bot_window_has_an_owner(self):
         s = section(text(), "Review and merge gate")
         # Once a worker exits, someone must still close the bot window, and only the bot's review ends it.

@@ -1,0 +1,68 @@
+{
+  "_schema": {
+    "id": "taskalisk.dag",
+    "version": "1.0.0"
+  },
+  "artifact_hash": "c9d800e17fd7ead74cbcf64392ab20bd2e2121347c6cb427e6a60d7c762627bb",
+  "critical_path": [
+    "o/r#1"
+  ],
+  "edges": {
+    "completed": [
+      {
+        "from": "o/r#2",
+        "to": "o/r#1"
+      }
+    ],
+    "declared": [
+      {
+        "from": "o/r#2",
+        "to": "o/r#1"
+      }
+    ],
+    "reduced": [],
+    "redundant": []
+  },
+  "frontier": [
+    "o/r#1"
+  ],
+  "nodes": [
+    {
+      "id": "o/r#1",
+      "milestone": null,
+      "opaque": false,
+      "rank": 1,
+      "state": "open",
+      "status": "open",
+      "title": "(title not recorded in the bundle)",
+      "untrusted": false,
+      "url": null,
+      "wave": 0
+    },
+    {
+      "id": "o/r#2",
+      "milestone": null,
+      "opaque": null,
+      "rank": null,
+      "state": "done",
+      "status": null,
+      "title": null,
+      "untrusted": null,
+      "url": null,
+      "wave": null
+    }
+  ],
+  "source": {
+    "repository": "o/r",
+    "roots": []
+  },
+  "waves": [
+    {
+      "ids": [
+        "o/r#1"
+      ],
+      "label": "Wave 0",
+      "wave": 0
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "repository": "o/r",
+  "run": "01M9ZATYQDS0FDRXZ6SQMSACK8",
+  "planSha256": "729116d8458eee4943a821308343cd74dcbf62f9e1d84196d9da75759724c127",
+  "totalCount": 2,
+  "issues": [
+    {
+      "number": 1,
+      "title": "Fix the index",
+      "state": "OPEN",
+      "milestone": null,
+      "updatedAt": "2026-12-10T12:00:00Z"
+    },
+    {
+      "number": 3,
+      "title": "Secret untrusted title",
+      "state": "OPEN",
+      "milestone": {
+        "title": "Hidden milestone"
+      },
+      "updatedAt": "2026-12-10T12:00:00Z"
+    }
+  ]
+}

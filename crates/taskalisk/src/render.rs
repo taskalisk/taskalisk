@@ -1375,12 +1375,12 @@ fn finding_lines(
         ("frontmatter.warning", &report.warnings),
     ] {
         for f in list {
-            out.push(finding(
-                code,
-                Some(f.subject.to_string()),
-                Some(f.message.to_owned()),
-                None,
-            ));
+            let text = if f.code().as_str() == "profile.D3" {
+                crate::published_scope::out_of_scope_finding(f.message, f.concerns.as_ref(), true)
+            } else {
+                f.message.to_owned()
+            };
+            out.push(finding(code, Some(f.subject.to_string()), Some(text), None));
         }
     }
     if let Some(c) = compiled {

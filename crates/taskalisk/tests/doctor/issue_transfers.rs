@@ -198,7 +198,7 @@ fn live_preview_makes_only_the_default_reads() {
     assert_eq!(default.status(), 1, "{}", default.explain());
     let reads = fixture.reads();
     assert!(reads.contains("repos/o/r/issues/7"));
-    assert!(!reads.contains("private"));
+    assert!(!reads.contains("other/private"));
     let run = fixture.run("work", &["doctor", "--repo", "o/r", "--issue-transfers"]);
     let preview = report(&run);
     assert_eq!(preview["transfers"][0]["destination"], "o/s#70");
