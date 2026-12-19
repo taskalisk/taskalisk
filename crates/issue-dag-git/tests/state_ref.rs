@@ -430,6 +430,76 @@ fn a_remote_branch_is_read_exactly_and_without_fetching() {
     assert_eq!(refs(), before, "no ref, remote-tracking or local, moves");
 }
 
+/// A symbolic remote ref is unreadable for a direct read, never peeled to
+/// the branch it names (taskalisk/taskalisk#495).
+#[test]
+fn a_symbolic_remote_ref_is_unreadable_when_read_directly() {
+    const BASELINE: &str = "refs/heads/taskalisk/views-baseline";
+    let scratch = Scratch::new("remote-symref");
+    let (repo, opened) = fixture(&scratch);
+    let remote = with_remote(&scratch, &repo);
+    let head = git(&repo, &["rev-parse", "HEAD"]);
+    git(&repo, &["push", "-q", "origin", &format!("{head}:{STATE}")]);
+    git(&remote, &["symbolic-ref", BASELINE, STATE]);
+
+    assert_eq!(
+        opened.read_remote_ref("origin", BASELINE),
+        Ok(Some(head.clone())),
+        "a peeling read follows the symbolic ref"
+    );
+    let refused = opened.read_remote_direct_ref("origin", BASELINE);
+    assert!(
+        matches!(&refused, Err(GitError::Unreadable { .. })),
+        "{refused:?}"
+    );
+    git(&remote, &["update-ref", "--no-deref", BASELINE, &head]);
+    assert_eq!(
+        opened.read_remote_direct_ref("origin", BASELINE),
+        Ok(Some(head))
+    );
+}
+
+/// Git omits a dangling symbolic ref from `ls-remote`, so an empty listing
+/// is not proof that the remote baseline is absent
+/// (taskalisk/taskalisk#495).
+#[test]
+fn a_dangling_symbolic_remote_ref_is_unreadable_when_read_directly() {
+    const BASELINE: &str = "refs/heads/taskalisk/views-baseline";
+    let scratch = Scratch::new("remote-dangling-symref");
+    let (repo, opened) = fixture(&scratch);
+    let remote = with_remote(&scratch, &repo);
+    let head = git(&repo, &["rev-parse", "HEAD"]);
+    git(&repo, &["push", "-q", "origin", &format!("{head}:{STATE}")]);
+    git(
+        &remote,
+        &["symbolic-ref", BASELINE, "refs/heads/taskalisk/missing"],
+    );
+
+    let listed = git(
+        &repo,
+        &["ls-remote", "--symref", "--refs", "origin", BASELINE],
+    );
+    assert!(
+        listed.is_empty(),
+        "the fixture must hide the dangling baseline from ls-remote: {listed:?}"
+    );
+    assert_eq!(
+        git(&remote, &["symbolic-ref", "--quiet", BASELINE]),
+        "refs/heads/taskalisk/missing",
+        "the dangling baseline is present on the remote repository"
+    );
+    let refused = opened.read_remote_direct_ref("origin", BASELINE);
+    assert!(
+        matches!(&refused, Err(GitError::Unreadable { .. })),
+        "a dangling remote baseline must be unreadable, not absent: {refused:?}"
+    );
+    assert_eq!(
+        opened.read_remote_direct_ref("origin", "refs/heads/taskalisk/never-created"),
+        Ok(None),
+        "a baseline the remote does not hold is still absent"
+    );
+}
+
 #[test]
 fn a_remote_ref_that_ls_remote_matches_by_its_tail_is_never_the_branch() {
     let scratch = Scratch::new("remote-tail");

@@ -51,16 +51,18 @@
 //! local branch that does not descend from the tip the last ledger commit
 //! left, recorded in [`TIP_REF`], or from the remote's
 //! ([`LedgerError::Diverged`], flyingrobots/taskalisk#456). [`TIP_REF`] is
-//! a local ref that default refspecs neither fetch nor push, so the check
-//! is only as strong as the clone it
-//! runs in: where no recorded tip survives, as in a fresh clone and so in
-//! every job of a workflow, a rewound, rewritten or deleted remote branch
-//! is not detected, because the local branch is fetched from it or, when
-//! it is deleted, the run reads as a first run. A remote branch rewound to
-//! a commit the local branch descends from is never detected. Before
-//! automatic publication that case must be covered by the views-state
-//! ruleset (flyingrobots/taskalisk#455) and a baseline that survives the
-//! checkout (flyingrobots/taskalisk#495). The check cannot see a descendant either: any job with
+//! a local ref that default refspecs neither fetch nor push. Every ledger
+//! commit also records the tip it leaves in [`BASELINE_REF`], a branch
+//! the publisher pushes so a fresh clone can read it
+//! (taskalisk/taskalisk#495). [`Ledger::open`] reads that remote baseline
+//! before any write. The remote state branch must descend from it. A
+//! missing remote state branch is a first run only when no baseline
+//! exists anywhere. An unreadable baseline, including a symbolic one, is
+//! `view.unverified`, never a first run. A remote branch rewound to a
+//! commit the published baseline does not ancestor is refused even when
+//! the local branch descends from that rewound tip. Before automatic
+//! publication the views-state ruleset (flyingrobots/taskalisk#455) is
+//! still owed. The check cannot see a descendant either: any job with
 //! `contents: write` or any collaborator with write access can append a
 //! descendant commit that replaces a target's log, erasing a `mismatch`
 //! receipt or an open intent, and this module cannot tell. The guarantees
@@ -68,11 +70,11 @@
 //! restricts updates to `refs/heads/taskalisk/views-state` is a separate
 //! task (flyingrobots/taskalisk#455); the owner's ruling of 2026-12-07 (M2) requires it before automatic publication.
 //!
-//! This module reads and writes the local state branch and [`TIP_REF`],
-//! and reads the remote's branch tip with `git ls-remote`, which fetches
-//! nothing. Fetching and pushing the branch, the comment preflight and the
-//! comment writes belong to the publisher (flyingrobots/taskalisk#279) and
-//! its workflow.
+//! This module reads and writes the local state branch, [`TIP_REF`] and
+//! [`BASELINE_REF`], and reads the remote's branch tips with
+//! `git ls-remote`, which fetches nothing. Fetching and pushing the
+//! branches, the comment preflight and the comment writes belong to the
+//! publisher (flyingrobots/taskalisk#279) and its workflow.
 
 use core::fmt;
 
@@ -88,6 +90,13 @@ pub const STATE_REF: &str = "refs/heads/taskalisk/views-state";
 /// commit left it (flyingrobots/taskalisk#456). It is outside `refs/heads/`,
 /// so default refspecs neither fetch nor push it.
 pub const TIP_REF: &str = "refs/taskalisk/views-state-tip";
+
+/// The last published views-state tip (taskalisk/taskalisk#495).
+///
+/// The publisher pushes this branch after the state branch, so a fresh
+/// checkout can read it. [`Ledger::open`] reads the remote's copy with
+/// `git ls-remote` and never peels a symbolic ref.
+pub const BASELINE_REF: &str = "refs/heads/taskalisk/views-baseline";
 
 /// The version of a target's log file.
 pub const LOG_VERSION: u64 = 1;
@@ -705,6 +714,16 @@ pub enum Baseline {
         /// Its state branch's commit, `None` when it has none.
         tip: Option<String>,
     },
+    /// The last published views-state tip on the remote baseline branch
+    /// (taskalisk/taskalisk#495).
+    Published {
+        /// The remote's name.
+        remote: String,
+        /// The baseline commit, `None` when the remote has no baseline.
+        tip: Option<String>,
+        /// The remote state branch's commit, `None` when it has none.
+        state: Option<String>,
+    },
 }
 
 impl LedgerError {
@@ -781,6 +800,35 @@ impl fmt::Display for LedgerError {
                          earlier run's tip in {TIP_REF} exists; push the branch to {remote} \
                          or restore it there"
                     ),
+                    Baseline::Published {
+                        remote,
+                        tip: Some(baseline),
+                        state: None,
+                    } => write!(
+                        f,
+                        "{remote} has no {STATE_REF}, but a published baseline {baseline} \
+                         exists on {BASELINE_REF}; restore {STATE_REF} from that baseline, \
+                         or, after a deliberate repair, re-initialise the baseline"
+                    ),
+                    Baseline::Published {
+                        remote,
+                        tip: Some(baseline),
+                        state: Some(state),
+                    } => write!(
+                        f,
+                        "{remote}'s {STATE_REF} ({state}) does not descend from {baseline}, \
+                         the last published tip on {BASELINE_REF}; restore the branch from \
+                         that baseline, or, after a deliberate repair, re-initialise the \
+                         baseline"
+                    ),
+                    Baseline::Published {
+                        remote, tip: None, ..
+                    } => write!(
+                        f,
+                        "{remote} has no {BASELINE_REF}, but a views-state ledger already \
+                         exists; a first publication has no baseline anywhere. Re-initialise \
+                         the baseline after verifying {STATE_REF}"
+                    ),
                 }
             }
             Self::Git(error) => write!(f, "{error}"),
@@ -840,7 +888,8 @@ pub struct Ledger<'a> {
 
 impl<'a> Ledger<'a> {
     /// Opens the ledger of `repo` after checking its local state branch
-    /// (flyingrobots/taskalisk#456). The branch must descend from the tip
+    /// (flyingrobots/taskalisk#456) and the durable published baseline
+    /// (taskalisk/taskalisk#495). The branch must descend from the tip
     /// the last ledger commit left, recorded in [`TIP_REF`], and from the
     /// state branch on `remote`, the name of a remote the configuration
     /// gives a URL, read with
@@ -848,22 +897,31 @@ impl<'a> Ledger<'a> {
     /// commit the local object store does not hold is one the local branch
     /// does not descend from.
     ///
-    /// With no earlier run recorded, only the remote is checked. A missing
-    /// remote branch opens only when neither the local branch nor a
-    /// recorded tip exists, which it reads as the first run; otherwise a
-    /// missing remote branch is refused, never read as agreement. A missing local branch descends
-    /// from nothing, so it opens only when the remote has no branch and no
-    /// tip is recorded. Where no tip survives, as in a fresh clone, a
-    /// rewound, rewritten or deleted remote branch is not detected (see
-    /// the module's trust boundary).
+    /// [`Ledger::open`] also reads the remote's [`BASELINE_REF`] before
+    /// any write. When that baseline exists, the remote state branch must
+    /// exist and descend from it, so a rewound, rewritten or deleted
+    /// remote is refused even from a fresh clone. A missing remote
+    /// baseline is a first run only when neither the local branch, a
+    /// recorded tip, nor the remote state branch exists. An unreadable
+    /// baseline, including a symbolic one, is never read as absent.
+    ///
+    /// With no earlier run recorded, the remote state branch and the
+    /// baseline are checked. A missing remote branch opens only when
+    /// neither the local branch nor a recorded tip exists and no baseline
+    /// exists, which it reads as the first run; otherwise a missing
+    /// remote branch is refused, never read as agreement. A missing local
+    /// branch descends from nothing, so it opens only when the remote has
+    /// no branch, no tip is recorded, and no baseline exists.
     ///
     /// # Errors
     ///
     /// [`LedgerError::Diverged`] when the branch does not descend from the
     /// recorded tip, or does not descend from the remote's tip, or the
     /// remote has no branch while a local branch or a recorded tip
-    /// exists; [`LedgerError::Unverified`] when the branch or
-    /// [`TIP_REF`] cannot be read as a commit, `remote` is not a name
+    /// exists, or the remote state branch was rewound, rewritten or
+    /// deleted since the published baseline; [`LedgerError::Unverified`]
+    /// when the branch, [`TIP_REF`] or the remote baseline cannot be read
+    /// as a commit, `remote` is not a name
     /// [`GitRepository::read_remote_ref`] accepts,
     /// or the remote cannot be read.
     pub fn open(repo: &'a GitRepository, remote: &str) -> Result<Self, LedgerError> {
@@ -873,11 +931,13 @@ impl<'a> Ledger<'a> {
     }
 
     /// Refuses a local branch that does not descend from the recorded tip
-    /// or the remote's, as [`open`](Self::open) describes.
+    /// or the remote's, and a remote branch that does not descend from
+    /// the published baseline, as [`open`](Self::open) describes.
     fn check_baselines(&self, remote: &str) -> Result<(), LedgerError> {
         let local = self.tip.as_deref();
         let recorded = evidence(self.repo.read_ref(TIP_REF))?;
         let remote_tip = evidence(self.repo.read_remote_ref(remote, STATE_REF))?;
+        let published = evidence(self.repo.read_remote_direct_ref(remote, BASELINE_REF))?;
         // A missing local branch descends from nothing.
         let descends = |from: &str| {
             local.map_or(Ok(false), |local| {
@@ -897,13 +957,34 @@ impl<'a> Ledger<'a> {
             Some(tip) => descends(tip)?,
             None => local.is_none() && recorded.is_none(),
         };
-        if consistent {
-            Ok(())
-        } else {
-            Err(diverged(Baseline::Remote {
+        if !consistent {
+            return Err(diverged(Baseline::Remote {
                 remote: remote.to_owned(),
                 tip: remote_tip,
-            }))
+            }));
+        }
+        match &published {
+            None if remote_tip.is_none() && local.is_none() && recorded.is_none() => Ok(()),
+            None => Err(diverged(Baseline::Published {
+                remote: remote.to_owned(),
+                tip: None,
+                state: remote_tip,
+            })),
+            Some(baseline) => {
+                let descends_from_baseline = match &remote_tip {
+                    Some(tip) => evidence(self.repo.is_ancestor(baseline, tip))?,
+                    None => false,
+                };
+                if descends_from_baseline {
+                    Ok(())
+                } else {
+                    Err(diverged(Baseline::Published {
+                        remote: remote.to_owned(),
+                        tip: Some(baseline.clone()),
+                        state: remote_tip,
+                    }))
+                }
+            }
         }
     }
 
@@ -934,6 +1015,33 @@ impl<'a> Ledger<'a> {
             match self
                 .repo
                 .update_ref_fast_forward(TIP_REF, commit, recorded.as_deref())
+            {
+                Err(GitError::RefMoved { .. }) if attempts > 0 => {}
+                other => return other.map_err(LedgerError::Git),
+            }
+        }
+    }
+
+    /// Records `commit`, the tip this ledger just left, in
+    /// [`BASELINE_REF`], as a fast-forward of the baseline recorded
+    /// there. The publisher pushes this branch after the state branch.
+    /// A recorded baseline that already descends from `commit` is kept.
+    fn record_baseline(&self, commit: &str) -> Result<(), LedgerError> {
+        let mut attempts = 3;
+        loop {
+            let recorded = self.repo.read_ref(BASELINE_REF).map_err(LedgerError::Git)?;
+            if let Some(recorded) = &recorded
+                && self
+                    .repo
+                    .is_ancestor(commit, recorded)
+                    .map_err(LedgerError::Git)?
+            {
+                return Ok(());
+            }
+            attempts -= 1;
+            match self
+                .repo
+                .update_ref_fast_forward(BASELINE_REF, commit, recorded.as_deref())
             {
                 Err(GitError::RefMoved { .. }) if attempts > 0 => {}
                 other => return other.map_err(LedgerError::Git),
@@ -1075,7 +1183,8 @@ impl<'a> Ledger<'a> {
         {
             Ok(()) => {
                 self.tip = Some(commit.clone());
-                self.record_tip(&commit)
+                self.record_tip(&commit)?;
+                self.record_baseline(&commit)
             }
             Err(GitError::RefMoved { expected, .. }) => Err(LedgerError::Contended { expected }),
             Err(GitError::NotFastForward { old, .. }) => Err(LedgerError::NotFastForward {

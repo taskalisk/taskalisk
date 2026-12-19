@@ -58,4 +58,6 @@ pub mod task_lease;
 pub mod view_comments;
 pub mod views;
 mod views_command;
+mod views_enroll;
 pub mod views_ledger;
+mod views_publish;

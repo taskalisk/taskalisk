@@ -38,6 +38,7 @@
 //! how the final reread before a write is made.
 
 mod alias_effects;
+mod comments;
 mod error;
 mod gate;
 mod lifecycle_history;
@@ -63,6 +64,7 @@ pub use alias_effects::{
     AliasEffectCheck, AliasEffectError, AliasEffectKind, AliasEffectSettings, LiveAliasEditError,
     PreparedAliasEdit,
 };
+pub use comments::IssueComment;
 pub use error::GhError;
 pub use gate::{
     CheckKind, CheckState, GATE_COMMENT_CAP, GATE_PAGE, GateComment, HeadCheck, PullRequestGate,

@@ -242,7 +242,7 @@ fn every_row_of_the_run_line_table_carries_a_claim() {
 #[test]
 fn every_row_of_the_result_lines_table_carries_a_claim() {
     let rows = shape_table("| Command | Result lines |");
-    assert_eq!(rows.len(), 20, "the result-lines table: {rows:#?}");
+    assert_eq!(rows.len(), 21, "the result-lines table: {rows:#?}");
     let unmarked: Vec<&String> = rows
         .iter()
         .filter(|row| {

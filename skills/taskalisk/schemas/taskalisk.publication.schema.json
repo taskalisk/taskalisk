@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flyingrobots.dev/taskalisk/schemas/taskalisk.publication/1.0.0",
+  "title": "Taskalisk view publication outcome",
+  "description": "One enrolled container's outcome of a taskalisk views publish run (docs/views.md, Write protocol).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event",
+    "t",
+    "seq",
+    "run",
+    "_schema",
+    "container",
+    "comment_id",
+    "outcome",
+    "digest",
+    "unsuccessful"
+  ],
+  "properties": {
+    "event": {
+      "const": "publication"
+    },
+    "t": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "POSIX time in milliseconds (Parley spec 1.3)."
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The run's single counter (Parley spec 1.3)."
+    },
+    "run": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The execution this line belongs to (Parley spec 2.1)."
+    },
+    "_schema": {
+      "type": "object",
+      "required": ["id", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "const": "taskalisk.publication" },
+        "version": { "const": "1.0.0" }
+      }
+    },
+    "container": {
+      "type": "string",
+      "minLength": 1
+    },
+    "comment_id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "outcome": {
+      "enum": [
+        "unchanged",
+        "written-and-verified",
+        "refused",
+        "failed",
+        "mismatch",
+        "outcome-unknown"
+      ]
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "unsuccessful": {
+      "type": "boolean"
+    }
+  }
+}
