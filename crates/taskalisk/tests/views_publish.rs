@@ -20,8 +20,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use issue_dag_git::GitRepository;
 use serde_json::{Value, json};
 use taskalisk::views_ledger::{
-    CommentIdentity, Digest, Ledger, ProfileIdentity, Publication, RendererIdentity, RunIdentity,
-    STATE_REF,
+    BASELINE_REF, CommentIdentity, Digest, Ledger, ProfileIdentity, Publication, RendererIdentity,
+    RunIdentity, STATE_REF,
 };
 
 mod fixture_executable;
@@ -296,10 +296,7 @@ impl Fixture {
                 &Digest::of(body.as_bytes()),
             );
         }
-        git(
-            &self.repo(),
-            &["push", "-q", "origin", &format!("{STATE_REF}:{STATE_REF}")],
-        );
+        push_ledger_refs(&self.repo());
     }
 
     fn render(&self) -> Run {
@@ -948,9 +945,17 @@ fn recapture_inner(fixture: &Fixture, comment_id: u64, body: &str, replace_log: 
         &fixture.repo(),
         &["update-ref", "-d", "refs/taskalisk/views-state-tip"],
     );
+    // Recapture rebuilds a first ledger. The surviving baseline is not a
+    // descendant of the new capture, so the helper that reconstructs the
+    // ledger deletes it locally and, if present, on origin.
+    git(&fixture.repo(), &["update-ref", "-d", BASELINE_REF]);
     git(
         &fixture.dir.join("origin.git"),
         &["update-ref", "-d", STATE_REF],
+    );
+    git(
+        &fixture.dir.join("origin.git"),
+        &["update-ref", "-d", BASELINE_REF],
     );
     let opened = GitRepository::open(fixture.repo()).expect("open");
     let mut ledger = Ledger::open(&opened, "origin").expect("fresh ledger");
@@ -991,9 +996,24 @@ fn recapture_inner(fixture: &Fixture, comment_id: u64, body: &str, replace_log: 
             )
             .expect("capture");
     }
+    push_ledger_refs(&fixture.repo());
+}
+
+/// Pushes the rebuilt or captured ledger the way a successful publication
+/// does: state branch first, then the baseline that names that tip.
+fn push_ledger_refs(repo: &Path) {
     git(
-        &fixture.repo(),
+        repo,
         &["push", "-q", "origin", &format!("{STATE_REF}:{STATE_REF}")],
+    );
+    git(
+        repo,
+        &[
+            "push",
+            "-q",
+            "origin",
+            &format!("{BASELINE_REF}:{BASELINE_REF}"),
+        ],
     );
 }
 
