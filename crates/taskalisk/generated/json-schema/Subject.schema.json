@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flyingrobots.dev/taskalisk/schemas/Subject",
+  "title": "Subject",
+  "type": "object",
+  "required": [
+    "id",
+    "repository",
+    "pull_request",
+    "target",
+    "base",
+    "head",
+    "integration"
+  ],
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "repository": {
+      "type": "string"
+    },
+    "pull_request": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647
+    },
+    "target": {
+      "type": "string"
+    },
+    "base": {
+      "type": "string"
+    },
+    "head": {
+      "type": "string"
+    },
+    "integration": {
+      "type": "string"
+    }
+  }
+}

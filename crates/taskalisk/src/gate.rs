@@ -417,7 +417,7 @@ fn is_required(required: &BTreeSet<(String, Option<u64>)>, check: &HeadCheck) ->
 /// with no start time cannot be ordered: it is never chosen over another
 /// run, but its state still counts, so it can only make the check worse
 /// (fail closed, flyingrobots/taskalisk#454).
-fn latest(checks: &[HeadCheck]) -> Vec<HeadCheck> {
+pub fn latest(checks: &[HeadCheck]) -> Vec<HeadCheck> {
     let mut groups: Vec<Vec<&HeadCheck>> = Vec::new();
     for run in checks {
         let same = groups.iter_mut().find(|group| {

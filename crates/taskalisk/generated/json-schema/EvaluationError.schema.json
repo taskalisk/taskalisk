@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flyingrobots.dev/taskalisk/schemas/EvaluationError",
+  "title": "EvaluationError",
+  "type": "object",
+  "required": [
+    "schema",
+    "evaluator_semantics",
+    "result_kind",
+    "error_category",
+    "reason"
+  ],
+  "properties": {
+    "schema": {
+      "type": "string"
+    },
+    "evaluator_semantics": {
+      "type": "string"
+    },
+    "result_kind": {
+      "type": "string"
+    },
+    "error_category": {
+      "type": "string"
+    },
+    "reason": {
+      "type": "string"
+    }
+  }
+}

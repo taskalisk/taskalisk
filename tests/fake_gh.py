@@ -51,7 +51,9 @@ State shape:
    "fail_paths": {"users/owner": str, ...},           # these API paths fail with this text
    "pull_gate": {"owner/repo#N": {"head": sha, "moved_head": sha, "commit": sha, "state": "OPEN"|"CLOSED"|"MERGED",
                                   "author": str|null, "author_type": "User"|"Bot",     # the pull request's author
-                                  "draft": bool, "cross_repository": bool, "base": str,
+                                  "draft": bool, "cross_repository": bool, "base": str, "base_sha": sha|null,
+                                  "potential_merge_sha": sha|null, "merge_commit_sha": sha|null,
+                                  "integration_sha": sha|null,                         # shorthand: potentialMergeCommit when OPEN, mergeCommit when MERGED
                                   "mergeable": "MERGEABLE"|"CONFLICTING"|"UNKNOWN", "review_requests": int,
                                   "threads": [bool, ...], "threads_total": int,      # isResolved of each review thread
                                   "comments": [{"author": str|null, "type": "User"|"Bot", "body": str,
@@ -300,14 +302,26 @@ def graphql_merge_gate(state, query, variables):
     author = gate.get("author", "author")
     errors = {"errors": [{"type": "INTERNAL", "path": ["repository", "pullRequest", "reviewThreads"],
                           "message": "Something went wrong"}]} if gate.get("graphql_errors") else {}
+    pr_state = gate.get("state", "OPEN")
+    potential_sha = gate.get(
+        "potential_merge_sha",
+        gate.get("integration_sha") if pr_state == "OPEN" else None,
+    )
+    merge_sha = gate.get(
+        "merge_commit_sha",
+        gate.get("integration_sha") if pr_state == "MERGED" else None,
+    )
     print(json.dumps({**errors, "data": {"repository": {"pullRequest": {
         "number": int(variables["number"]),
         "author": None if author is None else {"login": author, "__typename": gate.get("author_type", "User")},
-        "state": gate.get("state", "OPEN"),
+        "state": pr_state,
         "isDraft": gate.get("draft", False),
         "isCrossRepository": gate.get("cross_repository", False),
         "headRefOid": gate["head"],
         "baseRefName": gate.get("base", "main"),
+        "baseRefOid": gate.get("base_sha"),
+        "potentialMergeCommit": None if potential_sha is None else {"oid": potential_sha},
+        "mergeCommit": None if merge_sha is None else {"oid": merge_sha},
         "mergeable": gate.get("mergeable", "MERGEABLE"),
         "reviewRequests": {"totalCount": gate.get("review_requests", 0)},
         "reviewThreads": {"totalCount": gate.get("threads_total", len(threads)),

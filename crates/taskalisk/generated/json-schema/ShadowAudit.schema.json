@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flyingrobots.dev/taskalisk/schemas/ShadowAudit",
+  "title": "ShadowAudit",
+  "type": "object",
+  "required": [
+    "schema",
+    "authorizes_merge",
+    "authoritative_eligible",
+    "pull_request",
+    "repository",
+    "pull_request_number",
+    "target",
+    "expected_head",
+    "head_sha",
+    "head_now_sha",
+    "collection_complete",
+    "legacy_eligible",
+    "legacy_refusals",
+    "axio_bundle_file",
+    "classification"
+  ],
+  "properties": {
+    "schema": {
+      "type": "string"
+    },
+    "authorizes_merge": {
+      "type": "boolean"
+    },
+    "authoritative_eligible": {
+      "type": "boolean"
+    },
+    "pull_request": {
+      "type": "string"
+    },
+    "repository": {
+      "type": "string"
+    },
+    "pull_request_number": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647
+    },
+    "target": {
+      "type": "string"
+    },
+    "base_sha": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "expected_head": {
+      "type": "string"
+    },
+    "head_sha": {
+      "type": "string"
+    },
+    "head_now_sha": {
+      "type": "string"
+    },
+    "integration_sha": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "collection_complete": {
+      "type": "boolean"
+    },
+    "legacy_eligible": {
+      "type": "boolean"
+    },
+    "legacy_refusals": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "axio_bundle_file": {
+      "type": "string"
+    },
+    "axio_eligible": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "axio_ordinary_eligible": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "axio_subject_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "axio_policy_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "classification": {
+      "type": "string"
+    },
+    "detail": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "axio_receipt": {
+      "anyOf": [
+        {
+          "$ref": "https://flyingrobots.dev/taskalisk/schemas/MergeReceipt"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  }
+}

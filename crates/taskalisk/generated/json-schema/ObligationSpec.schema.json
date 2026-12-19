@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flyingrobots.dev/taskalisk/schemas/ObligationSpec",
+  "title": "ObligationSpec",
+  "type": "object",
+  "required": [
+    "id",
+    "producer",
+    "positive_outcomes",
+    "adverse_outcomes"
+  ],
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "producer": {
+      "type": "string"
+    },
+    "positive_outcomes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "adverse_outcomes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}
