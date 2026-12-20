@@ -82,8 +82,10 @@ Install them into a repository that does not have them yet, naming the
 repository so `.id` starts filled in except for the number. This follows
 *Propose, then apply*: show the user the files first.
 
+The templates live in `templates/issue/` beside this `SKILL.md`. Copy them from the directory of the `SKILL.md` you loaded. If that directory is not known, find each local directory that holds both this skill's `SKILL.md` and `templates/issue/`, and for each one ask the user: "You wanna install it here?" Set `SKILL_DIR` to the directory they choose.
+
 ```sh
-SKILL_DIR=~/.agents/skills/taskalisk
+SKILL_DIR="${SKILL_DIR:?set SKILL_DIR to the installed taskalisk skill directory}"
 REPO="${REPO:?set REPO to owner/repo}"
 mkdir -p .github/ISSUE_TEMPLATE
 for f in "$SKILL_DIR"/templates/issue/*; do

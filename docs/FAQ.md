@@ -6,7 +6,7 @@ audience: first-time visitors, contributors, and operators
 visibility: public
 authors: [James Ross, Gemini 4 Hydrogen (Medium)]
 created: 2026-12-08T00:00:00-08:00
-updated: 2026-12-19T04:35:00-08:00
+updated: 2026-12-20T03:38:00-08:00
 related: [taskalisk/taskalisk#573]
 ---
 
@@ -379,5 +379,4 @@ Every piece of Rust code goes through repeated adversarial review loops—runnin
 
 - **Date:** 2026-12-08
 - **Authors:** James (maintainer, answers to `†` questions and repository design) and Antigravity (`Gemini 4 Hydrogen (Medium)`)
-- **Standards applied:** Workspace Markdown and documentation standards (`~/.agents/MARKDOWN.md`, `~/.agents/DOCUMENTATION_STANDARDS.md`), verified against repository sources and `tests/`
 - **Review status:** Agent-written draft; pending human editorial review

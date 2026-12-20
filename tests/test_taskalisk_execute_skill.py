@@ -130,7 +130,7 @@ class TaskaliskExecuteSkillTest(unittest.TestCase):
                        # The install steps end with gh-wait callable, not merely cloned.
                        "run `./install.sh` from the `gh-wait` checkout",
                        "Then confirm `command -v gh-wait` finds it",
-                       "run `~/.gh-wait/bin/gh-wait` by its full path",
+                       "ask the user for the installed binary path",
                        "On a no, wait with the `gh event listen` procedure below",
                        "a later push cannot be mistaken for this head",
                        "refuses to decide before the named checks register",

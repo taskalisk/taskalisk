@@ -36,8 +36,9 @@ The reader is strict. An unknown member, an unknown authority flag, a flag that 
 ## Pinning
 
 ```sh
+STORE="${STORE:?set STORE to a pin store outside the executing agent's worktree}"
 taskalisk mission pin --file manifest.json --approve sha256:DIGEST \
-  --store ~/missions.git --scope owner/repo --trust-owner owner-login
+  --store "$STORE" --scope owner/repo --trust-owner owner-login
 ```
 
 | Flag | Meaning |
@@ -65,7 +66,8 @@ Pinning the digest that is already current is idempotent: `pinned` is true and `
 An amendment is a new pin of a new manifest by a trusted owner who is not an executor. The new pin's `previous_digest` names the pin it replaces. The earlier manifest stays in the store and can be read by its digest:
 
 ```sh
-taskalisk mission show --store ~/missions.git --mission W1 --digest sha256:OLD
+STORE="${STORE:?set STORE to a pin store outside the executing agent's worktree}"
+taskalisk mission show --store "$STORE" --mission W1 --digest sha256:OLD
 ```
 
 `mission show` writes one `taskalisk.mission` 1.0.0 line. The line holds the pinned `manifest`, its `digest`, `pinned_by`, `pinned_at`, `previous_digest`, `commit`, `pins` (the number of pins), and `current`, which is true for the newest pin. Without `--digest`, it shows the current pin. A mission or digest that the store does not hold is the error `mission.not_found`.

@@ -55,7 +55,7 @@ These goals are the implemented behaviour. The FAQ page is not on this branch, s
 
 - Changing C1, C3, C17, or C18.
 - Putting commands, host paths, tokens, or the App key in any repository file.
-- Making `~/.config` or `--config-dir` the project’s default read list.
+- Making a home-directory operator settings file, or `--config-dir`, the project's default read list.
 - Inferring scope from token permissions, frontmatter, or CODEOWNERS.
 - Automatically inheriting an upstream list into a fork.
 - Replacing the CLI flags for one-run exceptions.
@@ -167,7 +167,7 @@ The threat model now carries these amendments. Operator settings still do not gr
 | Alternative | Assessment |
 |-------------|------------|
 | Status quo (CLI flags only) | Insufficient for clone-time use. |
-| `~/.config` / `--config-dir` as project default | Fresh clone has no such file. Optional local grant remains available (R-013). |
+| Home-directory operator settings / `--config-dir` as project default | Fresh clone has no such file. Optional local grant remains available (R-013). |
 | Working-tree `.taskalisk/scope.toml` | Rejected. A branch, dirty tree, or opened PR becomes authority. |
 | Default-branch `.taskalisk/settings.toml` | Rejected. Mixes read scope with agent argv, host paths, and the App key. |
 | Frontmatter or CODEOWNERS | Rejected. Frontmatter is attacker-writable (C17); CODEOWNERS is people, not scope (C18). |
