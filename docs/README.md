@@ -6,7 +6,7 @@ audience: users, operators, and contributors navigating Taskalisk documentation
 visibility: public
 authors: [James Ross, Gemini 4 Carbon]
 created: 2026-11-01T00:00:00Z
-updated: 2026-12-19T12:30:00Z
+updated: 2026-12-20T11:38:00Z
 related: [../README.md, ../CONTRIBUTING.md, ../GLOSSARY.md]
 ---
 
@@ -22,7 +22,6 @@ This directory holds Taskalisk's durable specifications, operator references, re
 | [Planning and completion glossary](../GLOSSARY.md) | `GLOSSARY.md` | Definitions for Taskalisk planning, milestone, workstream, and completion vocabulary |
 | [Threat model and security policy](threat-model.md) | `docs/threat-model.md` | Binding trust, scope, and sandbox security controls |
 | [Parley output contract reference](topics/output/README.md) | `docs/topics/output/README.md` | Reference: every JSON line the binary writes, its schemas, errors, and exit statuses |
-| [Production cutover to taskalisk/taskalisk](topics/output/repository-move-cutover.md) | `docs/topics/output/repository-move-cutover.md` | Reference: verified production transfer, frontmatter rewrite, and alias-retirement evidence (`taskalisk/taskalisk#214`) |
 | [Output contract test plan](topics/output/test-plan.md) | `docs/topics/output/test-plan.md` | Contract ledger mapping output requirements to their implementing tests |
 | [Same-host task reservations](topics/claims/README.md) | `docs/topics/claims/README.md` | Reference: same-host task and resource leases in Git Locks, guarded renewal, and the trusted publisher |
 | [Coordinated claim journal](topics/claims/journal.md) | `docs/topics/claims/journal.md` | Reference: signed claim records, verification, and outcomes on a dedicated Git remote |

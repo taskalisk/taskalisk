@@ -7,7 +7,7 @@ stderr is one JSON object that conforms to the [Parley protocol](https://github.
 The decision behind this page is [0002](../../decisions/0002-parley-output-contract.md); the
 tests are indexed in the [test plan](test-plan.md).
 
-For the operator procedure and a worked name-reuse example, see [Validate retirement of a repository alias](retiring-repository-aliases.md). [Rehearse a repository move](repository-move-rehearsal.md) records the move procedure, its refusals and its rollback as rehearsed on GitHub, and [Production repository cutover to taskalisk/taskalisk](repository-move-cutover.md) records the verified production transfer, frontmatter rewrite and alias-retirement evidence for this repository (`taskalisk/taskalisk#214`).
+For the operator procedure and a worked name-reuse example, see [Validate retirement of a repository alias](retiring-repository-aliases.md). [Rehearse a repository move](repository-move-rehearsal.md) records the move procedure, its refusals and its rollback as rehearsed on GitHub.
 
 [Task claim evidence](task-claim-evidence.md) describes the Rust authority boundary and retained receipts.
 

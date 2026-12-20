@@ -3,7 +3,7 @@
 //! a repository whose issues carry `issue-dag/2` frontmatter:
 //!
 //! ```sh
-//! TASKALISK_LIVE_CHECKOUT=~/git/taskalisk \
+//! TASKALISK_LIVE_CHECKOUT="$(git rev-parse --show-toplevel)" \
 //!   TASKALISK_LIVE_TRUST_OWNERS=flyingrobots \
 //!   cargo test --locked -p taskalisk --test live -- --ignored
 //! ```
