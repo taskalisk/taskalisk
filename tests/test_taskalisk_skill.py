@@ -45,6 +45,11 @@ class TaskaliskSkillInstallSnippetTest(unittest.TestCase):
             result = run_snippet(tmp, snippet_env)
             written = pathlib.Path(tmp) / ".github" / "ISSUE_TEMPLATE"
             names = sorted(p.name for p in written.iterdir()) if written.is_dir() else []
+            self.assertNotEqual(
+                result.returncode,
+                0,
+                "unset SKILL_DIR exited 0; stderr=%r" % (result.stderr,),
+            )
             self.assertEqual(
                 names,
                 [],
