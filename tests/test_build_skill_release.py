@@ -102,11 +102,14 @@ class BuildSkillReleaseTest(unittest.TestCase):
         """flyingrobots/taskalisk#72: the bundle holds the repository's Apache-2.0 text, not a link to it."""
         members = self.members(builder.build(ROOT, self.out / "a", "1.0.0", ref=REV))
         for skill in builder.SKILLS:
-            for name in ("LICENSE", "NOTICE"):
-                self.assertIn(f"{skill}/{name}", sorted(members))
-                self.assertEqual(members[f"{skill}/{name}"][0], committed_file(name))
+            self.assertIn(f"{skill}/LICENSE", sorted(members))
+            self.assertEqual(members[f"{skill}/LICENSE"][0], committed_file("LICENSE"))
+            self.assertIn(f"{skill}/NOTICE", sorted(members))
+            notice = "NOTICE" if skill != "taskalisk-explorer" else "skills/taskalisk-explorer/NOTICE"
+            self.assertEqual(members[f"{skill}/NOTICE"][0], committed_file(notice))
         self.assertIn(b"Apache License", members["taskalisk/LICENSE"][0])
         self.assertIn(b"Version 2.0, January 2004", members["taskalisk/LICENSE"][0])
+        self.assertIn(b"Taskalisk Explorer", members["taskalisk-explorer/NOTICE"][0])
 
     def test_two_builds_are_byte_identical(self):
         first = builder.build(ROOT, self.out / "a", "1.0.0", ref=REV)
