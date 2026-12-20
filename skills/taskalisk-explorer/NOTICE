@@ -1,0 +1,5 @@
+Taskalisk Explorer Copyright 2026 James Ross
+
+The viewer embeds third-party code and fonts. Their notices and license texts travel with assets/viewer.html and every exported page.
+
+Maintainer rebuilds use vendored UI fragments under viewer/vendor/. The theme provider, theme switch and AI badge fragments keep the MIT license in viewer/vendor/LICENSE-shadcn-registry. The remaining UI fragments keep the Apache License 2.0 in viewer/vendor/LICENSE-bijou.

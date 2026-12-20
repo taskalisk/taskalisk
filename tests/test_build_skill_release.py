@@ -64,6 +64,10 @@ BASIC = {
     "skills/taskalisk-execute/SKILL.md": "Compile with [taskalisk](../taskalisk/SKILL.md).\n",
     "skills/taskalisk-execute/LICENSE": "fixture license\n",
     "skills/taskalisk-execute/NOTICE": "fixture notice\n",
+    "skills/taskalisk-explorer/SKILL.md": "See [template](assets/viewer.html).\n",
+    "skills/taskalisk-explorer/LICENSE": "fixture license\n",
+    "skills/taskalisk-explorer/NOTICE": "fixture notice\n",
+    "skills/taskalisk-explorer/assets/viewer.html": "<html></html>\n",
 }
 MODEL_LINK = ("skills/taskalisk/references/model.md", "../../../docs/model.md")
 
@@ -97,7 +101,7 @@ class BuildSkillReleaseTest(unittest.TestCase):
     def test_the_archive_carries_the_license_and_notice(self):
         """flyingrobots/taskalisk#72: the bundle holds the repository's Apache-2.0 text, not a link to it."""
         members = self.members(builder.build(ROOT, self.out / "a", "1.0.0", ref=REV))
-        for skill in ("taskalisk", "taskalisk-execute"):
+        for skill in builder.SKILLS:
             for name in ("LICENSE", "NOTICE"):
                 self.assertIn(f"{skill}/{name}", sorted(members))
                 self.assertEqual(members[f"{skill}/{name}"][0], committed_file(name))
@@ -137,7 +141,7 @@ class BuildSkillReleaseTest(unittest.TestCase):
 
     def test_every_relative_link_in_a_packaged_skill_resolves_inside_the_package(self):
         members = self.members(builder.build(ROOT, self.out / "a", "1.0.0", ref=REV))
-        for skill in ("taskalisk", "taskalisk-execute"):
+        for skill in builder.SKILLS:
             with self.subTest(skill):
                 links = relative_links(members[f"{skill}/SKILL.md"][0].decode("utf-8"))
                 self.assertTrue(links, "SKILL.md should link the files it relies on")
@@ -147,12 +151,17 @@ class BuildSkillReleaseTest(unittest.TestCase):
 
     def test_the_archive_holds_one_folder_per_skill(self):
         members = self.members(builder.build(ROOT, self.out / "a", "1.0.0", ref=REV))
-        self.assertEqual({name.split("/", 1)[0] for name in members}, {"taskalisk", "taskalisk-execute"})
+        self.assertEqual({name.split("/", 1)[0] for name in members}, set(builder.SKILLS))
         self.assertEqual(members["taskalisk-execute/SKILL.md"][0], committed_file("skills/taskalisk-execute/SKILL.md"))
         self.assertEqual(members["taskalisk-execute/SKILL.md"][1] & 0o170000, 0o100000)
+        self.assertEqual(members["taskalisk-explorer/SKILL.md"][0], committed_file("skills/taskalisk-explorer/SKILL.md"))
+        self.assertEqual(
+            members["taskalisk-explorer/assets/viewer.html"][0],
+            committed_file("skills/taskalisk-explorer/assets/viewer.html"),
+        )
 
     def test_a_revision_missing_one_skill_is_refused(self):
-        for skill in ("taskalisk", "taskalisk-execute"):
+        for skill in builder.SKILLS:
             with self.subTest(skill):
                 base = self.out / skill
                 base.mkdir()
@@ -163,7 +172,7 @@ class BuildSkillReleaseTest(unittest.TestCase):
                 self.assertFalse((base / "a").exists())
 
     def test_a_revision_missing_a_license_or_notice_is_refused(self):
-        for skill in ("taskalisk", "taskalisk-execute"):
+        for skill in builder.SKILLS:
             for name in ("LICENSE", "NOTICE"):
                 with self.subTest(skill=skill, name=name):
                     base = self.out / f"{skill}-{name}"
@@ -189,7 +198,7 @@ class BuildSkillReleaseTest(unittest.TestCase):
     def test_per_file_and_archive_checksums_verify(self):
         archive = builder.build(ROOT, self.out / "a", "1.0.0", ref=REV)
         members = self.members(archive)
-        for skill in ("taskalisk", "taskalisk-execute"):
+        for skill in builder.SKILLS:
             with self.subTest(skill):
                 manifest = members.pop(f"{skill}/SHA256SUMS")[0].decode("utf-8").splitlines()
                 listed = dict(reversed(line.split("  ", 1)) for line in manifest)

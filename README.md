@@ -12,7 +12,7 @@ related: [docs/frontmatter-model.md, docs/threat-model.md, docs/topics/output/RE
 
 # Taskalisk
 
-Taskalisk compiles GitHub issues into a transitively reduced precedence directed acyclic graph (DAG) from their `issue-dag/2` frontmatter ([frontmatter model reference](docs/frontmatter-model.md)), ranks the open frontier across repositories, and edits prerequisite edges in frontmatter. The planning skill lives in `skills/taskalisk/` and the frontier execution specification lives in `skills/taskalisk-execute/`. Install the skills packaged in a verified release archive rather than linking a working checkout. Release `v2.1.2` packages only `taskalisk/`. Because public repositories accept issues and fork pull requests from anyone, the compiler enforces the [threat model and binding security policy](docs/threat-model.md) on every run.
+Taskalisk compiles GitHub issues into a transitively reduced precedence directed acyclic graph (DAG) from their `issue-dag/2` frontmatter ([frontmatter model reference](docs/frontmatter-model.md)), ranks the open frontier across repositories, and edits prerequisite edges in frontmatter. The planning skill lives in `skills/taskalisk/`, the frontier execution specification lives in `skills/taskalisk-execute/`, and the offline graph explorer lives in `skills/taskalisk-explorer/`. Install the skills packaged in a verified release archive rather than linking a working checkout. Release `v2.1.2` packages only `taskalisk/`. Because public repositories accept issues and fork pull requests from anyone, the compiler enforces the [threat model and binding security policy](docs/threat-model.md) on every run.
 
 First-time readers can start with the [FAQ](docs/FAQ.md), which includes a typical first session and answers common setup, trust and scheduling questions.
 
@@ -45,7 +45,7 @@ Use `<subcommand> --help` to list the exact JSON Schemas and options declared by
 
 ## Install a release
 
-Release archives from `taskalisk/taskalisk` package `taskalisk/`. Archives published after `v2.1.2` also package `taskalisk-execute/`. Each packaged folder includes its own `LICENSE`, `NOTICE`, and per-file `SHA256SUMS` (build and install the Rust binary from the same source tag so `taskalisk` is on `PATH`). Run the checksum verification in an empty staging directory as Listing 2 shows.
+Release archives from `taskalisk/taskalisk` package `taskalisk/`. Archives published after `v2.1.2` also package `taskalisk-execute/`. Later archives also package `taskalisk-explorer/`. Each packaged folder includes its own `LICENSE`, `NOTICE`, and per-file `SHA256SUMS` (build and install the Rust binary from the same source tag so `taskalisk` is on `PATH`). Run the checksum verification in an empty staging directory as Listing 2 shows.
 
 ```sh
 (
@@ -58,16 +58,19 @@ Release archives from `taskalisk/taskalisk` package `taskalisk/`. Archives publi
   if [ -d verified-skills/taskalisk-execute ]; then
     (cd verified-skills/taskalisk-execute && shasum -a 256 -c SHA256SUMS)
   fi
+  if [ -d verified-skills/taskalisk-explorer ]; then
+    (cd verified-skills/taskalisk-explorer && shasum -a 256 -c SHA256SUMS)
+  fi
 )
 ```
 
-_Listing 2. Download and verify a release archive before installing. Replace `VERSION` with the release tag, including its leading `v`; the published archive is `taskalisk-` plus that tag. Archives through `v2.1.2` contain only `taskalisk/`, so the executor checksum runs only when that directory is present._
+_Listing 2. Download and verify a release archive before installing. Replace `VERSION` with the release tag, including its leading `v`; the published archive is `taskalisk-` plus that tag. Archives through `v2.1.2` contain only `taskalisk/`, so the executor and explorer checksums run only when those directories are present._
 
-After verification passes, move any existing copies aside and place each verified folder that the archive contains into your agent host's skills directory (or pass each directory to `sync-agents --skill`, adding `--force-skill` after saving local edits). For `v2.1.2`, install `verified-skills/taskalisk` and do not look for `taskalisk-execute`.
+After verification passes, move any existing copies aside and place each verified folder that the archive contains into your agent host's skills directory (or pass each directory to `sync-agents --skill`, adding `--force-skill` after saving local edits). For `v2.1.2`, install `verified-skills/taskalisk` and do not look for `taskalisk-execute` or `taskalisk-explorer`.
 
 ## Build a release archive
 
-Maintainers can build and verify a deterministic skill release archive locally from any committed revision that tracks `SKILL.md`, `LICENSE`, and `NOTICE` in both skill directories (revisions through `v2.1.2` predate two-skill packaging and require the builder from their own tag). Listing 3 builds a local verification archive from `HEAD`.
+Maintainers can build and verify a deterministic skill release archive locally from any committed revision that tracks `SKILL.md`, `LICENSE`, and `NOTICE` in each packaged skill directory (revisions through `v2.1.2` predate two-skill packaging and require the builder from their own tag). Listing 3 builds a local verification archive from `HEAD`.
 
 ```sh
 python3 scripts/build_skill_release.py --version 0.0.0-local --out .runs/release-local
