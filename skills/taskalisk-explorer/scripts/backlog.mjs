@@ -25,12 +25,20 @@ export function failedPlan(stdout, status) {
       !bySchema('taskalisk.artifact').some((file) => file.kind === 'graph'),
     'Backlog requires a complete failed repository-wide plan with structural errors.',
   )
+  const observed = new Set()
+  for (const line of lines) {
+    const schema = line?._schema?.id
+    if (schema === 'taskalisk.finding' && reference(line.subject)) observed.add(line.subject)
+    if ((schema === 'taskalisk.node' || schema === 'taskalisk.frontier_node') && reference(line.id))
+      observed.add(line.id)
+  }
   return {
     repository: plan.source.repository,
     run: start.run,
     errors: plan.error_codes,
     time: Number.isSafeInteger(end.t) ? new Date(end.t).toISOString() : null,
     findings: bySchema('taskalisk.finding'),
+    observed,
   }
 }
 
@@ -123,6 +131,7 @@ export function backlog(failure, capture) {
     check(Number.isSafeInteger(row?.number) && row.number > 0 && row.state === 'OPEN' &&
       !seen.has(id), 'Expected unique open issues in the capture.')
     seen.add(id)
+    check(failure.observed.has(id), 'Open issues differ from this plan. Refresh both captures.')
     const found = groups.get(id) ?? new Map()
     if (found.has('untrusted')) {
       return { id, state: 'untrusted', title: 'Untrusted issue', milestone: null,

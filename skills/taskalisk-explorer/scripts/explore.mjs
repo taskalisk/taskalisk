@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util'
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { check, readPlan, reference, snapshot } from './graph.mjs'
 
@@ -24,6 +24,13 @@ function emit(kind, message, fields = {}) {
         : message
       : JSON.stringify(event)) + '\n',
   )
+}
+function localCheckout(repo) {
+  try {
+    return statSync(resolve(repo)).isDirectory()
+  } catch {
+    return false
+  }
 }
 function compile({ repo, root = [], weighted, bundle }) {
   check(
@@ -49,7 +56,7 @@ function compile({ repo, root = [], weighted, bundle }) {
         // Report the original compiler error for nonstructural or partial failures.
       }
       if (failure) {
-        check(repo.startsWith('.') || repo.startsWith('/') ||
+        check(localCheckout(repo) ||
           repo.toLowerCase() === failure.repository.toLowerCase(), 'Plan repository mismatch.')
         return { failure }
       }

@@ -1,6 +1,12 @@
 """skills/taskalisk-explorer: the shipped explorer skill, its bundled template, and portable paths."""
+import json
+import os
 import pathlib
 import re
+import shutil
+import stat
+import subprocess
+import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -62,6 +68,102 @@ class TaskaliskExplorerSkillTest(unittest.TestCase):
             body = text(path)
             self.assertIsNone(HOME_PATH.search(body), str(path))
             self.assertIsNone(HOST_SKILL.search(body), str(path))
+
+    def test_backlog_refuses_a_capture_issue_the_failed_plan_never_observed(self):
+        node = shutil.which("node")
+        self.assertIsNotNone(node, "node is required to run the explorer")
+        plan, issues = failed_backlog()
+        issues["issues"].append({
+            "number": 6,
+            "state": "OPEN",
+            "title": "late-untrusted-title",
+            "updatedAt": "2020-01-01T00:00:00Z",
+        })
+        issues["totalCount"] = 6
+        with tempfile.TemporaryDirectory() as tmp:
+            work = pathlib.Path(tmp)
+            (work / "plan.jsonl").write_text(plan, encoding="utf-8")
+            (work / "issues.json").write_text(json.dumps(issues), encoding="utf-8")
+            proc = subprocess.run(
+                [node, str(RENDERER), "--issues", "issues.json", "--plan", "plan.jsonl",
+                 "--out", "view.html"],
+                cwd=work, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(proc.returncode, 2, proc.stderr)
+            self.assertFalse((work / "view.html").exists())
+            self.assertNotIn("late-untrusted-title", proc.stdout + proc.stderr)
+
+    def test_failed_plan_accepts_a_checkout_directory_without_a_dot_prefix(self):
+        node = shutil.which("node")
+        self.assertIsNotNone(node, "node is required to run the explorer")
+        plan, issues = failed_backlog()
+        with tempfile.TemporaryDirectory() as tmp:
+            work = pathlib.Path(tmp)
+            checkout = work / "checkout"
+            bindir = work / "bin"
+            checkout.mkdir()
+            bindir.mkdir()
+            write_executable(bindir / "taskalisk", "#!/usr/bin/env python3\n"
+                             "import sys\n"
+                             "sys.stdout.write(%r)\n"
+                             "sys.exit(2)\n" % plan)
+            pages = [{
+                "data": {
+                    "repository": {
+                        "nameWithOwner": issues["repository"],
+                        "issues": {
+                            "totalCount": issues["totalCount"],
+                            "pageInfo": {"hasNextPage": False},
+                            "nodes": issues["issues"],
+                        },
+                    },
+                },
+            }]
+            write_executable(bindir / "gh", "#!/usr/bin/env python3\n"
+                             "import sys\n"
+                             "sys.stdout.write(%r)\n" % json.dumps(pages))
+            env = os.environ.copy()
+            env["PATH"] = str(bindir) + os.pathsep + env.get("PATH", "")
+            proc = subprocess.run(
+                [node, str(RENDERER), "--repo", "checkout", "--out", "view.html"],
+                cwd=work, capture_output=True, text=True, check=False, env=env,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            receipt = json.loads(proc.stdout)
+            self.assertEqual(receipt["kind"], "backlog")
+            self.assertTrue((work / "view.html").is_file())
+
+
+def failed_backlog():
+    record = lambda schema, **fields: {"_schema": {"id": schema, "version": "1.0.0"}, "run": "one", **fields}
+    finding = lambda subject, code, **fields: record(
+        "taskalisk.finding", subject=subject, code=code, **fields)
+    plan = [
+        record("parley.run.bootstrap"),
+        record("taskalisk.plan", ok=False, source={"repository": "sample/demo", "roots": []},
+               error_codes=["frontmatter.invalid"]),
+        finding("sample/demo#1", "frontmatter.violation",
+                message=".id is not the address of the issue that holds the document"),
+        record("taskalisk.frontier_node", id="sample/demo#2"),
+        finding("sample/demo#3", "issue.unmodeled"),
+        finding("sample/demo#4", "issue.untrusted"),
+        record("taskalisk.node", id="sample/demo#5"),
+        record("parley.end", status=2, t=1700000000000),
+    ]
+    issues = {
+        "repository": "sample/demo",
+        "totalCount": 5,
+        "issues": [
+            {"number": n, "state": "OPEN", "title": "Issue %d" % n}
+            for n in range(1, 6)
+        ],
+    }
+    return "\n".join(json.dumps(row) for row in plan) + "\n", issues
+
+
+def write_executable(path, body):
+    path.write_text(body, encoding="utf-8")
+    path.chmod(path.stat().st_mode | stat.S_IEXEC)
 
 
 if __name__ == "__main__":

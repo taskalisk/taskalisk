@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -311,6 +311,8 @@ function backlogInput() {
       finding('sample/demo#4', 'issue.untrusted', { message: 'private-reason' }),
       finding('sample/demo#4', 'frontmatter.violation', { message: 'private-diagnostic' }),
       finding(b, 'frontmatter.violation', { message: 'private-external' }),
+      record('taskalisk.frontier_node', { id: a }),
+      record('taskalisk.node', { id: 'sample/demo#5' }),
       record('parley.end', { status: 2, t: 1700000000000 }),
     ],
   }
@@ -347,7 +349,7 @@ test('failed full plan preserves the complete issue inventory without producing 
 test('backlog maps graph.cyclic_node findings to invalid cycle issues', () => {
   const input = backlogInput()
   input.plan[1].error_codes = ['graph.cycle']
-  input.plan.splice(2, 7, {
+  input.plan.splice(-1, 0, {
     _schema: { id: 'taskalisk.finding', version: '1.0.0' },
     run: 'one',
     subject: 'sample/demo#5',
@@ -360,6 +362,43 @@ test('backlog maps graph.cyclic_node findings to invalid cycle issues', () => {
   const cyclic = data.issues.find((i) => i.id === 'sample/demo#5')
   assert.equal(cyclic.state, 'invalid')
   assert.deepEqual(cyclic.findings, [{ kind: 'cycle', refs: [] }])
+})
+
+test('backlog refuses a capture issue the failed plan never observed', () => {
+  const input = backlogInput()
+  input.issues.issues.push({
+    number: 6, state: 'OPEN', title: 'late-untrusted-title',
+    updatedAt: '2020-01-01T00:00:00Z',
+  })
+  input.issues.totalCount = 6
+  const result = run(input)
+  refused(result, /plan|capture|issue/i)
+  assert.equal(result.html, null)
+})
+
+test('a failed plan for a checkout directory writes a backlog without a path prefix', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'taskalisk-explorer-checkout-'))
+  const bin = join(cwd, 'bin')
+  mkdirSync(join(cwd, 'checkout'))
+  mkdirSync(bin)
+  const plan = backlogInput().plan.map((row) => JSON.stringify(row)).join('\n')
+  writeFileSync(join(bin, 'taskalisk'), '#!/usr/bin/env node\nprocess.stdout.write(' +
+    JSON.stringify(plan + '\n') + ')\nprocess.exit(2)\n')
+  writeFileSync(join(bin, 'gh'), '#!/usr/bin/env node\n' +
+    'const issues = ' + JSON.stringify(backlogInput().issues) + '\n' +
+    'process.stdout.write(JSON.stringify([{ data: { repository: { nameWithOwner: issues.repository, issues: {\n' +
+    '  totalCount: issues.totalCount, pageInfo: { hasNextPage: false }, nodes: issues.issues } } } }]))\n')
+  chmodSync(join(bin, 'taskalisk'), 0o755)
+  chmodSync(join(bin, 'gh'), 0o755)
+  const proc = spawnSync(process.execPath, [cli, '--repo', 'checkout', '--out', 'view.html'], {
+    cwd, encoding: 'utf8', env: { ...process.env, PATH: bin + ':' + process.env.PATH },
+  })
+  const htmlPath = join(cwd, 'view.html')
+  const html = existsSync(htmlPath) ? readFileSync(htmlPath, 'utf8') : null
+  rmSync(cwd, { recursive: true })
+  assert.equal(proc.status, 0, proc.stderr)
+  assert.equal(JSON.parse(proc.stdout).kind, 'backlog')
+  assert.ok(html)
 })
 
 test('backlog rejects incomplete, mixed, scoped or unrelated inputs and scheduling options', () => {

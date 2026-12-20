@@ -18,7 +18,7 @@ node "$SKILL_DIR/scripts/explore.mjs" --repo . --out task-graph.html
 
 _Listing 1. Compile and render in one command. The compiler keeps its own artifacts._
 
-- **Live plan.** `--repo .` also accepts `OWNER/REPO`. Repeat `--root OWNER/REPO#N` for an explicitly scoped view. `--weighted` opts into Taskalisk’s weighted planning profile, which can change frontier ranking. Use it when the user requests time-based planning. Preserve existing plan settings when replaying.
+- **Live plan.** `--repo` accepts a local checkout directory, including a name such as `checkout`, or `OWNER/REPO`. An existing directory wins when both readings are possible. Repeat `--root OWNER/REPO#N` for an explicitly scoped view. `--weighted` opts into Taskalisk’s weighted planning profile, which can change frontier ranking. Use it when the user requests time-based planning. Preserve existing plan settings when replaying.
 - **Captured plan.** Use `--dag dag.json --plan plan.jsonl` with the original graph and the same command’s complete JSON Lines **stdout**. A Parley receipt has a different format. The renderer verifies run completion, graph SHA-256, byte count and artifact hash. The plan supplies estimates, workstreams and the dispatch batch. Prefer this input for a follow-up on an existing run.
 - **Graph only.** Use `--dag dag.json` for a portable, offline `taskalisk.dag` 1.0.0 snapshot. The ranked frontier is visible. Batch and estimate details require plan output.
 - **Replay.** Use `--bundle bundle.json` with a compatible Taskalisk binary. Some bundles omit issue titles. Prefer the original graph for display when available. A replay may have a different artifact hash.
@@ -31,7 +31,7 @@ For a full `--repo` run with invalid front matter, unresolved prerequisites or a
 
 Choose **All findings** to filter by a specific problem, or group by milestone. Each open issue appears once. Findings may overlap. **Other** covers issues outside the four main categories and does not mean ready to dispatch. Open **Compilation failed** to see the scope, run and causes. Rerun the same command with a new output path after correcting the source issues.
 
-For offline replay, pass `--issues issues.json --plan failed.jsonl --out backlog.html`. Use the full failed plan stdout and a matching GitHub inventory object with `repository` (`OWNER/REPO`), `totalCount` and `issues`. Each issue has a positive integer `number`, `state` of `OPEN`, `title`, and optionally `updatedAt` and `milestone.title`. Omit bodies. The renderer checks repository, counts, unique IDs and supplied timestamps. The inventory and plan are separate reads, so capture them together and refresh both when the backlog changes.
+For offline replay, pass `--issues issues.json --plan failed.jsonl --out backlog.html`. Use the full failed plan stdout and a matching GitHub inventory object with `repository` (`OWNER/REPO`), `totalCount` and `issues`. Each issue has a positive integer `number`, `state` of `OPEN`, `title`, and optionally `updatedAt` and `milestone.title`. Omit bodies. The renderer checks repository, counts, unique IDs and supplied timestamps. Every captured issue must appear in that plan as a node, frontier node or finding. The inventory and plan are separate reads, so capture them together and refresh both when the backlog changes.
 
 ## Inspect and compare
 
