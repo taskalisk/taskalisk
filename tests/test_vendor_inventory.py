@@ -4,8 +4,10 @@ import json
 import os
 from pathlib import Path
 import struct
+import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 from scripts.check_vendor_inventory import InventoryError, inspect_inventory, tree_identity
 
@@ -143,6 +145,25 @@ class VendorCoverageTests(unittest.TestCase):
         (self.root / "vendor/extra").mkdir()
         self.assert_issue("unlisted-tree", "vendor/extra")
 
+    @unittest.expectedFailure  # Temporary checkpoint for #625, nested vendor discovery.
+    def test_nested_package_is_unlisted_even_with_matching_outer_digest(self) -> None:
+        # RFC 0022 TP04 requires a validated entry for every vendor package.
+        inner_files = {"NOTICE": b"nested package\n"}
+        write_tree(self.root / "vendor/demo/vendor/extra", inner_files)
+        self.files.update({f"vendor/extra/{name}": content for name, content in inner_files.items()})
+        self.entry["tree_digest"] = hashlib.sha256(reference_encoding(self.files)).hexdigest()
+        report = inspect_inventory(self.root, self.manifest)
+        observed = {tree.path: tree.identity for tree in report.trees}
+        self.assertEqual(observed["vendor/demo"].digest, self.entry["tree_digest"])
+        self.assertEqual(
+            [(issue.code, issue.path) for issue in report.issues],
+            [("unlisted-tree", "vendor/demo/vendor/extra")],
+        )
+        self.assertFalse(report.ok)
+        self.assertEqual(observed["vendor/demo/vendor/extra"].files, tuple(sorted(inner_files)))
+        self.assertEqual(observed["vendor/demo/vendor/extra"].digest,
+                         hashlib.sha256(reference_encoding(inner_files)).hexdigest())
+
     def test_unexpected_vendor_root_file_is_rejected(self) -> None:
         (self.root / "vendor/loose.txt").write_bytes(b"unaccounted")
         self.assert_issue("unexpected-vendor-entry", "vendor/loose.txt")
@@ -184,6 +205,71 @@ class VendorCoverageTests(unittest.TestCase):
     def test_manifest_path_must_match_canonical_root(self) -> None:
         self.entry["path"] = "tests/vendor/demo"
         self.assert_issue("invalid-entry", "tests/vendor/demo")
+
+
+class VendorGitCoverageTests(unittest.TestCase):
+    def setUp(self) -> None:
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name) / "repository"
+        self.root.mkdir()
+        environment = {
+            "PATH": os.environ["PATH"],
+            "HOME": scratch.name,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_SYSTEM": os.devnull,
+            "LC_ALL": "C",
+        }
+        patch = mock.patch.dict(os.environ, environment, clear=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.git("init", "--quiet", "--template=")
+        self.manifest = {"schema_version": 1, "dependencies": []}
+
+    def git(self, *args: str) -> bytes:
+        return subprocess.check_output(["git", "-C", str(self.root), *args], timeout=10)
+
+    @unittest.expectedFailure  # Temporary checkpoint for #625, tracked file coverage.
+    def test_sparse_checkout_reports_missing_tracked_vendor_files(self) -> None:
+        # RFC 0022 TP04 requires complete coverage even in partial checkouts.
+        vendor_files = ("tests/vendor/helper/NOTICE", "vendor/extra/NOTICE")
+        files = {path: b"notice\n" for path in vendor_files}
+        files["kept/README"] = b"kept\n"
+        write_tree(self.root, files)
+        self.git("add", "--", *files)
+        self.git("write-tree")
+        complete = inspect_inventory(self.root, self.manifest)
+        self.assertEqual(
+            [(issue.code, issue.path) for issue in complete.issues],
+            [("unlisted-tree", "tests/vendor/helper"), ("unlisted-tree", "vendor/extra")],
+        )
+        full_index = self.git("ls-files", "--stage", "-z")
+
+        self.git("sparse-checkout", "set", "--cone", "--sparse-index", "kept")
+        self.assertEqual(self.git("ls-files", "--sparse", "-z"), b"kept/README\x00tests/\x00vendor/\x00")
+        self.assertEqual(self.git("ls-files", "--stage", "-z"), full_index)
+        self.assertTrue((self.root / "kept/README").is_file())
+        for path in vendor_files:
+            self.assertFalse((self.root / path).exists())
+
+        partial = inspect_inventory(self.root, self.manifest)
+        self.assertEqual(
+            [(issue.code, issue.path) for issue in partial.issues],
+            [("missing-tracked-file", path) for path in vendor_files],
+        )
+        self.assertFalse(partial.ok)
+
+    def test_ignored_vendor_file_is_included_in_coverage(self) -> None:
+        write_tree(self.root, {".gitignore": b"vendor/ignored/\n", "vendor/ignored/NOTICE": b"notice\n"})
+        self.assertEqual(self.git("ls-files", "--others", "--ignored", "--exclude-standard", "-z"),
+                         b"vendor/ignored/NOTICE\x00")
+        report = inspect_inventory(self.root, self.manifest)
+        self.assertEqual([(issue.code, issue.path) for issue in report.issues],
+                         [("unlisted-tree", "vendor/ignored")])
+        self.assertFalse(report.ok)
+        self.assertEqual(len(report.trees), 1)
+        self.assertEqual(report.trees[0].identity.files, ("NOTICE",))
 
 
 if __name__ == "__main__":
