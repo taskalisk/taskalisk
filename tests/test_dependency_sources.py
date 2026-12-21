@@ -333,6 +333,30 @@ support = {path = "link"}
         status, report = self.check("--npm-project", "ui", "--npm-project", "support")
         self.assertEqual(status, 0, report)
 
+    @unittest.skip("F-7: an ancestor directory alone cannot supply a locked package")
+    def test_npm_unrecorded_ancestor_cannot_supply_a_linked_dependency(self) -> None:
+        self.package(self.root, "app")
+        self.lock()
+        project = self.root / "ui"
+        self.npm_file_dependency(project, "../support")
+        lock_path = project / "package-lock.json"
+        lock = json.loads(lock_path.read_text(encoding="utf-8"))
+        child = lock["packages"]["../support"]
+        child["dependencies"] = {"example-library": "1.2.3"}
+        (self.root / "support/package.json").write_text(
+            json.dumps({"name": "support", **child}), encoding="utf-8",
+        )
+        # npm's virtual tree has no parent package at the workspace boundary.
+        lock["packages"]["../node_modules/example-library"] = {
+            "version": "1.2.3", "resolved": "https://registry.npmjs.org/example-library/-/example-library-1.2.3.tgz",
+        }
+        lock_path.write_text(json.dumps(lock), encoding="utf-8")
+        for first, second in (("support", "ui"), ("ui", "support")):
+            with self.subTest(first=first):
+                status, report = self.check("--npm-project", first, "--npm-project", second)
+                self.assertEqual(status, 2, report)
+                self.assertIn("support: missing npm lock and no parent lock coverage", report["incomplete"])
+
     def test_npm_parent_coverage_accepts_hoisted_child_dependency(self) -> None:
         self.package(self.root, "app")
         self.lock()
