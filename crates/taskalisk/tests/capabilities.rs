@@ -133,25 +133,21 @@ fn refuses_altered_output(args: &[&str], placeholder: &str) {
 }
 
 #[test]
-#[ignore = "TD02 redaction regression checkpoint"]
 fn refuse_redacted_catalog_id() {
     refuses_altered_output(&["capabilities", "--json"], "plan.replay");
 }
 
 #[test]
-#[ignore = "TD02 redaction regression checkpoint"]
 fn refuse_redacted_replay_fixture() {
     refuses_altered_output(&["capabilities"], "issue-dag-observations/1");
 }
 
 #[test]
-#[ignore = "TD02 redaction regression checkpoint"]
 fn refuse_redacted_capabilities_help_schema() {
     refuses_altered_output(&["capabilities", "--help"], "taskalisk.capabilities");
 }
 
 #[test]
-#[ignore = "TD02 redaction regression checkpoint"]
 fn refuse_redacted_catalog_schema_in_global_help() {
     refuses_altered_output(&["--help"], "taskalisk.capabilities");
 }

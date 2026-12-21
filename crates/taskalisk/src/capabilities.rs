@@ -98,6 +98,27 @@ fn effects() -> Value {
     json!({"reads": [], "writes": [], "network": false, "idempotent": true})
 }
 
+// The writer scrubs every payload string. A modified catalog or schema
+// cannot describe the executable, even if the JSON still validates.
+fn intact(run: &mut Run<'_>, record: &Value) -> bool {
+    let mut payload = record.clone();
+    if let Some(fields) = payload.as_object_mut() {
+        fields.remove("_schema");
+        fields.remove("event");
+    }
+    if run.redact(&mut payload).is_empty() {
+        return true;
+    }
+    run.error(
+        "catalog.redaction_required",
+        "output redaction would alter the capability catalog or its description",
+        Some("run offline in an environment without GitHub credentials"),
+        Some(false),
+        None,
+    );
+    false
+}
+
 pub(crate) fn describe(run: &mut Run<'_>, errors: bool) {
     let descriptions = [
         (RESULT, RESULT_SCHEMA),
@@ -112,18 +133,21 @@ pub(crate) fn describe(run: &mut Run<'_>, errors: bool) {
     ];
     let mut effects = effects();
     effects["bookkeeping"] = run.bookkeeping();
-    run.describe(
-        json!({"event": "command", "name": COMMAND, "intent": INTENT,
-            "effects": effects, "secrets": SECRETS,
-            "emits": descriptions.map(|(schema, _)| schema_ref(schema))}),
-        schemas::COMMAND,
-    );
+    let command = json!({"event": "command", "name": COMMAND, "intent": INTENT,
+        "effects": effects, "secrets": SECRETS,
+        "emits": descriptions.map(|(schema, _)| schema_ref(schema))});
+    let mut lines = vec![(command, schemas::COMMAND)];
     for ((id, version), text) in descriptions.into_iter().take(if errors { 3 } else { 1 }) {
         let schema = serde_json::from_str::<Value>(text).unwrap_or_default();
-        run.describe(
+        lines.push((
             json!({"event": "schema", "id": id, "version": version, "schema": schema}),
             schemas::SCHEMA,
-        );
+        ));
+    }
+    if lines.iter().all(|(line, _)| intact(run, line)) {
+        for (line, schema) in lines {
+            run.describe(line, schema);
+        }
     }
 }
 
@@ -199,7 +223,10 @@ pub(crate) fn main(
     if help {
         describe(&mut run, true);
     } else {
-        run.result(result());
+        let line = result();
+        if intact(&mut run, &line) {
+            run.result(line);
+        }
     }
     run.end()
 }

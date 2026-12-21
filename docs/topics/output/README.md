@@ -51,7 +51,9 @@ remain available for readers of old receipts.
 
 ### Capability catalog
 
-Run `taskalisk capabilities --json` from any writable working directory to discover supported skill operation revisions offline. The Parley result uses [`taskalisk.capabilities` 1.0.0](../../../crates/taskalisk/generated/capabilities/taskalisk.capabilities.schema.json). The usual bootstrap and end lines bracket the result. `taskalisk capabilities --help` emits its schema, and `--human` lists the supported pairs and their operation names.
+Run `taskalisk capabilities --json` to discover supported skill operation revisions offline. The working directory must allow Parley to create its receipt without making it stageable by Git. The receipt path must also pass the declared secret checks. The Parley result uses [`taskalisk.capabilities` 1.0.0](../../../crates/taskalisk/generated/capabilities/taskalisk.capabilities.schema.json). The usual bootstrap and end lines bracket the result. `taskalisk capabilities --help` emits its schema, and `--human` lists the supported pairs and their operation names.
+
+If redaction would change the catalog or its description, Taskalisk withholds that output and reports `catalog.redaction_required` with exit 2. This applies to the catalog description in global help too. Run discovery offline in an environment without GitHub credentials.
 
 The initial catalog implements `plan.replay@1`, which describes `plan --offline --from-bundle FILE`. A consumer selects a pair using exact equality of `id` and `version`. Each entry states deprecation, remediation and the supported operation. The runtime lookup returns no match for an absent ID or revision. Compatibility evaluation and contract-bearing dispatch remain proposed in [RFC-0021](../../rfc/0021-skill-contracts.md).
 
@@ -575,6 +577,7 @@ The table gives each one's version. A version is a draft until a release names i
 
 | `_schema.id` | Version | `event` | One line per |
 | --- | --- | --- | --- |
+| `taskalisk.capabilities` | 1.0.0 | `capabilities` | successful catalog request |
 | `taskalisk.plan` | 1.0.0 (default), 1.1.0 (weighted), 1.2.0 (`issue-dag-planning/3`), 1.3.0 (`issue-dag-planning/4`), 1.4.0 (verified repository alias replay) | `plan` | plan (always first among a plan's results) |
 | `taskalisk.frontier_node` | 1.0.0, 1.1.0 with qualified PR identities | `frontier_node` | Wave 0 node, rank 1 first |
 | `taskalisk.batch` | 1.0.0, 1.1.0 with lock arguments | `batch` | plan that compiled |
