@@ -22,7 +22,7 @@ use issue_dag_core::{IssueRef, IssueState, Repo};
 use taskalisk::claim_authority::AcquisitionId;
 use taskalisk::claim_watch::{
     Acquisition, ClaimWatch, DraftReading, EligibilitySource, Expected, ExpectedDraft, Grant,
-    IssueReading, Ownership, Policy, approval_digest,
+    IssueReading, Ownership, Policy, StopReason, approval_digest,
 };
 use taskalisk::publisher::{
     Disposition, EffectRecord, Forge, Lookup, ProtectedRequest, Publication, PublicationKind,
@@ -110,6 +110,34 @@ fn a_mediated_progress_post_is_written_only_after_publisher_admission() {
     exercise_broker(false, CredentialFixture::PublishedProgress);
 }
 
+#[test]
+#[ignore = "progress outcome fixture pending for #506"]
+fn published_progress_keeps_an_unknown_write_pending_and_refuses_a_retry() {
+    exercise_broker(false, CredentialFixture::Publication(ProgressCase::Unknown));
+}
+
+#[test]
+#[ignore = "progress outcome fixture pending for #506"]
+fn published_progress_records_a_confirmed_non_application_as_a_refusal() {
+    exercise_broker(
+        false,
+        CredentialFixture::Publication(ProgressCase::NotApplied),
+    );
+}
+
+#[test]
+#[ignore = "progress outcome fixture pending for #506"]
+fn published_progress_refuses_a_stopped_watch_before_sending() {
+    exercise_broker(false, CredentialFixture::Publication(ProgressCase::Stopped));
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum ProgressCase {
+    Unknown,
+    NotApplied,
+    Stopped,
+}
+
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum CredentialFixture {
     Fixed,
@@ -119,6 +147,7 @@ enum CredentialFixture {
     ProgressInterrupted,
     MediatedProgress,
     PublishedProgress,
+    Publication(ProgressCase),
     Rotating,
     CancelRenewal,
     CancelRead,
@@ -551,6 +580,7 @@ esac
         | CredentialFixture::ProgressUnconfirmed
         | CredentialFixture::MediatedProgress
         | CredentialFixture::PublishedProgress
+        | CredentialFixture::Publication(_)
         | CredentialFixture::CancelRead => Duration::from_secs(30),
         CredentialFixture::Rotating | CredentialFixture::CancelRenewal => Duration::from_mins(90),
     };
@@ -684,6 +714,11 @@ esac
 
     if credentials == CredentialFixture::PublishedProgress {
         prove_published_progress(&authority, &target, timeout, host.path());
+        return;
+    }
+
+    if let CredentialFixture::Publication(case) = credentials {
+        check_publication_outcome(&authority, &target, timeout, case);
         return;
     }
 
@@ -916,6 +951,75 @@ impl Forge for RecordingForge {
 
     fn reconcile(&self, _effect: &EffectRecord) -> Lookup {
         Lookup::Unknown
+    }
+}
+
+fn check_publication_outcome(
+    authority: &HostGitHubIssueBroker<'_>,
+    target: &AgentTarget<'_>,
+    timeout: Duration,
+    case: ProgressCase,
+) {
+    let ledger = tempfile::tempdir().expect("publisher ledger");
+    let publisher = Publisher::open(ledger.path(), RecordingForge::default()).expect("publisher");
+    let request = ProtectedRequest {
+        task: target.issue.clone(),
+        acquisition: AcquisitionId::from_backend_handle(b"publication").expect("acquisition"),
+    };
+    publisher
+        .transfer(target.issue, None, request.acquisition.clone())
+        .expect("holder");
+    let source = ApprovedIssue(target.issue.clone());
+    let mut owned = CurrentAcquisition;
+    let watch = ClaimWatch::new(
+        Expected::start(target.issue.clone(), approval_digest(APPROVED_BODY)),
+        &source,
+        &mut owned,
+        Grant::new(Instant::now(), Duration::from_mins(1)),
+        Policy::default(),
+    );
+    let progress = PublishedProgress {
+        publisher: &publisher,
+        request: &request,
+        watch: &watch,
+        pull_request: NonZeroU32::new(161).expect("approved PR number"),
+    };
+    let post = || {
+        authority
+            .with_published_progress_session(target, timeout, &progress, |broker| {
+                let grant = broker.grant(target, timeout).expect("progress grant");
+                post_broker_progress(&grant.socket, TASK_HEAD)
+            })
+            .expect("mediated session")
+    };
+    let state = || inspect(ledger.path(), target.issue).expect("ledger");
+    let refused = Err(ProgressSubmissionError::Refused);
+    match case {
+        ProgressCase::Unknown => {
+            assert_eq!(post(), Err(ProgressSubmissionError::Unconfirmed));
+            let pending = state().pending;
+            assert_eq!(pending.len(), 1);
+            assert_eq!(pending[0].disposition, None);
+            assert_eq!(post(), refused);
+            assert_eq!(state().pending, pending);
+            assert_eq!(state().settled, Vec::<EffectRecord>::new());
+            assert_eq!(publisher.forge().sent().len(), 1);
+        }
+        ProgressCase::NotApplied => {
+            assert_eq!(post(), refused);
+            assert_eq!(state().pending, Vec::<EffectRecord>::new());
+            let settled = state().settled;
+            assert_eq!(settled.len(), 1);
+            assert_eq!(settled[0].disposition, Some(Disposition::NotApplied));
+            assert_eq!(publisher.forge().sent().len(), 1);
+        }
+        ProgressCase::Stopped => {
+            assert_eq!(watch.check(), Err(StopReason::DeadlinePassed));
+            assert_eq!(post(), refused);
+            assert_eq!(publisher.forge().sent(), Vec::<Publication>::new());
+            assert_eq!(state().pending, Vec::<EffectRecord>::new());
+            assert_eq!(state().settled, Vec::<EffectRecord>::new());
+        }
     }
 }
 
