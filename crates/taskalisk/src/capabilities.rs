@@ -80,16 +80,21 @@ fn schema_digest(primary: &[u8], catalog: &[u8]) -> String {
     sha256::hex(manifest.as_bytes())
 }
 
+/// Identity of the exact SDL sources for the embedded catalog and skill contracts.
+pub(crate) fn binary_schema_digest() -> String {
+    schema_digest(
+        include_bytes!("../schemas/taskalisk.graphql"),
+        include_bytes!("../schemas/capabilities.graphql"),
+    )
+}
+
 fn result() -> Value {
     json!({
         "event": COMMAND,
         "_schema": schema_ref(RESULT),
         "catalog_version": 1,
         "binary_version": VERSION,
-        "binary_schema_digest": schema_digest(
-            include_bytes!("../schemas/taskalisk.graphql"),
-            include_bytes!("../schemas/capabilities.graphql"),
-        ),
+        "binary_schema_digest": binary_schema_digest(),
         "capabilities": inventory(),
     })
 }

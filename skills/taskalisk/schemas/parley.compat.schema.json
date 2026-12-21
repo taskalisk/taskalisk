@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flyingrobots.dev/parley-vous/schemas/parley.compat/1.0.0",
+  "title": "Skill compatibility receipt",
+  "description": "Standalone compatibility receipt. No Parley bootstrap, end or disk receipt accompanies it.",
+  "type": "object",
+  "required": [
+    "event",
+    "t",
+    "seq",
+    "run",
+    "status",
+    "compatible",
+    "skill",
+    "skill_version",
+    "binary_version",
+    "required_range",
+    "version_ok",
+    "capabilities_ok",
+    "missing",
+    "deprecated_pairs",
+    "contract_digest",
+    "binary_schema_digest",
+    "remediation",
+    "_schema"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "event": {
+      "const": "compat"
+    },
+    "t": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "seq": {
+      "const": 1
+    },
+    "run": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "enum": [
+        "compatible",
+        "deprecated",
+        "incompatible",
+        "invalid_request",
+        "indeterminate"
+      ]
+    },
+    "compatible": {
+      "type": "boolean"
+    },
+    "skill": {
+      "description": "Skill identifier string or null."
+    },
+    "skill_version": {
+      "description": "Stable skill version string or null."
+    },
+    "binary_version": {
+      "description": "Stable binary version string or null."
+    },
+    "required_range": {
+      "description": "Original range string or null."
+    },
+    "version_ok": {
+      "description": "Boolean comparison result or null when unknown."
+    },
+    "capabilities_ok": {
+      "description": "Boolean comparison result or null when unknown."
+    },
+    "missing": {
+      "description": "Sorted array of CapabilityPair values or null when unknown."
+    },
+    "deprecated_pairs": {
+      "description": "Sorted array of CapabilityPair values or null when unknown."
+    },
+    "contract_digest": {
+      "description": "SHA-256 lower-case hex digest of exact contract bytes or null."
+    },
+    "binary_schema_digest": {
+      "description": "SHA-256 lower-case hex digest of binary SDL manifest or null."
+    },
+    "remediation": {
+      "description": "Actionable remediation string or null for compatible."
+    },
+    "_schema": {
+      "type": "object",
+      "required": [
+        "id",
+        "version"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "const": "parley.compat"
+        },
+        "version": {
+          "const": "1.0.0"
+        }
+      }
+    }
+  }
+}

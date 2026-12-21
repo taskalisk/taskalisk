@@ -770,14 +770,7 @@ fn capacities(items: &[String]) -> Option<BTreeMap<String, u64>> {
     Some(out)
 }
 
-/// Runs the command line and returns the exit status.
-pub fn main(args: &[OsString], cwd: &Path, stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
-    let raw: Vec<String> = args
-        .iter()
-        .skip(1)
-        .map(|a| a.to_string_lossy().into_owned())
-        .collect();
-    let human_asked = raw.iter().any(|a| a == "--human" || a == "--humanize");
+fn declared_secrets() -> (Vec<String>, Vec<String>) {
     let secret_names: Vec<String> = SECRETS
         .iter()
         .filter(|name| std::env::var_os(name).is_some())
@@ -788,6 +781,24 @@ pub fn main(args: &[OsString], cwd: &Path, stdout: &mut dyn Write, stderr: &mut 
         .filter_map(|name| std::env::var(name).ok())
         .filter(|value| !value.is_empty())
         .collect();
+    (secret_names, secrets)
+}
+
+/// Runs the command line and returns the exit status.
+pub fn main(args: &[OsString], cwd: &Path, stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
+    let raw: Vec<String> = args
+        .iter()
+        .skip(1)
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    let human_asked = raw.iter().any(|a| a == "--human" || a == "--humanize");
+    let (secret_names, secrets) = declared_secrets();
+    if raw
+        .first()
+        .is_some_and(|name| name == crate::compatibility::COMMAND)
+    {
+        return crate::compatibility::main(&args[2..], cwd, &secrets, stdout, stderr);
+    }
     if args.iter().skip(1).any(|a| a.to_str().is_none()) {
         let failure = usage("an argument is not UTF-8");
         return parley::startup_failed(TOOL, VERSION, &failure, human_asked, &secrets, stderr);
@@ -935,6 +946,7 @@ fn direct_subcommand(name: &str) -> Option<DirectSubcommand> {
 }
 
 fn list_subcommands(run: &mut Run<'_>) {
+    crate::compatibility::describe(run);
     crate::doctor::list(run);
     crate::compare::describe(run, false);
     crate::neighborhood::describe(run, false);

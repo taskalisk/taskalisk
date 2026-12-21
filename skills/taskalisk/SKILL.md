@@ -345,6 +345,8 @@ and `detail`. Exit `0` means success, `2` a reported error, `3` a usage error
 `--human` prints a compact ranked table and the findings. Run `taskalisk plan --help`,
 `taskalisk edit --help` or `taskalisk doctor --help` for the command's output schemas.
 
+The standalone `taskalisk compat --contract FILE` profile uses its own exit table (`0` compatible or deprecated, `2` binary range only, `3` capabilities only, `4` both, `5` invalid, `6` indeterminate). Save its single `parley.compat` stdout receipt with the process exit. It uses JSON Lines on both streams, creates no disk receipt, and checks declared pairs without authorizing an operation. Treat an incomplete or absent result as indeterminate. <!-- claim: compat-lines -->
+
 ### The shape of a run
 
 One run writes these lines, in this order, to stdout unless noted:
@@ -363,6 +365,7 @@ Result lines by command (a schema with several versions is one id: match
 
 | Command | Result lines |
 | --- | --- |
+| `compat --contract FILE` | One `parley.compat` receipt: compatibility status, version and pair checks, input and SDL identities, remediation. <!-- claim: compat-lines --> |
 | `capabilities --json` | One `taskalisk.capabilities` lists the supported operation IDs, exact revisions and replay fixtures. Match both ID and revision. The schema digest identifies the SDL inputs. <!-- claim: capabilities-lines --> |
 | `plan` | the lines under *Reading a plan*; with `--explain` and a plan without a blocking error finding, `taskalisk.explanation` alone in place of the plan lines; with a blocking error finding, the full plan lines (`ok: false`) and no explanation line; <!-- claim: plan-explain-lines --> with `--alias-settings FILE --check-alias-destination ISSUE`, one `taskalisk.repository_alias_destination` after the plan's results (`launch_authorized` is always `false`) <!-- claim: plan-alias-destination --> |
 | `edit` | `taskalisk.edge_edit` (`type`, `parent`, `child`, `changed`, `recorded_in`), then the plan lines <!-- claim: edit-lines --> |
