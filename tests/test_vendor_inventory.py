@@ -274,17 +274,14 @@ class VendorGitCoverageTests(unittest.TestCase):
         self.assertEqual([(issue.code, issue.path) for issue in report.issues],
                          [("missing-tracked-file", path)])
 
-    @unittest.expectedFailure
     def test_inherited_index_cannot_hide_missing_vendor_file(self) -> None:
         self.assert_missing_despite_environment(GIT_INDEX_FILE=str(self.root.parent / "empty-index"))
 
-    @unittest.expectedFailure
     def test_inherited_repository_cannot_hide_missing_vendor_file(self) -> None:
         other = self.root.parent / "other.git"
         self.git("init", "--quiet", "--bare", "--template=", str(other))
         self.assert_missing_despite_environment(GIT_DIR=str(other))
 
-    @unittest.expectedFailure
     def test_literal_pathspecs_cannot_hide_missing_nested_vendor_file(self) -> None:
         self.assert_missing_despite_environment(GIT_LITERAL_PATHSPECS="1")
 

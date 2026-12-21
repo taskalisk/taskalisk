@@ -248,6 +248,18 @@ def vendor_trees(repository: Path, issues: list[InventoryIssue]) -> list[Path]:
     return sorted(trees)
 
 
+def git_environment() -> dict[str, str]:
+    """Keep caller and hook settings from selecting another index or changing pathspecs."""
+    environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    environment.update(
+        GIT_CONFIG_NOSYSTEM="1",
+        GIT_CONFIG_GLOBAL=os.devnull,
+        GIT_TERMINAL_PROMPT="0",
+        LC_ALL="C",
+    )
+    return environment
+
+
 def check_tracked_files(repository: Path, observed_files: set[str], issues: list[InventoryIssue]) -> None:
     """Require indexed vendor files in tree observations and check their modes."""
     if not (repository / ".git").exists():
@@ -257,6 +269,7 @@ def check_tracked_files(repository: Path, observed_files: set[str], issues: list
             subprocess.run(
                 ["git", "-C", str(repository), "ls-files", "--stage", "-z", "--",
                  "vendor", ":(glob)**/vendor/**"],
+                env=git_environment(), stdin=subprocess.DEVNULL,
                 stdout=stream, stderr=subprocess.DEVNULL, timeout=10, check=True,
             )
             stream.seek(0)
