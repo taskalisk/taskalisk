@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "dependencies": [
+    {
+      "name": "sample",
+      "path": "vendor/sample",
+      "source_url": "https://example.com/sample",
+      "pinned_rev": "1111111111111111111111111111111111111111",
+      "license": "MIT OR ISC",
+      "license_file": "LICENSE",
+      "reason": "UNPUBLISHED_UPSTREAM",
+      "justification": "Awaiting the first registry release",
+      "tree_digest": "32ed3f57032bb0b1aa6f82f7e69d893523e8e74542bc46494b5b364a0d381633",
+      "approval_ref": "review-17"
+    }
+  ]
+}

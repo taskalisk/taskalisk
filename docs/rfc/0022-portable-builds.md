@@ -150,6 +150,10 @@ CI MUST detect missing tooling, incomplete review inputs and forbidden runtime t
 - **Negative control** — Inject a forbidden tool or remove merge base and fail
 - **Evidence** — CI controls and contributor guide
 
+The [contributor guide](../../CONTRIBUTING.md#reproduce-the-portable-ci-checks) reproduces these controls. The offline suite verifies the merge base and candidate diff in a disposable repository. The separate [artifact job](../../.github/workflows/test.yml) uses Python 3.13.11 on Linux and Windows. It checks that `wesley`, `wesley-parley-vous`, `axio`, `cargo` and `rustc` are absent from the isolated search path and detects each deliberate injection without executing it.
+
+The [fixture schema](../../tests/fixtures/portable/vendor-v1.schema.json) covers the decoded manifest’s structure. TP04 and TP05 cover tree identity and review decisions separately. These checks do not authenticate a live review, audit an installed binary or change release enforcement.
+
 ## Rollout and recovery
 
 Enable relocation and registry checks first. Keep new vendor entries closed until the manifest and review controls pass. If a verifier regresses, restore the last reviewed policy and verifier or hold affected changes.
