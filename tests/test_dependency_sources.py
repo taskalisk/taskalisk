@@ -223,7 +223,6 @@ support = {path = "link"}
         }}
         (project / "package-lock.json").write_text(json.dumps(lock), encoding="utf-8")
 
-    @unittest.skip("taskalisk/taskalisk#620: pending source coverage repair")
     def test_npm_shrinkwrap_takes_precedence_over_package_lock(self) -> None:
         self.package(self.root, "app")
         self.lock()
@@ -242,7 +241,6 @@ support = {path = "link"}
                           if entry["input"] == "npm-locked"}, {("node_modules/pkg", "remote-source")})
         self.assertFalse(report["incomplete"], report)
 
-    @unittest.skip("taskalisk/taskalisk#620: pending source coverage repair")
     def test_npm_shrinkwrap_only_project_is_accepted(self) -> None:
         self.package(self.root, "app")
         self.lock()
@@ -259,7 +257,6 @@ support = {path = "link"}
                       {(entry["name"], entry["classification"]) for entry in report["entries"]
                        if entry["input"] == "npm-locked"})
 
-    @unittest.skip("taskalisk/taskalisk#620: pending source coverage repair")
     def test_npm_lock_contained_sibling_package_is_accepted(self) -> None:
         self.package(self.root, "app")
         self.lock()
@@ -285,7 +282,6 @@ support = {path = "link"}
                       {(entry["name"], entry["classification"]) for entry in report["entries"]
                        if entry["input"] == "npm-locked"})
 
-    @unittest.skip("taskalisk/taskalisk#620: pending source coverage repair")
     def test_npm_discovered_child_covered_by_parent_lock_is_accepted(self) -> None:
         self.package(self.root, "app")
         self.lock()
@@ -325,7 +321,6 @@ support = {path = "link"}
         self.assertEqual(status, 2, report)
         self.assertTrue(report["incomplete"], report)
 
-    @unittest.skip("taskalisk/taskalisk#620: pending source coverage repair")
     def test_npm_lock_symlink_outside_is_rejected_with_incomplete_coverage(self) -> None:
         self.package(self.root, "app")
         self.lock()
@@ -344,7 +339,6 @@ support = {path = "link"}
         self.assertFalse(any(entry["input"] == "npm-locked" for entry in report["entries"]), report)
         self.assertTrue(report["incomplete"], report)
 
-    @unittest.skip("taskalisk/taskalisk#620: pending source coverage repair")
     def test_cargo_local_crate_target_symlink_outside_is_rejected(self) -> None:
         self.package(self.root, "app", '\n[dependencies]\nsupport = {path = "support"}\n')
         support = self.root / "support"
@@ -359,7 +353,6 @@ support = {path = "link"}
         self.assertEqual(status, 1, report)
         self.assertIn("external-path", {entry["classification"] for entry in report["entries"]})
 
-    @unittest.skip("taskalisk/taskalisk#620: pending source coverage repair")
     def test_cargo_unavailable_local_target_is_incomplete(self) -> None:
         self.package(self.root, "app", '\n[lib]\npath = "src/lib.rs"\n')
         self.lock()

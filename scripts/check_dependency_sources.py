@@ -32,6 +32,8 @@ class Report:
         self.incomplete: list[str] = []
         self.cargo_resolution = "incomplete"
         self.npm_projects: list[str] = []
+        self.linked_packages: set[str] = set()
+        self.without_lock: set[str] = set()
 
     def add(self, input_kind: str, name: str, source: tuple[str, str], **details: object) -> None:
         classification, location = source
@@ -157,6 +159,11 @@ def cargo_resolved(report: Report, data: dict) -> None:
         package = packages[node["id"]]
         source = (cargo_local(report, Path(package["manifest_path"])) if package["source"] is None
                   else cargo_source(package["source"]))
+        if package["source"] is None:
+            for target in package["targets"]:
+                report.add("cargo-local-target", target["name"],
+                           report.path(Path(target["src_path"])), declared_by=package["name"],
+                           kind=target["kind"])
         sources[package["id"]] = source
         report.add("cargo-resolved", package["name"], source, version=package["version"])
     for node in nodes:
@@ -234,7 +241,7 @@ def npm_declarations(report: Report, project: Path, record: dict, owner: str) ->
 def npm_root_coverage(report: Report, owner: str, manifest: dict, packages: dict) -> None:
     for kind in DEPENDENCY_TABLES:
         if manifest.get(kind, {}) != packages[""].get(kind, {}):
-            report.incomplete.append(f"{owner}: package.json and package-lock.json disagree on {kind}")
+            report.incomplete.append(f"{owner}: package.json and the selected lock disagree on {kind}")
         for name in manifest.get(kind, {}):
             if not re.fullmatch(r"(?:@[a-zA-Z0-9._-]+/)?[a-zA-Z0-9._-]+", name):
                 continue  # npm_declarations records the invalid name.
@@ -268,22 +275,69 @@ def npm_locked_source(report: Report, project: Path, key: str, record: dict,
     return "unverified", "<missing locked source>"
 
 
+def npm_lock(project: Path) -> Optional[Path]:
+    """Select the effective lock before checking containment or opening files."""
+    for name in ("npm-shrinkwrap.json", "package-lock.json"):
+        path = project / name
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            continue
+        return path
+    return None
+
+
+def npm_project_file(report: Report, path: Path, owner: str) -> bool:
+    source = report.path(path)
+    if source[0] == "workspace-path":
+        return True
+    report.add("npm-project-file", f"{owner}/{path.name}", source)
+    report.incomplete.append(f"{owner}: skipped inspection of {path.name}")
+    return False
+
+
+def linked_package(report: Report, key: str, record: dict,
+                   packages: dict, source: tuple[str, str]) -> None:
+    """Only a local link with a matching lock record can cover a child manifest."""
+    if not record.get("link") or source[0] != "workspace-path":
+        return
+    target = record["resolved"]
+    if target not in packages or not target or target == key:
+        report.incomplete.append("npm link has no matching package record")
+        return
+    child = report.root / source[1]
+    if not npm_project_file(report, child / "package.json", source[1]):
+        return
+    manifest = read_json(child / "package.json")
+    locked = packages[target]
+    for kind in DEPENDENCY_TABLES:
+        if manifest.get(kind, {}) != locked.get(kind, {}):
+            report.incomplete.append(f"{source[1]}: linked package disagrees on {kind}")
+            return
+    report.linked_packages.add(source[1])
+
+
 def check_npm(report: Report, relative: str) -> None:
     project = report.root / relative
     source = report.path(project)
     if source[0] != "workspace-path":
         report.add("npm-project", "<requested project>", source)
+        report.incomplete.append("skipped inspection of an inaccessible npm project")
         return
     owner = source[1]
-    report.npm_projects.append(owner)
-    for filename in ("package.json", "package-lock.json"):
-        classification = report.path(project / filename)
-        if classification[0] != "workspace-path":
-            report.add("npm-project-file", f"{owner}/{filename}", classification)
-            return
+    if not npm_project_file(report, project / "package.json", owner):
+        return
     try:
         manifest = read_json(project / "package.json")
-        lock = read_json(project / "package-lock.json")
+        lock_path = npm_lock(project)
+        if lock_path is None:
+            # Discover all lock roots first. A sibling can be listed in either order.
+            report.without_lock.add(owner)
+            return
+        if not npm_project_file(report, lock_path, owner):
+            return
+        report.npm_projects.append(owner)
+        lock = read_json(lock_path)
         if lock["lockfileVersion"] != 3:
             raise ValueError("package-lock must be version 3")
         packages = lock["packages"]
@@ -292,14 +346,21 @@ def check_npm(report: Report, relative: str) -> None:
         for key, record in packages.items():
             if not key:
                 continue
-            if PurePosixPath(key).is_absolute() or ".." in PurePosixPath(key).parts:
+            if PurePosixPath(key).is_absolute():
                 report.add("npm-locked", "<invalid key>", ("external-path", "<invalid lock package path>"),
                            project=owner)
                 continue
             if any(character in key for character in (":", "\\", "\x00")):
                 report.incomplete.append(f"{owner}: invalid npm lock package key")
                 continue
+            if ".." in PurePosixPath(key).parts:
+                # npm uses ../name for legitimate local siblings outside a lock root.
+                location = report.path(project / key)
+                if location[0] != "workspace-path":
+                    report.add("npm-locked", key, location, project=owner)
+                    continue
             source = npm_locked_source(report, project, key, record, packages)
+            linked_package(report, key, record, packages, source)
             version = record.get("version")
             if not isinstance(version, str) or not re.fullmatch(r"[0-9A-Za-z.+-]+", version):
                 version = None
@@ -321,6 +382,8 @@ def main() -> int:
     check_cargo(report)
     for relative in args.npm_project:
         check_npm(report, relative)
+    for project in sorted(report.without_lock - report.linked_packages):
+        report.incomplete.append(f"{project}: missing npm lock and no parent lock coverage")
     return report.emit()
 
 
