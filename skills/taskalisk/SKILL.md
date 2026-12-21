@@ -363,6 +363,7 @@ Result lines by command (a schema with several versions is one id: match
 
 | Command | Result lines |
 | --- | --- |
+| `capabilities --json` | One `taskalisk.capabilities` lists the supported operation IDs, exact revisions and replay fixtures. Match both ID and revision. The schema digest identifies the SDL inputs. <!-- claim: capabilities-lines --> |
 | `plan` | the lines under *Reading a plan*; with `--explain` and a plan without a blocking error finding, `taskalisk.explanation` alone in place of the plan lines; with a blocking error finding, the full plan lines (`ok: false`) and no explanation line; <!-- claim: plan-explain-lines --> with `--alias-settings FILE --check-alias-destination ISSUE`, one `taskalisk.repository_alias_destination` after the plan's results (`launch_authorized` is always `false`) <!-- claim: plan-alias-destination --> |
 | `edit` | `taskalisk.edge_edit` (`type`, `parent`, `child`, `changed`, `recorded_in`), then the plan lines <!-- claim: edit-lines --> |
 | `create` | `taskalisk.create`: `status` `approval_required` (the draft and its `approval` digest) or `created` (the `issue`) <!-- claim: create-lines --> |

@@ -15,6 +15,7 @@ For the operator procedure and a worked name-reuse example, see [Validate retire
 
 | Command | Reads | Writes beyond its receipt |
 | --- | --- | --- |
+| [`capabilities --json`](#capability-catalog) | embedded capability revisions, fixtures and SDL sources | nothing |
 | `plan` | the home default-branch commit and published `.taskalisk/scope.toml`, GitHub issues, edit history, pull requests, permissions, CODEOWNERS and local branches, or a saved bundle or evaluation record | the plan's build artifacts when the plan is `ok` (see *Build artifacts*); a bundle and record when capture is requested |
 | `edit` | the live inputs to `plan` | one child issue's `.blocked_by` |
 | [`parked`](#deliberately-held-tasks) | the live inputs to `plan` | nothing |
@@ -47,6 +48,31 @@ to see its result and error schemas. Use `doctor --relationships` for live
 relationship drift. Inventory, hand-written DAG verification, and receipt
 comparisons belonged to the previous compiler. Its released schema files
 remain available for readers of old receipts.
+
+### Capability catalog
+
+Run `taskalisk capabilities --json` to discover supported skill operation revisions offline. The working directory must allow Parley to create its receipt without making it stageable by Git. The receipt path must also pass the declared secret checks. The Parley result uses [`taskalisk.capabilities` 1.0.0](../../../crates/taskalisk/generated/capabilities/taskalisk.capabilities.schema.json). The usual bootstrap and end lines bracket the result. `taskalisk capabilities --help` emits its schema, and `--human` lists the supported pairs and their operation names.
+
+If redaction would change the catalog or its description, Taskalisk withholds that output and exits with status 2. This also applies to the catalog description in global help. The error code is the first identifier that redaction leaves intact in this order, `catalog.redaction_required`, `output.masked`, `1.1`, `2.2`, `3.3`, `4.4`. Treat each as a refusal to emit the catalog. Run discovery offline in an environment without GitHub credentials.
+
+The initial catalog implements `plan.replay@1`, which describes `plan --offline --from-bundle FILE`. A consumer selects a pair using exact equality of `id` and `version`. Each entry states deprecation, remediation and the supported operation. The runtime lookup returns no match for an absent ID or revision. Compatibility evaluation and contract-bearing dispatch remain proposed in [RFC-0021](../../rfc/0021-skill-contracts.md).
+
+The catalog carries `catalog_version`, `binary_version` and `binary_schema_digest`. The digest identifies the exact SDL inputs bundled into the binary. Compute the SHA-256 of `taskalisk.graphql` and `capabilities.graphql` separately, render the two lower-case hexadecimal digests as `taskalisk.graphql:DIGEST\ncapabilities.graphql:DIGEST\n` in that order, and hash those UTF-8 bytes. The pair lookup depends only on the explicitly implemented revisions.
+
+The `two-tasks-one-edge` fixture embeds a complete synthetic observation bundle as the `bundle_json` string. Save the decoded string as `bundle.json` in a fresh writable directory and execute `taskalisk plan --offline --from-bundle bundle.json`. Expect exit 0, the frontier `example/tasks#1` and the declared edge from `example/tasks#1` to `example/tasks#2` in the emitted `dag.json`. The catalog also includes these expected observations in `expected_exit`, `expected_frontier` and `expected_edges` for an independent consumer. The fixture is part of the binary's source package under [`fixtures/capabilities/plan-replay-v1.json`](../../../crates/taskalisk/fixtures/capabilities/plan-replay-v1.json).
+
+For developers, the [SDL](../../../crates/taskalisk/schemas/capabilities.graphql) is the source for the result schema and generated Rust types. Generate them with the version-matched Wesley 0.3.0-alpha.4 and Wesley Parley-vous 0.1.0-alpha.2 development executables. Set `WESLEY_03_BIN` to the explicitly selected Wesley executable and run the following from the repository root with `wesley-parley-vous` on PATH.
+
+```bash
+set -euo pipefail
+"${WESLEY_03_BIN:?select Wesley 0.3.0-alpha.4}" schema lower --schema crates/taskalisk/schemas/capabilities.graphql --json | wesley-parley-vous json-schema --out crates/taskalisk/generated/capabilities
+"${WESLEY_03_BIN:?select Wesley 0.3.0-alpha.4}" schema lower --schema crates/taskalisk/schemas/capabilities.graphql --json | wesley-parley-vous rust --out crates/taskalisk/generated/capabilities/messages.rs
+cp crates/taskalisk/generated/capabilities/taskalisk.capabilities.schema.json skills/taskalisk/schemas/taskalisk.capabilities.schema.json
+```
+
+_Listing 1. Regenerate the packaged schema and Rust types and synchronize the skill's schema copy._
+
+The installed executable embeds the catalog, its fixture and its schema. Generation is a development step, and each emitted result can be validated against the published schema independently of the generator.
 
 ### Executor preflight
 
@@ -551,6 +577,7 @@ The table gives each one's version. A version is a draft until a release names i
 
 | `_schema.id` | Version | `event` | One line per |
 | --- | --- | --- | --- |
+| `taskalisk.capabilities` | 1.0.0 | `capabilities` | successful catalog request |
 | `taskalisk.plan` | 1.0.0 (default), 1.1.0 (weighted), 1.2.0 (`issue-dag-planning/3`), 1.3.0 (`issue-dag-planning/4`), 1.4.0 (verified repository alias replay) | `plan` | plan (always first among a plan's results) |
 | `taskalisk.frontier_node` | 1.0.0, 1.1.0 with qualified PR identities | `frontier_node` | Wave 0 node, rank 1 first |
 | `taskalisk.batch` | 1.0.0, 1.1.0 with lock arguments | `batch` | plan that compiled |

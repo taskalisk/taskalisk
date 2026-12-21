@@ -849,9 +849,17 @@ pub fn main(args: &[OsString], cwd: &Path, stdout: &mut dyn Write, stderr: &mut 
         }
     };
     if arguments.writer.help {
-        help(&mut run, arguments.command);
         if arguments.unnamed {
+            let Some(catalog) = crate::capabilities::descriptions(&mut run, false) else {
+                return run.end();
+            };
+            help(&mut run, arguments.command);
+            for (line, schema) in catalog {
+                run.describe(line, schema);
+            }
             list_subcommands(&mut run);
+        } else {
+            help(&mut run, arguments.command);
         }
         return run.end();
     }
@@ -907,6 +915,7 @@ type DirectSubcommand =
 
 fn direct_subcommand(name: &str) -> Option<DirectSubcommand> {
     Some(match name {
+        crate::capabilities::COMMAND => crate::capabilities::main,
         "create" => crate::create::main,
         "doctor" => crate::doctor::main,
         "compare-plans" => crate::compare::main,
