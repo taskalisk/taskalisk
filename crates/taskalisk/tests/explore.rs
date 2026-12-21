@@ -117,8 +117,12 @@ fn failed_bundle() -> Value {
 }
 
 fn write_failed_plan(dir: &Path) -> (PathBuf, PathBuf, PathBuf) {
+    write_failed_plan_from(dir, &failed_bundle())
+}
+
+fn write_failed_plan_from(dir: &Path, fixture: &Value) -> (PathBuf, PathBuf, PathBuf) {
     let bundle = dir.join("bundle.json");
-    fs::write(&bundle, failed_bundle().to_string()).expect("bundle");
+    fs::write(&bundle, fixture.to_string()).expect("bundle");
     let plan = bin()
         .current_dir(dir)
         .args(["plan", "--offline", "--from-bundle", "bundle.json"])
@@ -143,6 +147,19 @@ fn write_failed_plan(dir: &Path) -> (PathBuf, PathBuf, PathBuf) {
     )
     .expect("issues");
     (bundle, plan_path, issues)
+}
+
+fn write_untrusted_plan(dir: &Path) -> PathBuf {
+    let mut bundle = failed_bundle();
+    let seed = &mut bundle["observations"]["issues"]["o/r#1"]["value"];
+    seed["author"]["login"] = json!("stranger");
+    seed["author_association"] = json!("NONE");
+    let (_, plan, issues) = write_failed_plan_from(dir, &bundle);
+    let mut inventory: Value = serde_json::from_slice(&fs::read(&issues).unwrap()).unwrap();
+    inventory["issues"][0]["title"] = json!("private-untrusted-title");
+    inventory["issues"][0]["milestone"] = json!({"title": "private-untrusted-milestone"});
+    fs::write(issues, inventory.to_string()).unwrap();
+    plan
 }
 
 #[test]
@@ -302,6 +319,82 @@ fn later_capture_issue_is_refused_without_printing_its_title() {
 }
 
 #[test]
+#[ignore = "pending captured inventory reconciliation (#608)"]
+fn failed_capture_rejects_missing_healthy_issue_even_with_matching_total() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, _, issues) = write_failed_plan(dir.path());
+    let mut inventory: Value = serde_json::from_slice(&fs::read(&issues).unwrap()).unwrap();
+    let removed = inventory["issues"].as_array_mut().unwrap().remove(0);
+    assert_eq!(removed["number"], 1);
+    inventory["totalCount"] = json!(2);
+    fs::write(issues, inventory.to_string()).unwrap();
+    assert_backlog_refused(dir.path());
+}
+
+#[test]
+fn failed_capture_masks_untrusted_issue_metadata() {
+    let dir = tempfile::tempdir().unwrap();
+    write_untrusted_plan(dir.path());
+    let output = explore_backlog(dir.path());
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    validate_run(&output);
+    let page = fs::read_to_string(dir.path().join("backlog.html")).unwrap();
+    let (_, payload) = page.split_once(r#"id="task-data" type="application/json">"#).unwrap();
+    let data: Value = serde_json::from_str(payload.split_once("</script>").unwrap().0).unwrap();
+    let masked = data["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == "o/r#1")
+        .expect("untrusted seed is still counted");
+    // Threat model C3 permits only the placeholder for this seed.
+    assert_eq!(masked["state"], "untrusted");
+    assert_eq!(masked["title"], "Untrusted issue");
+    assert_eq!(masked["milestone"], Value::Null);
+    assert!(!page.contains("private-untrusted-"));
+}
+
+#[test]
+#[ignore = "pending captured inventory reconciliation (#608)"]
+fn failed_capture_rejects_omitted_untrusted_finding() {
+    let dir = tempfile::tempdir().unwrap();
+    let plan = write_untrusted_plan(dir.path());
+    let mut captured = lines(&fs::read(&plan).unwrap());
+    let index = captured
+        .iter()
+        .position(|line| line["code"] == "issue.untrusted" && line["subject"] == "o/r#1")
+        .expect("the planner identified the untrusted seed");
+    captured.remove(index);
+    let edited = captured.iter().map(Value::to_string).collect::<Vec<_>>();
+    fs::write(plan, edited.join("\n")).unwrap();
+    assert_backlog_refused(dir.path());
+}
+
+#[test]
+#[ignore = "pending captured inventory reconciliation (#608)"]
+fn failed_capture_rejects_different_cycle_with_same_home_issues() {
+    let dir = tempfile::tempdir().unwrap();
+    let (bundle, _, _) = write_failed_plan(dir.path());
+    let mut other = failed_bundle();
+    for (id, blocker) in [("o/r#1", "o/r#2"), ("o/r#2", "o/r#1"), ("o/r#3", "")] {
+        other["observations"]["issues"][id]["value"] = issue(id, &body(id, blocker));
+    }
+    fs::write(bundle, other.to_string()).unwrap();
+    assert_backlog_refused(dir.path());
+}
+
+#[test]
+#[ignore = "pending captured inventory reconciliation (#608)"]
+fn failed_capture_rejects_unknown_bundle_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let (bundle, _, _) = write_failed_plan(dir.path());
+    let mut other = failed_bundle();
+    other["bundle"] = json!("issue-dag-observations/999");
+    fs::write(bundle, other.to_string()).unwrap();
+    assert_backlog_refused(dir.path());
+}
+
+#[test]
 fn failed_capture_rejects_unusable_issue_time() {
     let dir = tempfile::tempdir().expect("scratch");
     let (_, _, issues) = write_failed_plan(dir.path());
@@ -321,8 +414,8 @@ fn failed_capture_rejects_duplicate_bootstrap() {
     assert_backlog_refused(dir.path());
 }
 
-fn assert_backlog_refused(dir: &Path) {
-    let output = invoke(
+fn explore_backlog(dir: &Path) -> Output {
+    invoke(
         dir,
         &[
             "explore",
@@ -335,8 +428,15 @@ fn assert_backlog_refused(dir: &Path) {
             "--out",
             "backlog.html",
         ],
-    );
+    )
+}
+
+fn assert_backlog_refused(dir: &Path) {
+    let output = explore_backlog(dir);
     assert_eq!(output.status.code(), Some(2), "{output:?}");
     assert!(!dir.join("backlog.html").exists());
+    for stream in [&output.stdout, &output.stderr] {
+        assert!(!String::from_utf8_lossy(stream).contains("private-untrusted-"));
+    }
     validate_run(&output);
 }
