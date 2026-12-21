@@ -14,7 +14,6 @@ EXPECTED_POLICY = Policy(frozenset({
 }), "0.22.3")
 
 
-@unittest.skip("TP03 red checkpoint: implementation follows")
 class LicensePolicy(unittest.TestCase):
     def test_proposed_policy_matches_rfc(self) -> None:
         self.assertEqual(read_policy(POLICY_FILE), EXPECTED_POLICY)
@@ -93,6 +92,7 @@ class LicensePolicy(unittest.TestCase):
             "Apache-2.0 WITH LLVM-exception OR MIT", "MIT/Apache-2.0", "GPL-2.0+ OR MIT",
             "LicenseRef-Custom OR MIT", "NONE", "NOASSERTION", "MIT OR", "MIT Apache-2.0",
             "(MIT OR Apache-2.0", "MIT OR made-up-identifier", "mit", "", "MIT and ISC",
+            "MIT OR(ISC)", "(MIT)AND ISC",
         )
         for expression in expressions:
             with self.subTest(expression=expression):
@@ -101,7 +101,7 @@ class LicensePolicy(unittest.TestCase):
                 self.assertIn(outcome.reason, {"unsupported-expression", "unsupported-identifier"})
 
     def test_expansion_is_bounded(self) -> None:
-        # 2**12 alternatives before de-duplication should not require unbounded work.
+        # Reject an overlong token sequence before expanding alternatives.
         expression = " AND ".join(["(MIT OR ISC)"] * 200)
         result = assess(EXPECTED_POLICY, expression, frozenset({"MIT"}))
         self.assertEqual(result, Assessment("unestablished", "unestablished", "expression-limit"))
