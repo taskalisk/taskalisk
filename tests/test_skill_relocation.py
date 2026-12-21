@@ -23,7 +23,6 @@ TEXT_SUFFIXES = {
 }
 
 
-@unittest.skip("TP02 relocation verification pending activation")
 class SkillRelocationTest(unittest.TestCase):
     def setUp(self) -> None:
         scratch = tempfile.TemporaryDirectory()
