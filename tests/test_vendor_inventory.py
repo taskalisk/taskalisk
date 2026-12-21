@@ -258,6 +258,36 @@ class VendorGitCoverageTests(unittest.TestCase):
         )
         self.assertFalse(partial.ok)
 
+    def assert_missing_despite_environment(self, **environment: str) -> None:
+        # RFC 0022 TP04 covers the requested checkout, including index-only files.
+        path = "tests/vendor/helper/NOTICE"
+        write_tree(self.root, {"README": b"notice\n"})
+        blob = self.git("hash-object", "-w", "README").decode("ascii").strip()
+        self.git("update-index", "--add", "--cacheinfo", "100644", blob, path)
+        self.assertEqual(self.git("ls-files", "-z"), path.encode("ascii") + b"\x00")
+        self.assertFalse((self.root / path).exists())
+
+        with mock.patch.dict(os.environ, environment):
+            report = inspect_inventory(self.root, self.manifest)
+
+        self.assertFalse(report.ok, report)
+        self.assertEqual([(issue.code, issue.path) for issue in report.issues],
+                         [("missing-tracked-file", path)])
+
+    @unittest.expectedFailure
+    def test_inherited_index_cannot_hide_missing_vendor_file(self) -> None:
+        self.assert_missing_despite_environment(GIT_INDEX_FILE=str(self.root.parent / "empty-index"))
+
+    @unittest.expectedFailure
+    def test_inherited_repository_cannot_hide_missing_vendor_file(self) -> None:
+        other = self.root.parent / "other.git"
+        self.git("init", "--quiet", "--bare", "--template=", str(other))
+        self.assert_missing_despite_environment(GIT_DIR=str(other))
+
+    @unittest.expectedFailure
+    def test_literal_pathspecs_cannot_hide_missing_nested_vendor_file(self) -> None:
+        self.assert_missing_despite_environment(GIT_LITERAL_PATHSPECS="1")
+
     def test_ignored_vendor_file_is_included_in_coverage(self) -> None:
         write_tree(self.root, {".gitignore": b"vendor/ignored/\n", "vendor/ignored/NOTICE": b"notice\n"})
         self.assertEqual(self.git("ls-files", "--others", "--ignored", "--exclude-standard", "-z"),
