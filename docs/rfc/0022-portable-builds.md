@@ -104,6 +104,24 @@ Every vendor file MUST be accounted for by a validated entry and tree identity.
 - **Negative control** — Reject unlisted directory, missing license or changed byte
 - **Evidence** — Golden vectors and coverage report
 
+Run the development verifier's offline tests from the repository root. The frozen vectors include literal record bytes and SHA-256 digests; the tests independently encode the records and compare the resulting identity on fresh trees.
+
+```sh
+python3 -B -m unittest discover -s tests -p test_vendor_inventory.py -v
+```
+
+_Listing 1. Run the TP04 offline inventory controls._
+
+Inspect the checkout using the decoded manifest interface. Passing `None` records missing manifest evidence and reports every discovered package tree, including nested and test-only vendor roots.
+
+```sh
+python3 -B -c 'from dataclasses import asdict; import json; from pathlib import Path; from scripts.check_vendor_inventory import inspect_inventory; report = inspect_inventory(Path.cwd(), None); print(json.dumps(asdict(report), indent=2)); raise SystemExit(0 if report.ok else 1)'
+```
+
+_Listing 2. Produce the checkout's vendor coverage report. Exit status 1 indicates incomplete or mismatched coverage._
+
+This development evidence checks the proposed v1 decoded entry shape, exact coverage, license-file presence, and tree identity. It treats full lowercase SHA-1 or SHA-256 values as candidate pinned revisions and checks executable modes both on disk and in a Git checkout's index. The separate TP03 evidence assesses license-policy equivalence. Provenance, immutable upstream identity, manifest schema association, and external approval remain separate obligations, and portable filesystem cases require a runner capable of representing their inputs. No build or release gate consumes the report.
+
 ### TP05 · Establish independent approval
 
 A vendor change MUST have current authorized external approval.
