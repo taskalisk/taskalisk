@@ -70,7 +70,7 @@ After verification passes, move any existing copies aside and place each verifie
 
 ## Build a release archive
 
-Maintainers can build and verify a deterministic skill release archive locally from any committed revision that tracks `SKILL.md`, `LICENSE`, and `NOTICE` in each packaged skill directory (revisions through `v2.1.2` predate two-skill packaging and require the builder from their own tag). Listing 3 builds a local verification archive from `HEAD`.
+Maintainers can build and verify a deterministic skill release archive locally from any committed revision that tracks `SKILL.md`, `LICENSE`, and `NOTICE` in each packaged skill directory (revisions through `v2.1.2` package only `taskalisk/` and require the builder from their own tag). Listing 3 builds a local verification archive from `HEAD`.
 
 ```sh
 python3 scripts/build_skill_release.py --version 0.0.0-local --out .runs/release-local

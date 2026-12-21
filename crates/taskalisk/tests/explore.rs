@@ -146,7 +146,6 @@ fn write_failed_plan(dir: &Path) -> (PathBuf, PathBuf, PathBuf) {
 }
 
 #[test]
-#[ignore = "pending Rust Explorer implementation in #608"]
 fn help_names_the_explore_command() {
     let dir = tempfile::tempdir().expect("scratch");
     let output = invoke(dir.path(), &["explore", "--help"]);
@@ -157,7 +156,6 @@ fn help_names_the_explore_command() {
 }
 
 #[test]
-#[ignore = "pending Rust Explorer implementation in #608"]
 fn dag_input_writes_a_standalone_page_with_the_graph_hash() {
     let dir = tempfile::tempdir().expect("scratch");
     fs::write(dir.path().join("dag.json"), DAG).expect("dag");
@@ -179,7 +177,6 @@ fn dag_input_writes_a_standalone_page_with_the_graph_hash() {
 }
 
 #[test]
-#[ignore = "pending Rust Explorer implementation in #608"]
 fn skill_claim_explore_lines() {
     let dir = tempfile::tempdir().expect("scratch");
     fs::write(dir.path().join("dag.json"), DAG).expect("dag");
@@ -198,7 +195,6 @@ fn skill_claim_explore_lines() {
 }
 
 #[test]
-#[ignore = "pending Rust Explorer implementation in #608"]
 fn existing_output_is_refused() {
     let dir = tempfile::tempdir().expect("scratch");
     fs::write(dir.path().join("dag.json"), DAG).expect("dag");
@@ -216,7 +212,6 @@ fn existing_output_is_refused() {
 }
 
 #[test]
-#[ignore = "pending Rust Explorer implementation in #608"]
 fn non_html_output_is_refused() {
     let dir = tempfile::tempdir().expect("scratch");
     fs::write(dir.path().join("dag.json"), DAG).expect("dag");
@@ -231,7 +226,6 @@ fn non_html_output_is_refused() {
 }
 
 #[test]
-#[ignore = "pending Rust Explorer implementation in #608"]
 fn complete_section_failed_plan_writes_a_backlog_from_the_capture_bundle() {
     let dir = tempfile::tempdir().expect("scratch");
     write_failed_plan(dir.path());
@@ -264,7 +258,6 @@ fn complete_section_failed_plan_writes_a_backlog_from_the_capture_bundle() {
 }
 
 #[test]
-#[ignore = "pending Rust Explorer implementation in #608"]
 fn later_capture_issue_is_refused_without_printing_its_title() {
     let dir = tempfile::tempdir().expect("scratch");
     write_failed_plan(dir.path());
@@ -309,7 +302,6 @@ fn later_capture_issue_is_refused_without_printing_its_title() {
 }
 
 #[test]
-#[ignore = "pending Rust Explorer implementation in #608"]
 fn failed_capture_rejects_unusable_issue_time() {
     let dir = tempfile::tempdir().expect("scratch");
     let (_, _, issues) = write_failed_plan(dir.path());
@@ -320,7 +312,6 @@ fn failed_capture_rejects_unusable_issue_time() {
 }
 
 #[test]
-#[ignore = "pending Rust Explorer implementation in #608"]
 fn failed_capture_rejects_duplicate_bootstrap() {
     let dir = tempfile::tempdir().expect("scratch");
     let (_, plan, _) = write_failed_plan(dir.path());

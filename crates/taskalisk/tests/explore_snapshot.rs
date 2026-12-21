@@ -122,7 +122,6 @@ fn data(page: &str) -> Value {
 }
 
 #[test]
-#[ignore = "pending Rust Explorer implementation in #608"]
 fn titles_round_trip_as_text_without_disclosing_untrusted_fields() {
     let page = explore(&graph(), Capture::default(), 0).unwrap();
     for marker in ["private-title", "private-url", "private-milestone"] {
@@ -134,7 +133,6 @@ fn titles_round_trip_as_text_without_disclosing_untrusted_fields() {
 }
 
 #[test]
-#[ignore = "pending Rust Explorer implementation in #608"]
 fn graph_only_snapshot_preserves_both_compiler_paths_across_directories() {
     let dag = graph();
     let first = explore(&dag, Capture::default(), 0).unwrap();
@@ -154,7 +152,6 @@ fn graph_only_snapshot_preserves_both_compiler_paths_across_directories() {
 }
 
 #[test]
-#[ignore = "pending Rust Explorer implementation in #608"]
 fn each_declared_edge_has_only_one_classification() {
     let mut dag = graph();
     dag["edges"]["redundant"] = json!([{"from": A, "to": C, "implied_via": B}]);
@@ -162,7 +159,6 @@ fn each_declared_edge_has_only_one_classification() {
 }
 
 #[test]
-#[ignore = "pending Rust Explorer implementation in #608"]
 fn proposal_preserves_the_captured_batch() {
     let dag = graph();
     let capture = Capture {
@@ -184,7 +180,6 @@ fn proposal_preserves_the_captured_batch() {
 }
 
 #[test]
-#[ignore = "pending Rust Explorer implementation in #608"]
 fn invalid_graph_creates_no_page() {
     for (pointer, value) in [
         ("/nodes/0/id", json!("////bad#1")),
@@ -202,7 +197,6 @@ fn invalid_graph_creates_no_page() {
 }
 
 #[test]
-#[ignore = "pending Rust Explorer implementation in #608"]
 fn invalid_guide_creates_no_page() {
     for (pointer, value) in [
         ("/artifact_hash", json!("f".repeat(64))),
@@ -226,7 +220,6 @@ fn invalid_guide_creates_no_page() {
 }
 
 #[test]
-#[ignore = "pending Rust Explorer implementation in #608"]
 fn unmatched_plan_creates_no_page() {
     let dag = graph();
     for (row, field, value) in [
@@ -249,7 +242,6 @@ fn unmatched_plan_creates_no_page() {
 }
 
 #[test]
-#[ignore = "pending Rust Explorer implementation in #608"]
 fn duplicate_end_event_creates_no_page() {
     let dag = graph();
     let mut rows = plan(&dag);
@@ -262,7 +254,6 @@ fn duplicate_end_event_creates_no_page() {
 }
 
 #[test]
-#[ignore = "pending Rust Explorer implementation in #608"]
 fn blank_run_identifier_creates_no_page() {
     let dag = graph();
     let mut rows = plan(&dag);
@@ -277,7 +268,6 @@ fn blank_run_identifier_creates_no_page() {
 }
 
 #[test]
-#[ignore = "pending Rust Explorer implementation in #608"]
 fn incomplete_plan_creates_no_page() {
     let dag = graph();
     let mut rows = plan(&dag);
@@ -290,7 +280,6 @@ fn incomplete_plan_creates_no_page() {
 }
 
 #[test]
-#[ignore = "pending Rust Explorer implementation in #608"]
 fn missing_sections_are_deduplicated_without_copying_finding_text() {
     let dag = graph();
     let mut rows = plan(&dag);
@@ -318,7 +307,6 @@ fn missing_sections_are_deduplicated_without_copying_finding_text() {
 }
 
 #[test]
-#[ignore = "pending Rust Explorer implementation in #608"]
 fn completion_preview_leaves_observed_state_intact() {
     let dag = graph();
     let capture = Capture {

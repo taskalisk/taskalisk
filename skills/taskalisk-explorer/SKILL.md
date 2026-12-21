@@ -5,15 +5,14 @@ description: Build or open an offline Taskalisk graph or a full issue backlog wh
 
 # Taskalisk Explorer
 
-Use the compiler as the source of truth. A successful `taskalisk plan` already writes a standalone `dag.html`. When the user just wants that page, open the `html` artifact of the requested run. For the card view with a persistent inspector, the Plan tab or a completion preview, use [the renderer](scripts/explore.mjs). It needs Node.js 20+ and the bundled [template](assets/viewer.html). No package install, web server or browser network access is needed.
+Use the compiler as the source of truth. A successful `taskalisk plan` already writes a standalone `dag.html`. When the user just wants that page, open the `html` artifact of the requested run. For the card view with a persistent inspector, the Plan tab or a completion preview, run `taskalisk explore`. The binary embeds the bundled [template](assets/viewer.html). Runtime rendering needs no Node.js, package install, web server or browser network access.
 
 ## Pick one input
 
-Run from the project checkout for a live plan. Set `SKILL_DIR` to the directory of the `SKILL.md` you loaded. If that directory is not known, find each local directory that holds this skill's `SKILL.md`, `scripts/explore.mjs` and `assets/viewer.html`, and use the one the user chooses. Choose a new output filename in a location the user controls. The renderer refuses to overwrite files.
+Run from the project checkout for a live plan. Choose a new output filename in a location the user controls. The renderer refuses to overwrite files.
 
 ```sh
-SKILL_DIR="${SKILL_DIR:?set SKILL_DIR to the installed taskalisk-explorer skill directory}"
-node "$SKILL_DIR/scripts/explore.mjs" --repo . --out task-graph.html
+taskalisk explore --repo . --out task-graph.html
 ```
 
 _Listing 1. Compile and render in one command. The compiler keeps its own artifacts._
@@ -23,7 +22,7 @@ _Listing 1. Compile and render in one command. The compiler keeps its own artifa
 - **Graph only.** Use `--dag dag.json` for a portable, offline `taskalisk.dag` 1.0.0 snapshot. The ranked frontier is visible. Batch and estimate details require plan output.
 - **Replay.** Use `--bundle bundle.json` with a compatible Taskalisk binary. Some bundles omit issue titles. Prefer the original graph for display when available. A replay may have a different artifact hash.
 
-Check the exit code and the `written` result for `path`, `graph`, `artifact_hash` and `sha256`. The [result schema](schemas/explorer.json) also describes errors. Use `--help` for options or `--human` for prose. Check for a distinct `backlog` result before reporting a successful compilation. Identify any older or narrower snapshot you show. Never silently repair IDs, invent links, display untrusted content or describe a backlog as a valid plan.
+Check the exit code and the `written` result for `path`, `graph`, `artifact_hash` and `sha256`. `taskalisk explore --help` names the `taskalisk.explore` 1.0.0 result schema. Use `--human` for prose. Check for a distinct `backlog` result before reporting a successful compilation. Identify any older or narrower snapshot you show. Never silently repair IDs, invent links, display untrusted content or describe a backlog as a valid plan.
 
 ## Inspect a failed repository plan
 
@@ -31,7 +30,7 @@ For a full `--repo` run with invalid front matter, unresolved prerequisites or a
 
 Choose **All findings** to filter by a specific problem, or group by milestone. Each open issue appears once. Findings may overlap. **Other** covers issues outside the four main categories and does not mean ready to dispatch. Open **Compilation failed** to see the scope, run and causes. Rerun the same command with a new output path after correcting the source issues.
 
-For offline replay, pass `--issues issues.json --plan failed.jsonl --out backlog.html`. Use the full failed plan stdout and a matching GitHub inventory object with `repository` (`OWNER/REPO`), `totalCount` and `issues`. Each issue has a positive integer `number`, `state` of `OPEN`, `title`, and optionally `updatedAt` and `milestone.title`. Omit bodies. The renderer checks repository, counts, unique IDs and supplied timestamps. Every captured issue must appear in that plan as a node, frontier node or finding. The inventory and plan are separate reads, so capture them together and refresh both when the backlog changes.
+For offline replay, pass `--issues issues.json --plan failed.jsonl --bundle bundle.json --out backlog.html`. Use the full failed plan stdout, the capture bundle from that same plan, and a matching GitHub inventory object with `repository` (`OWNER/REPO`), `totalCount` and `issues`. Each issue has a positive integer `number`, `state` of `OPEN`, `title`, and optionally `updatedAt` and `milestone.title`. Omit bodies. The renderer checks repository, counts, unique IDs and supplied timestamps. Every captured issue must appear in the bundle's `home_open_issues` list. A healthy complete-section task can be absent from failed-plan stdout and still belong in the backlog. A later capture issue that the bundle never named is refused, and its title is not printed. The inventory, plan and bundle are separate reads, so capture them together and refresh them when the backlog changes.
 
 ## Inspect and compare
 
@@ -75,4 +74,4 @@ For graphs check a known edge, the critical path and the Plan source against the
 
 ## Maintaining the template
 
-The editable source is in [viewer/app.jsx](viewer/app.jsx). Runtime rendering uses the bundled `assets/viewer.html` and does not need Bijou or Footprint. A maintainer rebuild installs this skill's npm packages and bundles the vendored UI fragments in [viewer/vendor/ai-badge.tsx](viewer/vendor/ai-badge.tsx). D3 comes from npm. The shadcn registry pieces and the web UI components live in this skill as source fragments. From the skill directory, run `npm ci` and `npm run build`. For tests, make Ajv 8 available via Node’s module search path and run `node --test tests/explore.test.mjs`. Set `TEST_TASKALISK=1` with a neighborhood-capable binary on PATH to include the real compiler check. Set `TEST_CHROME=1` with Chrome installed and Playwright on Node’s module search path to check the rendered arrowheads before and after selection.
+The editable source is in [viewer/app.jsx](viewer/app.jsx). Runtime rendering uses `taskalisk explore`, which embeds `assets/viewer.html` and does not need Bijou, Footprint or Node.js. A maintainer rebuild installs this skill's npm packages and bundles the vendored UI fragments in [viewer/vendor/ai-badge.tsx](viewer/vendor/ai-badge.tsx). D3 comes from npm. The shadcn registry pieces and the web UI components live in this skill as source fragments. From the skill directory, run `npm ci` and `npm run build`. Runtime checks are `cargo test --locked -p taskalisk --test explore`.

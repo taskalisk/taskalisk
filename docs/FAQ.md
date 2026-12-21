@@ -44,7 +44,7 @@ These eleven questions appeared in both question sets and carry Rank 2. They cov
 
 A normal session starts by compiling the open backlog with `taskalisk plan`, picking conflict-free tasks from the ranked frontier, executing each task on a branch behind a draft PR, and merging only after review and checks pass.
 
-In practice, you build or install the `taskalisk` binary and install the `taskalisk`, `taskalisk-execute`, and `taskalisk-explorer` skills into your agent host, then start a new session in the project checkout you want to plan. The agent runs `taskalisk plan --repo .` in that project checkout, proposes new `issue-dag/2` tasks or `--add-edge` edits for your approval (*Propose, then apply*), and once approved, dispatches workers through `taskalisk-execute` to open a draft PR, drive tests from red to green, run a fresh-context Baker Street review, wait for bot review, and pass the merge gate (`READY` decision, zero unresolved threads, green CI). Every step leaves a JSONL receipt in `.parley/receipts/`.
+In practice, you build or install the `taskalisk` binary and install the `taskalisk`, `taskalisk-execute`, and `taskalisk-explorer` skills into your agent host, then start a new session in the project checkout you want to plan. Archives through `v2.1.2` package only `taskalisk/`. The agent runs `taskalisk plan --repo .` in that project checkout, proposes new `issue-dag/2` tasks or `--add-edge` edits for your approval (*Propose, then apply*), and once approved, dispatches workers through `taskalisk-execute` to open a draft PR, drive tests from red to green, run a fresh-context Baker Street review, wait for bot review, and pass the merge gate (`READY` decision, zero unresolved threads, green CI). Every step leaves a JSONL receipt in `.parley/receipts/`.
 
 Once the initial backlog has frontmatter, subsequent sessions start straight at `taskalisk plan` and the ranked frontier.
 
@@ -190,7 +190,7 @@ The compiler, trust gate, replay/bundle engine, view renderer, and PR merge-gate
 | --- | --- | --- |
 | Graph compiler, transitive reduction, ranking, `.holds`/`.meters`, trust gate (C1–C4, C15, C18), `plan`, `edit`, `doctor`, `parked`, `views`, `gate`, `--capture-bundle` / replay | Implemented in Rust and tested | `crates/issue-dag-core`, `crates/issue-dag-gh`, `crates/taskalisk` |
 | Coordinator-assigned dispatch, RED-to-GREEN loop, Baker Street review, bot-review wait, human merge for decisions | Written procedure for agents | `skills/taskalisk-execute/SKILL.md` |
-| Offline graph and backlog inspection | Skill plus bundled HTML viewer | `skills/taskalisk-explorer/SKILL.md` |
+| Offline graph and backlog inspection | `taskalisk explore` plus the explorer skill | `skills/taskalisk-explorer/SKILL.md` |
 | Coordinator, signed claim journal, trusted publisher, macOS seatbelt runner | Library/internal modules in Rust (not all wired as public CLI subcommands yet) | `crates/taskalisk/src/coordinator.rs`, `claim_journal.rs`, `publisher.rs`, `runner/` |
 | Non-macOS OS sandbox, Linear/Jira adapters, pre-built binary packages | Planned | [docs/rfc/0003-issue-sources.md](rfc/0003-issue-sources.md), [docs/topics/output/README.md](topics/output/README.md) |
 

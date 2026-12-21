@@ -54,6 +54,7 @@ mod create;
 mod doctor;
 mod edit;
 mod explain;
+mod explore;
 mod gate;
 pub mod git_locks_reservations;
 mod human;
