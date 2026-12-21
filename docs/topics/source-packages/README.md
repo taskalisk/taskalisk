@@ -16,9 +16,22 @@ Use the source package verification procedure for RFC 0021 TD06 to demonstrate t
 
 ## Build and install the exact closure
 
-Start from an approved checkout with the required Wesley outputs committed. Set `SCRATCH` to a fresh directory outside the checkout and reserve sufficient space for two Cargo builds. Use the command in Listing 1 with the cache already provisioned from the workspace lock.
+Start at the root of an approved checkout with the required Wesley outputs committed. Set `SCRATCH` to a fresh directory outside the checkout and reserve space for two Cargo builds. Provision the pinned toolchain and the Cargo cache from the workspace lock before going offline.
 
-```sh
+The consumer uses a fresh home directory. Rustup proxies lose access to the original home’s toolchain settings there. Listing 1 selects the concrete Cargo and rustc executables while the checkout’s toolchain selection still applies. If both commands already point directly to installed executables, omit the Rustup block.
+
+```bash
+set -euo pipefail
+: "${SCRATCH:?Set SCRATCH to a fresh directory outside the checkout}"
+
+# Rustup block
+export RUSTUP_AUTO_INSTALL=0
+cargo_bin=$(rustup which cargo)
+rustc_bin=$(rustup which rustc)
+export PATH="${cargo_bin%/*}:${rustc_bin%/*}:$PATH"
+test "$(command -v cargo)" = "$cargo_bin"
+test "$(command -v rustc)" = "$rustc_bin"
+
 TASKALISK_PACKAGE_TEST_DIR="$SCRATCH/package-test" \
   CARGO_TARGET_DIR="$SCRATCH/target" CARGO_NET_OFFLINE=true \
   CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 \
