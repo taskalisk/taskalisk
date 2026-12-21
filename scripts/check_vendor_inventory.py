@@ -227,31 +227,29 @@ def vendor_trees(repository: Path, issues: list[InventoryIssue]) -> list[Path]:
     pending = [repository]
     while pending:
         directory = pending.pop()
+        is_vendor_root = directory != repository and directory.name == "vendor"
         try:
             for child in directory.iterdir():
-                if child.name == ".git":
+                if child.name == ".git" and not is_vendor_root:
                     continue
                 relative = child.relative_to(repository).as_posix()
                 is_directory = stat.S_ISDIR(child.lstat().st_mode)
-                if child.name == "vendor":
+                if is_vendor_root:
                     if is_directory:
-                        for entry in child.iterdir():
-                            if stat.S_ISDIR(entry.lstat().st_mode):
-                                trees.append(entry)
-                            else:
-                                issues.append(InventoryIssue("unexpected-vendor-entry",
-                                                             entry.relative_to(repository).as_posix()))
+                        trees.append(child)
                     else:
-                        issues.append(InventoryIssue("unexpected-vendor-root", relative))
-                elif is_directory:
+                        issues.append(InventoryIssue("unexpected-vendor-entry", relative))
+                elif child.name == "vendor" and not is_directory:
+                    issues.append(InventoryIssue("unexpected-vendor-root", relative))
+                if is_directory:
                     pending.append(child)
         except OSError:
             issues.append(InventoryIssue("unreadable-directory", directory.relative_to(repository).as_posix()))
     return sorted(trees)
 
 
-def tracked_modes(repository: Path, issues: list[InventoryIssue]) -> None:
-    """Check the Git index too, since a checkout may hide executable bits."""
+def check_tracked_files(repository: Path, observed_files: set[str], issues: list[InventoryIssue]) -> None:
+    """Require indexed vendor files in tree observations and check their modes."""
     if not (repository / ".git").exists():
         return
     try:
@@ -273,6 +271,8 @@ def tracked_modes(repository: Path, issues: list[InventoryIssue]) -> None:
                 issues.append(InventoryIssue("tracked-executable-file", relative))
             elif mode != b"100644" or stage != b"0":
                 issues.append(InventoryIssue("unsupported-index-entry", relative))
+            elif relative not in observed_files:
+                issues.append(InventoryIssue("missing-tracked-file", relative))
     except (OSError, ValueError, subprocess.SubprocessError):
         issues.append(InventoryIssue("index-unavailable", "."))
 
@@ -301,15 +301,17 @@ def inspect_inventory(repository: Path, manifest: object) -> InventoryReport:
     issues: list[InventoryIssue] = []
     entries = manifest_entries(manifest, issues)
     roots = vendor_trees(repository, issues)
-    tracked_modes(repository, issues)
     trees = []
     observed_paths: set[str] = set()
+    observed_files: set[str] = set()
     for root in roots:
         path = root.relative_to(repository).as_posix()
         observed_paths.add(path)
         observation = observe_tree(repository, root, entries.get(path), issues)
         if observation is not None:
             trees.append(observation)
+            observed_files.update(f"{path}/{name}" for name in observation.identity.files)
+    check_tracked_files(repository, observed_files, issues)
     for missing in entries.keys() - observed_paths:
         issues.append(InventoryIssue("missing-tree", missing))
     return InventoryReport(tuple(trees), tuple(sorted(issues, key=lambda issue: (issue.path, issue.code))))

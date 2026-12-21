@@ -145,7 +145,6 @@ class VendorCoverageTests(unittest.TestCase):
         (self.root / "vendor/extra").mkdir()
         self.assert_issue("unlisted-tree", "vendor/extra")
 
-    @unittest.expectedFailure  # Temporary checkpoint for #625, nested vendor discovery.
     def test_nested_package_is_unlisted_even_with_matching_outer_digest(self) -> None:
         # RFC 0022 TP04 requires a validated entry for every vendor package.
         inner_files = {"NOTICE": b"nested package\n"}
@@ -230,7 +229,6 @@ class VendorGitCoverageTests(unittest.TestCase):
     def git(self, *args: str) -> bytes:
         return subprocess.check_output(["git", "-C", str(self.root), *args], timeout=10)
 
-    @unittest.expectedFailure  # Temporary checkpoint for #625, tracked file coverage.
     def test_sparse_checkout_reports_missing_tracked_vendor_files(self) -> None:
         # RFC 0022 TP04 requires complete coverage even in partial checkouts.
         vendor_files = ("tests/vendor/helper/NOTICE", "vendor/extra/NOTICE")
