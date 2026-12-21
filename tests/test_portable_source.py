@@ -15,7 +15,6 @@ from scripts.check_vendor_inventory import git_environment
 FIXTURES = Path(__file__).resolve().parent / "fixtures/portable"
 
 
-@unittest.skip("TP06 red checkpoint for #627")
 class SourceChecks(unittest.TestCase):
     def setUp(self) -> None:
         scratch = tempfile.TemporaryDirectory()

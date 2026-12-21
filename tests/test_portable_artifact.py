@@ -14,7 +14,6 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures/portable"
 SCHEMA = FIXTURES / "vendor-v1.schema.json"
 
 
-@unittest.skip("TP06 red checkpoint for #627")
 class ArtifactChecks(unittest.TestCase):
     def setUp(self) -> None:
         scratch = tempfile.TemporaryDirectory()

@@ -31,6 +31,43 @@ jobs:
       - name: Run offline suite
         run: python -m unittest discover -s tests
 
+  portable-artifact:
+    name: Portable artifact controls (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        id: python
+        with:
+          python-version: '3.13.11'
+      - name: Validate only the committed artifacts without development tools
+        shell: pwsh
+        env:
+          TP06_PYTHON: ${{ steps.python.outputs.python-path }}
+          TP06_ARTIFACT_ONLY: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP 'tp06'
+          $files = @(
+            'tests/portable_checks.py', 'tests/test_portable_artifact.py',
+            'tests/fixtures/portable/manifest.json', 'tests/fixtures/portable/vendor-v1.schema.json',
+            'tests/vendor/parley/parley_emit.py', 'tests/vendor/parley/parley_emit.pin.json'
+          )
+          # Preserve the pinned writer bytes even when the checkout uses CRLF.
+          git -c core.autocrlf=false checkout-index "--prefix=$stage/" -- @files
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Set-Location (Join-Path $stage 'tests')
+          $env:PATH = (New-Item -ItemType Directory -Path (Join-Path $stage 'tools')).FullName
+          & $env:TP06_PYTHON -B -S -m unittest -v test_portable_artifact.ArtifactChecks
+          exit $LASTEXITCODE
+
   provenance:
     name: Vendored writer provenance
     runs-on: ubuntu-24.04

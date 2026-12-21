@@ -6,7 +6,7 @@ audience: contributors and maintainers opening or reviewing pull requests in tas
 visibility: public
 authors: [James Ross, Gemini 4 Carbon]
 created: 2026-11-01T00:00:00Z
-updated: 2026-12-19T12:00:00Z
+updated: 2026-12-21T10:31:37Z
 related: [AGENTS.md, GLOSSARY.md, docs/topics/output/README.md]
 ---
 
@@ -64,6 +64,23 @@ _Listing 1. Illustrative `## Changelog` section with two user-visible entries. E
 _Table 2. The `## Changelog` grammar enforced by `scripts/release_changelog.py check`. Any violation fails the check with a line-specific fix message._
 
 Edit the pull request body directly whenever the Changelog check reports a grammar error; the check reruns automatically on body edits.
+
+## Reproduce the portable CI checks
+
+Run the [TP06 controls](docs/rfc/0022-portable-builds.md#tp06--exercise-required-checks) from a clean checkout with Git 2.23 or later and Python 3.9 or 3.13. The fixtures use local files and the repository’s pinned Parley validator. They need no package downloads or forge credentials.
+
+```bash
+git rev-parse HEAD
+python3 -B -m unittest discover -s tests -p 'test_portable_*.py' -v
+```
+
+_Listing 2. Runnable offline checks. Expect 14 tests, no skips and exit status 0. Keep the revision and verbose results together for review._
+
+The [source tests](tests/test_portable_source.py) create a clean Git checkout with two branches. Only the candidate changes the manifest. The diff must start at their common ancestor and contain only that manifest. Missing Git, missing or unrelated history, a shallow checkout or the wrong head must stop review.
+
+The [artifact tests](tests/test_portable_artifact.py) select [vendor-v1.schema.json](tests/fixtures/portable/vendor-v1.schema.json) explicitly. They reject a missing review reference, an extra field, a missing schema and a validator that fails its pin. A second schema rejects even the valid manifest to check that selection takes effect.
+
+The [artifact job](.github/workflows/test.yml) stages only the fixtures, test harness and validator with its pin. It starts Python by absolute path with an empty tools directory on `PATH`. The tests expose a native executable under each forbidden name in turn. If a test fails, check the selected schema and validator bytes, restore complete history in the test repository or remove development tools from the isolated search path. Leave your normal development environment intact.
 
 ## Releases
 
