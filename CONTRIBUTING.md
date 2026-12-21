@@ -6,7 +6,7 @@ audience: contributors and maintainers opening or reviewing pull requests in tas
 visibility: public
 authors: [James Ross, Gemini 4 Carbon]
 created: 2026-11-01T00:00:00Z
-updated: 2026-12-21T10:31:37Z
+updated: 2026-12-21T10:40:51Z
 related: [AGENTS.md, GLOSSARY.md, docs/topics/output/README.md]
 ---
 
@@ -68,6 +68,10 @@ Edit the pull request body directly whenever the Changelog check reports a gramm
 ## Reproduce the portable CI checks
 
 Run the [TP06 controls](docs/rfc/0022-portable-builds.md#tp06--exercise-required-checks) from a clean checkout with Git 2.23 or later and Python 3.9 or 3.13. The fixtures use local files and the repository’s pinned Parley validator. They need no package downloads or forge credentials.
+
+Keep the pinned Parley validator’s LF line endings. Git can convert them to CRLF even in a clean checkout, which changes the digest and stops validation. For a fresh copy, run `git clone -c core.autocrlf=false --branch BRANCH REPOSITORY DIRECTORY` with the branch under test, its repository URL or local path and a new destination. Run Listing 2 from the new checkout root. This setting applies only to that clone.
+
+The hosted Linux and Windows artifact jobs stage the pinned files directly from the index with conversion disabled. They do not depend on the working tree’s line endings.
 
 ```bash
 git rev-parse HEAD
