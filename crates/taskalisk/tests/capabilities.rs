@@ -6,8 +6,9 @@
 )]
 
 use std::fs;
+use std::io::Write as _;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
 use serde_json::{Value, json};
 
@@ -47,8 +48,33 @@ fn line<'a>(lines: &'a [Value], schema: &str) -> &'a Value {
 }
 
 fn catalog(dir: &Path) -> Value {
-    let lines = successful_lines(&run(dir, &["capabilities", "--json"]));
+    let output = run(dir, &["capabilities", "--json"]);
+    let lines = successful_lines(&output);
+    validate(&output.stdout);
     line(&lines, "taskalisk.capabilities").clone()
+}
+
+fn validate(bytes: &[u8]) {
+    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests");
+    let mut validator = Command::new("python3")
+        .current_dir(tests)
+        .arg("validate_lines.py")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("Parley validator runs");
+    validator
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(bytes)
+        .expect("write lines");
+    let result = validator.wait_with_output().expect("validator exits");
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stdout)
+    );
 }
 
 /// The directed edge in the fixture makes only the upstream task runnable.
@@ -88,8 +114,7 @@ fn replay_fixture_has_the_declared_frontier_and_edge() {
 }
 
 #[test]
-#[ignore = "TD02 RED: capabilities command is absent"]
-fn catalog_exposes_a_replay_pair_and_executable_fixture() {
+fn skill_claim_capabilities_lines() {
     let tmp = tempfile::tempdir().expect("temporary directory");
     let result = catalog(tmp.path());
     assert_eq!(result["_schema"]["version"], "1.0.0");
@@ -113,11 +138,14 @@ fn catalog_exposes_a_replay_pair_and_executable_fixture() {
     assert_eq!(bundle, BUNDLE);
     assert_eq!(fixture["expected_exit"], 0);
     assert_eq!(fixture["expected_frontier"], json!(["example/tasks#1"]));
+    assert_eq!(
+        fixture["expected_edges"],
+        json!([{"from": "example/tasks#1", "to": "example/tasks#2"}])
+    );
     assert_eq!(replay(bundle), replay(bundle));
 }
 
 #[test]
-#[ignore = "TD02 RED: capabilities command is absent"]
 fn catalog_does_not_advertise_unimplemented_revisions_or_operations() {
     let tmp = tempfile::tempdir().expect("temporary directory");
     let result = catalog(tmp.path());
@@ -134,4 +162,29 @@ fn catalog_does_not_advertise_unimplemented_revisions_or_operations() {
         );
     }
     assert!(!pairs.iter().any(|p| p["id"] == "graph.export"));
+}
+
+#[test]
+fn capability_help_publishes_the_packaged_schema_and_invalid_flags_fail() {
+    let tmp = tempfile::tempdir().expect("temporary directory");
+    let output = run(tmp.path(), &["capabilities", "--help"]);
+    let lines = successful_lines(&output);
+    validate(&output.stdout);
+    let description = lines
+        .iter()
+        .find(|row| row["event"] == "schema" && row["id"] == "taskalisk.capabilities")
+        .expect("catalog schema");
+    let schema: Value = serde_json::from_str(include_str!(
+        "../generated/capabilities/taskalisk.capabilities.schema.json"
+    ))
+    .expect("generated schema");
+    assert_eq!(description["schema"], schema);
+    assert_eq!(
+        include_str!("../generated/capabilities/taskalisk.capabilities.schema.json"),
+        include_str!("../../../skills/taskalisk/schemas/taskalisk.capabilities.schema.json")
+    );
+    let output = run(tmp.path(), &["capabilities", "--unexpected"]);
+    assert_eq!(output.status.code(), Some(3));
+    assert_eq!(output.stdout, [] as [u8; 0]);
+    validate(&output.stderr);
 }

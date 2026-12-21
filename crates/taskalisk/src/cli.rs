@@ -907,6 +907,7 @@ type DirectSubcommand =
 
 fn direct_subcommand(name: &str) -> Option<DirectSubcommand> {
     Some(match name {
+        crate::capabilities::COMMAND => crate::capabilities::main,
         "create" => crate::create::main,
         "doctor" => crate::doctor::main,
         "compare-plans" => crate::compare::main,
@@ -926,6 +927,7 @@ fn direct_subcommand(name: &str) -> Option<DirectSubcommand> {
 }
 
 fn list_subcommands(run: &mut Run<'_>) {
+    crate::capabilities::describe(run, false);
     crate::doctor::list(run);
     crate::compare::describe(run, false);
     crate::neighborhood::describe(run, false);
