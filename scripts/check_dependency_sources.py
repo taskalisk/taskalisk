@@ -328,7 +328,12 @@ def linked_package(report: Report, project: Path, key: str, record: dict,
     prefixes = []
     directory = child
     while directory.is_relative_to(report.root):
-        prefixes.append(Path(os.path.relpath(directory, project)) / "node_modules")
+        # npm's virtual tree follows package parents. A bare directory above
+        # the lock root cannot supply a dependency, even if the key exists.
+        relative = Path(os.path.relpath(directory, project))
+        location = "" if directory == project else relative.as_posix()
+        if location in packages and not packages[location].get("link"):
+            prefixes.append(relative / "node_modules")
         if directory == report.root:
             break
         directory = directory.parent

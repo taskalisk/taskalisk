@@ -333,7 +333,6 @@ support = {path = "link"}
         status, report = self.check("--npm-project", "ui", "--npm-project", "support")
         self.assertEqual(status, 0, report)
 
-    @unittest.skip("F-7: an ancestor directory alone cannot supply a locked package")
     def test_npm_unrecorded_ancestor_cannot_supply_a_linked_dependency(self) -> None:
         self.package(self.root, "app")
         self.lock()
