@@ -4,8 +4,8 @@ RFC 0021 TD06 requires an actual Cargo source package installation outside the w
 
 | ID | Requirement | Fixture | Oracle | Status | Test |
 | --- | --- | --- | --- | --- | --- |
-| TD06-01 | Install exact packaged source closure | Cargo-created archives, independently transferred and verified registry inputs, fresh consumer outside workspace | `cargo install --locked --offline` exits 0, installed catalog exposes the behavioral vector | planned | `PublishedInputs.test_exact_packaged_inputs_install_and_refuse_missing_index` |
-| TD06-02 | Missing embedded contract index prevents build | Independent extraction of the exact Taskalisk archive, omit index | Cargo install fails specifically because index is missing | planned | `PublishedInputs.test_exact_packaged_inputs_install_and_refuse_missing_index` |
+| TD06-01 | Install exact packaged source closure | Cargo-created archives, independently transferred and verified registry inputs, fresh consumer outside workspace | `cargo install --locked --offline` exits 0, installed catalog exposes the behavioral vector | implemented | `PublishedInputs.test_exact_packaged_inputs_install_and_refuse_missing_index` |
+| TD06-02 | Missing embedded contract index prevents build | Independent extraction of the exact Taskalisk archive, omit index | Cargo install fails specifically because index is missing | implemented | `PublishedInputs.test_exact_packaged_inputs_install_and_refuse_missing_index` |
 
 _Table 1. The TD06 test exercises both the intact package and its controlled omission._
 
@@ -23,4 +23,4 @@ TASKALISK_PACKAGE_TEST_DIR="$SCRATCH/package-test" \
 
 _Listing 1. Explicit TD06 integration test invocation._
 
-The red checkpoint retains the observed unskipped Cargo failure and temporarily skips the integration test so the commit remains bisect-safe. The implementation must remove that skip.
+The integration test runs without a temporary skip. It also exercises malformed, duplicate, unexpected, omitted, and digest-mismatched index entries, requiring a specific build diagnostic for each independent extraction.
