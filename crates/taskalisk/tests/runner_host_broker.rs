@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
-use std::io::{BufRead as _, BufReader, Write as _};
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::TcpStream;
 use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
 use std::os::unix::fs::PermissionsExt;
@@ -116,6 +116,14 @@ fn published_progress_keeps_an_unknown_write_pending_and_refuses_a_retry() {
 }
 
 #[test]
+fn published_progress_replies_with_one_unconfirmed_frame_for_an_unknown_write() {
+    exercise_broker(
+        false,
+        CredentialFixture::Publication(ProgressCase::UnknownFrame),
+    );
+}
+
+#[test]
 fn published_progress_records_a_confirmed_non_application_as_a_refusal() {
     exercise_broker(
         false,
@@ -131,6 +139,7 @@ fn published_progress_refuses_a_stopped_watch_before_sending() {
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum ProgressCase {
     Unknown,
+    UnknownFrame,
     NotApplied,
     Stopped,
 }
@@ -965,6 +974,27 @@ impl Forge for RecordingForge {
     }
 }
 
+fn assert_unconfirmed_frame(socket: &Path) {
+    let mut stream = UnixStream::connect(socket).expect("local progress socket");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("bounded progress read");
+    writeln!(stream, "{}", serde_json::json!({"commit": TASK_HEAD})).expect("progress request");
+    let mut wire = String::new();
+    stream
+        .take(1024)
+        .read_to_string(&mut wire)
+        .expect("progress reply");
+    assert!(wire.len() < 1024, "oversized progress reply");
+    let frame = wire.strip_suffix('\n').expect("terminated progress frame");
+    assert!(!frame.contains('\n'), "expected exactly one frame");
+    // #506 requires the broker status even when the client maps other replies to Unconfirmed.
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(frame).expect("JSON progress reply"),
+        serde_json::json!({"status": "unconfirmed"})
+    );
+}
+
 fn check_publication_outcome(
     authority: &HostGitHubIssueBroker<'_>,
     target: &AgentTarget<'_>,
@@ -973,9 +1003,11 @@ fn check_publication_outcome(
 ) {
     let ledger = tempfile::tempdir().expect("publisher ledger");
     let forge = match case {
-        ProgressCase::Unknown => RecordingForge::scripted(Sent::Unconfirmed {
-            provider_operation: None,
-        }),
+        ProgressCase::Unknown | ProgressCase::UnknownFrame => {
+            RecordingForge::scripted(Sent::Unconfirmed {
+                provider_operation: None,
+            })
+        }
         ProgressCase::NotApplied => RecordingForge::scripted(Sent::NotApplied),
         ProgressCase::Stopped => RecordingForge::default(),
     };
@@ -1020,6 +1052,15 @@ fn check_publication_outcome(
     let state = || inspect(ledger.path(), target.issue).expect("ledger");
     let refused = Err(ProgressSubmissionError::Refused);
     match case {
+        ProgressCase::UnknownFrame => {
+            authority
+                .with_published_progress_session(target, timeout, &progress, |broker| {
+                    let grant = broker.grant(target, timeout).expect("progress grant");
+                    assert_unconfirmed_frame(&grant.socket);
+                })
+                .expect("mediated session");
+            assert_eq!(publisher.forge().sent().len(), 1);
+        }
         ProgressCase::Unknown => {
             assert_eq!(post(), Err(ProgressSubmissionError::Unconfirmed));
             let pending = state().pending;
