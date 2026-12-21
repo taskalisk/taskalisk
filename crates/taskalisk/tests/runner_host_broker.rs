@@ -111,13 +111,11 @@ fn a_mediated_progress_post_is_written_only_after_publisher_admission() {
 }
 
 #[test]
-#[ignore = "progress outcome fixture pending for #506"]
 fn published_progress_keeps_an_unknown_write_pending_and_refuses_a_retry() {
     exercise_broker(false, CredentialFixture::Publication(ProgressCase::Unknown));
 }
 
 #[test]
-#[ignore = "progress outcome fixture pending for #506"]
 fn published_progress_records_a_confirmed_non_application_as_a_refusal() {
     exercise_broker(
         false,
@@ -126,7 +124,6 @@ fn published_progress_records_a_confirmed_non_application_as_a_refusal() {
 }
 
 #[test]
-#[ignore = "progress outcome fixture pending for #506"]
 fn published_progress_refuses_a_stopped_watch_before_sending() {
     exercise_broker(false, CredentialFixture::Publication(ProgressCase::Stopped));
 }
@@ -928,25 +925,39 @@ impl Acquisition for CurrentAcquisition {
     }
 }
 
-/// The publisher's forge: it applies and records every write it is sent.
+/// Record every write. Apply it unless the test supplies a different outcome.
 #[derive(Default)]
-struct RecordingForge(Mutex<Vec<Publication>>);
+struct RecordingForge {
+    sent: Mutex<Vec<Publication>>,
+    responses: Mutex<std::collections::VecDeque<Sent>>,
+}
 
 impl RecordingForge {
+    fn scripted(response: Sent) -> Self {
+        Self {
+            responses: Mutex::new([response].into()),
+            ..Self::default()
+        }
+    }
+
     fn sent(&self) -> Vec<Publication> {
-        self.0.lock().expect("sent writes").clone()
+        self.sent.lock().expect("sent writes").clone()
     }
 }
 
 impl Forge for RecordingForge {
     fn send(&self, publication: &Publication) -> Sent {
-        self.0
+        self.sent
             .lock()
             .expect("sent writes")
             .push(publication.clone());
-        Sent::Applied {
-            provider_operation: Some("99".to_owned()),
-        }
+        self.responses
+            .lock()
+            .expect("provider responses")
+            .pop_front()
+            .unwrap_or_else(|| Sent::Applied {
+                provider_operation: Some("99".to_owned()),
+            })
     }
 
     fn reconcile(&self, _effect: &EffectRecord) -> Lookup {
@@ -961,7 +972,14 @@ fn check_publication_outcome(
     case: ProgressCase,
 ) {
     let ledger = tempfile::tempdir().expect("publisher ledger");
-    let publisher = Publisher::open(ledger.path(), RecordingForge::default()).expect("publisher");
+    let forge = match case {
+        ProgressCase::Unknown => RecordingForge::scripted(Sent::Unconfirmed {
+            provider_operation: None,
+        }),
+        ProgressCase::NotApplied => RecordingForge::scripted(Sent::NotApplied),
+        ProgressCase::Stopped => RecordingForge::default(),
+    };
+    let publisher = Publisher::open(ledger.path(), forge).expect("publisher");
     let request = ProtectedRequest {
         task: target.issue.clone(),
         acquisition: AcquisitionId::from_backend_handle(b"publication").expect("acquisition"),
@@ -975,7 +993,14 @@ fn check_publication_outcome(
         Expected::start(target.issue.clone(), approval_digest(APPROVED_BODY)),
         &source,
         &mut owned,
-        Grant::new(Instant::now(), Duration::from_mins(1)),
+        Grant::new(
+            Instant::now(),
+            if case == ProgressCase::Stopped {
+                Duration::ZERO
+            } else {
+                Duration::from_mins(1)
+            },
+        ),
         Policy::default(),
     );
     let progress = PublishedProgress {
