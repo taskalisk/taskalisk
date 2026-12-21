@@ -1,7 +1,6 @@
 # Output contract test plan
 
-The current compiler tests are in the Rust workspace. Run them with
-`cargo test --workspace --locked`.
+The current compiler tests are in the Rust workspace. Run them with `cargo test --workspace --locked`.
 
 | Contract | Test target |
 | --- | --- |
@@ -31,8 +30,7 @@ The current compiler tests are in the Rust workspace. Run them with
 
 ## Historical ledger
 
-The rows below record the Python release tests. Their source is available
-in Git history before the cutover (#32).
+The rows below record the Python release tests. Their source is available in Git history before the cutover (#32).
 
 | ID | Requirement | Case | Oracle | Status | Test |
 | --- | --- | --- | --- | --- | --- |
