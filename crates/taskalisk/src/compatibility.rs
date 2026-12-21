@@ -173,6 +173,17 @@ fn check(path: &Path, receipt: &mut CompatReceipt, lookup: Lookup) -> u8 {
     let Ok(contract) = serde_json::from_slice::<SkillContract>(&bytes) else {
         return refuse(receipt, Status::InvalidRequest, INVALID);
     };
+    // Derived structs also accept positional arrays. Keep the typed parse above
+    // for duplicate keys, then require named fields through every object level.
+    let Ok(document) = serde_json::from_slice::<Value>(&bytes) else {
+        return refuse(receipt, Status::InvalidRequest, INVALID);
+    };
+    if !document["requires"]["capabilities"]
+        .as_array()
+        .is_some_and(|pairs| pairs.iter().all(Value::is_object))
+    {
+        return refuse(receipt, Status::InvalidRequest, INVALID);
+    }
     if valid_id(&contract.skill) {
         receipt.skill = json!(contract.skill);
     }
