@@ -14,14 +14,15 @@ MAX_POLICY_BYTES = 16 * 1024
 MAX_EXPRESSION_CHARS = 4096
 MAX_TOKENS = 128
 MAX_ALTERNATIVES = 128
-IDENTIFIER = re.compile(r"[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*")
 TOKEN = re.compile(r"[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*|[()]")
-# Recognized, non-approved SPDX identifiers from the locked graph and GPL control.
-# Other identifiers and SPDX features remain unestablished pending review.
-KNOWN_UNAPPROVED = frozenset({
+# RFC-0022 TP03: the supported subset includes the proposed identifiers and
+# the locked-graph and GPL controls, independent of candidate policy membership.
+SUPPORTED_IDENTIFIERS = frozenset({
+    "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "CC0-1.0", "ISC", "MIT", "Zlib",
     "BSL-1.0", "CDLA-Permissive-2.0", "GPL-3.0-only", "LGPL-2.1-or-later",
     "Unicode-3.0", "Unlicense",
 })
+EXPRESSION_WHITESPACE = " \t"
 
 
 @dataclass(frozen=True)
@@ -69,9 +70,8 @@ def decode_policy(data: bytes) -> Policy:
         raise ValueError("invalid-policy-fields")
     allowed = value["allowed"]
     if not isinstance(allowed, list) or not allowed or not all(
-        isinstance(identifier, str) and IDENTIFIER.fullmatch(identifier)
-        and identifier not in {"AND", "OR", "WITH", "NONE", "NOASSERTION"}
-        and not identifier.startswith("LicenseRef-") for identifier in allowed
+        isinstance(identifier, str) and identifier in SUPPORTED_IDENTIFIERS
+        for identifier in allowed
     ):
         raise ValueError("invalid-policy-identifiers")
     if len(allowed) != len(set(allowed)):
@@ -104,19 +104,19 @@ def tokenize(expression: str) -> list[str]:
     tokens = []
     end = 0
     for match in TOKEN.finditer(expression):
-        if expression[end:match.start()].strip():
+        if expression[end:match.start()].strip(EXPRESSION_WHITESPACE):
             raise ExpressionError("unsupported-expression")
         token = match.group()
         if token in {"AND", "OR"} and (
-            match.start() == 0 or expression[match.start() - 1] not in " \t"
-            or match.end() == len(expression) or expression[match.end()] not in " \t"
+            match.start() == 0 or expression[match.start() - 1] not in EXPRESSION_WHITESPACE
+            or match.end() == len(expression) or expression[match.end()] not in EXPRESSION_WHITESPACE
         ):
             raise ExpressionError("unsupported-expression")
         tokens.append(token)
         end = match.end()
         if len(tokens) > MAX_TOKENS:
             raise ExpressionError("expression-limit")
-    if expression[end:].strip() or not tokens or "WITH" in tokens:
+    if expression[end:].strip(EXPRESSION_WHITESPACE) or not tokens or "WITH" in tokens:
         raise ExpressionError("unsupported-expression")
     return tokens
 
@@ -134,9 +134,8 @@ def combine(left: Alternatives, right: Alternatives) -> Alternatives:
 class Expression:
     """Parse a bounded plain-SPDX subset, representing complete AND obligations."""
 
-    def __init__(self, expression: str, known: frozenset[str]) -> None:
+    def __init__(self, expression: str) -> None:
         self.tokens = tokenize(expression)
-        self.known = known
         self.index = 0
         self.has_or = False
 
@@ -158,7 +157,7 @@ class Expression:
         token = self.peek()
         if token is None or token in {"AND", "OR", ")"}:
             raise ExpressionError("unsupported-expression")
-        if token not in self.known:
+        if token not in SUPPORTED_IDENTIFIERS:
             raise ExpressionError("unsupported-identifier")
         self.index += 1
         return {frozenset({token})}
@@ -189,7 +188,7 @@ def assess(policy: Policy, expression: str,
            selected: Optional[frozenset[str]] = None) -> Assessment:
     """Project registry eligibility and assess a vendor's explicit alternative."""
     try:
-        parsed = Expression(expression, policy.allowed | KNOWN_UNAPPROVED)
+        parsed = Expression(expression)
         branches = parsed.parse()
     except ExpressionError as error:
         return Assessment("unestablished", "unestablished", str(error))

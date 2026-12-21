@@ -104,14 +104,12 @@ class LicensePolicy(unittest.TestCase):
                 self.assertEqual((outcome.registry, outcome.vendor), ("unestablished", "unestablished"))
                 self.assertIn(outcome.reason, {"unsupported-expression", "unsupported-identifier"})
 
-    @unittest.expectedFailure
     def test_candidate_policy_cannot_define_supported_identifiers(self) -> None:
         # RFC-0022, TP03: the supported subset is independent of policy input.
         candidate = Policy(frozenset({"made-up-identifier"}), "0.22.3")
         self.assertEqual(assess(candidate, "made-up-identifier"),
                          Assessment("unestablished", "unestablished", "unsupported-identifier"))
 
-    @unittest.expectedFailure
     def test_cli_refuses_unknown_identifier_in_candidate_policy(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             policy_file = Path(temporary) / "policy.json"
@@ -130,7 +128,6 @@ class LicensePolicy(unittest.TestCase):
             self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
             self.assertEqual(json.loads(result.stdout)["status"], 2)
 
-    @unittest.expectedFailure
     def test_recognized_identifiers_can_change_policy_membership(self) -> None:
         candidate = Policy(frozenset({"GPL-3.0-only"}), "0.22.3")
         self.assertEqual(assess(candidate, "GPL-3.0-only"),
@@ -138,17 +135,14 @@ class LicensePolicy(unittest.TestCase):
         self.assertEqual(assess(candidate, "MIT"),
                          Assessment("rejected", "rejected", "disallowed-license", ("MIT",)))
 
-    @unittest.expectedFailure
     def test_trailing_file_separator_remains_unestablished(self) -> None:
         self.assertEqual(assess(EXPECTED_POLICY, "MIT\x1c"),
                          Assessment("unestablished", "unestablished", "unsupported-expression"))
 
-    @unittest.expectedFailure
     def test_embedded_file_separator_remains_unestablished(self) -> None:
         self.assertEqual(assess(EXPECTED_POLICY, "(MIT\x1c)"),
                          Assessment("unestablished", "unestablished", "unsupported-expression"))
 
-    @unittest.expectedFailure
     def test_cli_refuses_file_separator_in_expression(self) -> None:
         for expression in ("MIT\x1c", "(MIT\x1c)"):
             with self.subTest(expression=expression):
