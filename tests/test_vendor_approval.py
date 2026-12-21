@@ -3,9 +3,9 @@
 import tempfile
 import unittest
 from dataclasses import replace
-from importlib.util import find_spec
 from pathlib import Path
 
+from scripts.check_vendor_approval import ProtectedState, Review, observe_approvals
 from scripts.check_vendor_inventory import inspect_inventory
 
 POLICY = Path(__file__).resolve().parents[1] / "scripts/policy/tp03-licenses.json"
@@ -26,19 +26,8 @@ EDITED_DIGEST = "2a348760cec8c6839261df5831dc5bba8a183070e83b7294f9b72ad482c3474
 REVIEWED_POLICY = "121b8c265601821a2f09dedb9b9bed386ce04f6a9fe65dccc4aa15e847f8d582"
 
 
-@unittest.skip("TP05 observer pending implementation in taskalisk/taskalisk#626")
 class VendorApprovalTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.assertIsNotNone(
-            find_spec("scripts.check_vendor_approval"), "missing TP05 observer"
-        )
-        from scripts.check_vendor_approval import (
-            ProtectedState,
-            Review,
-            observe_approvals,
-        )
-
-        self.observe = observe_approvals
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.root = Path(scratch.name)
@@ -68,14 +57,14 @@ class VendorApprovalTests(unittest.TestCase):
         )
 
     def result(self) -> str:
-        observations = self.observe(
+        observations = observe_approvals(
             self.root, self.manifest, self.policy, self.state, selections=self.choices
         )
         self.assertEqual(len(observations), 1)
         return observations[0].reason
 
     def test_unchanged_tree_resolves_to_the_external_reviewer(self) -> None:
-        (observed,) = self.observe(
+        (observed,) = observe_approvals(
             self.root, self.manifest, self.policy, self.state, selections=self.choices
         )
         self.assertEqual(observed.reason, "approved")
@@ -169,7 +158,7 @@ class VendorApprovalTests(unittest.TestCase):
             REVIEWED, name="other", path="vendor/other", approval_ref="review-18"
         )
         manifest = {"schema_version": 1, "dependencies": [self.entry, entry]}
-        observations = self.observe(
+        observations = observe_approvals(
             self.root,
             manifest,
             self.policy,
