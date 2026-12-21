@@ -294,6 +294,63 @@ support = {path = "link"}
                        if entry["input"] == "npm-locked"})
         self.assertFalse(report["incomplete"])
 
+    @unittest.skip("F-6: a linked package still needs locked sources for its direct dependencies")
+    def test_npm_parent_coverage_requires_reachable_sources_for_selected_child(self) -> None:
+        self.package(self.root, "app")
+        self.lock()
+        project = self.root / "ui"
+        self.npm_file_dependency(project, "../support")
+        lock_path = project / "package-lock.json"
+        lock = json.loads(lock_path.read_text(encoding="utf-8"))
+        child = lock["packages"]["../support"]
+        child["dependencies"] = {"example-library": "1.2.3"}
+        child["peerDependencies"] = {"plugin": "2.0.0"}
+        child["peerDependenciesMeta"] = {"plugin": {"optional": True}}
+        (self.root / "support/package.json").write_text(
+            json.dumps({"name": "support", **child}), encoding="utf-8",
+        )
+        library = {"version": "1.2.3",
+                   "resolved": "https://registry.npmjs.org/example-library/-/example-library-1.2.3.tgz"}
+        for key in (None, "node_modules/example-library", "../support/node_modules/example-library"):
+            # A sibling cannot load the lock root's node_modules directory.
+            if key:
+                lock["packages"][key] = library
+            lock_path.write_text(json.dumps(lock), encoding="utf-8")
+            for first, second in (("support", "ui"), ("ui", "support")):
+                with self.subTest(locked_at=key, first=first):
+                    status, report = self.check("--npm-project", first, "--npm-project", second)
+                    if key and key.startswith("../support/"):
+                        self.assertEqual(status, 0, report)
+                        self.assertFalse(report["incomplete"])
+                    else:
+                        self.assertEqual(status, 2, report)
+                        self.assertTrue(any("support" in item for item in report["incomplete"]), report)
+        # Its own lock supplies the missing source independently of the link.
+        del lock["packages"]["../support/node_modules/example-library"]
+        lock_path.write_text(json.dumps(lock), encoding="utf-8")
+        (self.root / "support/package-lock.json").write_text(json.dumps({
+            "lockfileVersion": 3, "packages": {"": child, "node_modules/example-library": library},
+        }), encoding="utf-8")
+        status, report = self.check("--npm-project", "ui", "--npm-project", "support")
+        self.assertEqual(status, 0, report)
+
+    def test_npm_parent_coverage_accepts_hoisted_child_dependency(self) -> None:
+        self.package(self.root, "app")
+        self.lock()
+        project = self.root / "ui"
+        self.npm_file_dependency(project, "support")
+        lock_path = project / "package-lock.json"
+        lock = json.loads(lock_path.read_text(encoding="utf-8"))
+        child = lock["packages"]["support"]
+        child["dependencies"] = {"example-library": "1.2.3"}
+        (project / "support/package.json").write_text(json.dumps({"name": "support", **child}), encoding="utf-8")
+        lock["packages"]["node_modules/example-library"] = {
+            "version": "1.2.3", "resolved": "https://registry.npmjs.org/example-library/-/example-library-1.2.3.tgz",
+        }
+        lock_path.write_text(json.dumps(lock), encoding="utf-8")
+        status, report = self.check("--npm-project", "ui", "--npm-project", "ui/support")
+        self.assertEqual(status, 0, report)
+
     def test_npm_discovered_independent_manifest_still_requires_lock(self) -> None:
         self.package(self.root, "app")
         self.lock()
