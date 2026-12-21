@@ -47,6 +47,7 @@ pub mod claim_journal;
 pub mod claim_watch;
 pub mod cli;
 mod compare;
+mod compatibility;
 #[cfg(unix)]
 pub mod coordinator;
 mod create;
