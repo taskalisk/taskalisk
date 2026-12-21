@@ -849,6 +849,7 @@ fn help_with_no_command_lists_the_supported_commands() {
         [
             "plan",
             "capabilities",
+            "compat",
             "doctor",
             "compare-plans",
             "neighborhood",
