@@ -162,6 +162,53 @@ support = {path = "link"}
                       {(entry["name"], entry["classification"]) for entry in report["entries"]
                        if entry["input"] == "npm-locked"})
 
+    def test_npm_remote_source_rejected_without_exposing_credentials(self) -> None:
+        self.package(self.root, "app")
+        self.lock()
+        remote = "https://example-user:credential@example.invalid/pkg.tgz"
+        manifest = {"name": "app", "dependencies": {"pkg": remote}}
+        (self.root / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
+        lock = {"lockfileVersion": 3, "packages": {
+            "": manifest, "node_modules/pkg": {"version": remote, "resolved": remote},
+        }}
+        (self.root / "package-lock.json").write_text(json.dumps(lock), encoding="utf-8")
+        status, report = self.check("--npm-project", ".")
+        self.assertEqual(status, 1, report)
+        self.assertIn(("node_modules/pkg", "remote-source"),
+                      {(entry["name"], entry["classification"]) for entry in report["entries"]
+                       if entry["input"] == "npm-locked"})
+        self.assertNotIn("credential", json.dumps(report))
+
+    def test_npm_symlink_loop_is_incomplete(self) -> None:
+        self.package(self.root, "app")
+        self.lock()
+        (self.root / "loop").symlink_to("loop")
+        status, report = self.check("--npm-project", "loop")
+        self.assertEqual(status, 2, report)
+        self.assertIn("unverified", {entry["classification"] for entry in report["entries"]})
+
+    def test_duplicate_lock_entries_are_incomplete(self) -> None:
+        self.package(self.root, "app")
+        self.lock()
+        (self.root / "package.json").write_text('{"name":"app"}', encoding="utf-8")
+        (self.root / "package-lock.json").write_text(
+            '{"lockfileVersion":3,"packages":{"":{},"":{}}}', encoding="utf-8",
+        )
+        status, report = self.check("--npm-project", ".")
+        self.assertEqual(status, 2, report)
+        self.assertTrue(report["incomplete"])
+
+    def test_npm_root_dependency_without_locked_package_is_incomplete(self) -> None:
+        self.package(self.root, "app")
+        self.lock()
+        manifest = {"name": "app", "dependencies": {"pkg": "1.0.0"}}
+        (self.root / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
+        (self.root / "package-lock.json").write_text(json.dumps({"lockfileVersion": 3,
+            "packages": {"": manifest}}), encoding="utf-8")
+        status, report = self.check("--npm-project", ".")
+        self.assertEqual(status, 2, report)
+        self.assertTrue(any("pkg" in issue for issue in report["incomplete"]))
+
 
 if __name__ == "__main__":
     unittest.main()
