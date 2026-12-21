@@ -143,11 +143,15 @@ fn refuse(receipt: &mut CompatReceipt, status: Status, remediation: &str) -> u8 
     }
 }
 
+fn open_contract(path: &Path) -> std::io::Result<File> {
+    File::open(path)
+}
+
 fn read_contract(path: &Path) -> std::io::Result<Vec<u8>> {
     if !std::fs::metadata(path)?.is_file() {
         return Err(std::io::ErrorKind::InvalidInput.into());
     }
-    let file = File::open(path)?;
+    let file = open_contract(path)?;
     if !file.metadata()?.is_file() {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
@@ -396,6 +400,16 @@ fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    #[ignore = "TD03 checkpoint for #614 before nonblocking open"]
+    fn contract_open_cannot_wait_for_a_fifo_writer() {
+        let input = tempfile::NamedTempFile::new().unwrap();
+        let file = open_contract(input.path()).unwrap();
+        let flags = rustix::fs::fcntl_getfl(&file).unwrap();
+        assert!(flags.contains(rustix::fs::OFlags::NONBLOCK));
+    }
 
     fn deprecated_lookup(id: &str, version: i64) -> Option<CapabilityRevision> {
         capabilities::lookup(id, version).map(|mut revision| {
