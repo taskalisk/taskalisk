@@ -30,7 +30,9 @@ At revision `dccc833b`, [dispatch](../../crates/taskalisk/src/cli.rs) can call d
 
 The first slice replays a captured plan offline. Installing canonical templates through the binary supplies a separate mutation control. Live GitHub access and execution with the macOS sandbox and broker remain explicit integrations. A replay cannot establish permission to launch an agent.
 
-The [release builder](../../scripts/build_skill_release.py) currently emits one ZIP for two skills. Keep that artifact compatible while testing per-skill archives. Reconcile Explorer against taskalisk/taskalisk#608 before freezing a candidate. The [crate](../../crates/taskalisk/Cargo.toml) is unpublished. At the baseline, Cargo refused packaging because `issue-dag-bundle` lacked a version. Resolve the entire dependency closure and include the files read outside the crate before claiming an installation. No publication is proposed here.
+At `dccc833b`, the [release builder](../../scripts/build_skill_release.py) packs `taskalisk` and `taskalisk-execute` into one ZIP. Preserve the combined archive format. RC-3 also requires `taskalisk-explorer` from taskalisk/taskalisk#608. Include all three roots in the release inventory and test each skill's own archive.
+
+The [crate](../../crates/taskalisk/Cargo.toml) is unpublished. At the baseline, Cargo refused packaging because `issue-dag-bundle` lacked a version. Resolve the entire dependency closure and include the files read outside the crate before claiming an installation. No publication is proposed here.
 
 ## Technical design
 
@@ -39,6 +41,12 @@ Development requires Wesley for all GraphQL compilation and uses Cargo for Rust 
 Core runtime prerequisites are the executable, supported OS facilities, documented user data and the skill's own documents and data. A host resolves TASKALISK_BIN as one explicit executable path or uses PATH if unset. An invalid override stops resolution. Pass arguments as an array. Resolve bundled resources relative to the installed skill root. Optional integrations declare extra prerequisites and never serve as automatic core fallbacks.
 
 Skills may teach strategy and interpret diagnostics. Validation, dependency resolution, persistence, transitions, migrations, compatibility and authoritative receipts belong to the binary. On a missing capability, stop the affected operation and report the gap. Never edit state directly or substitute source commands.
+
+### Explorer
+
+Version the proposed `graph.export@1` capability independently of `plan.replay` and the [graph schema](../../skills/taskalisk/schemas/taskalisk.dag.schema.json). Reuse the [plan's build artifacts](../topics/output/README.md#build-artifacts). The binary verifies that `dag.json` conforms to `taskalisk.dag` 1.0.0, carries the successful plan's `artifact_hash` and matches the graph byte count and SHA-256 reported by that same completed run. Pass only the verified bytes to the viewer.
+
+The extracted skill can export a graph offline without Node, a viewer or a checkout. Open the graph in a separately declared external viewer only on request. Taskalisk retains responsibility for validation, planning and receipts.
 
 ## Contract v1
 
@@ -90,7 +98,11 @@ These commands are illustrative. A capability check cannot establish operation s
 
 _Table 1. Interpret a refusal using its structured result and exit together._
 
-Parse before comparison. Map parser errors on this interface to 5. Emit one structured result on stdout, diagnostics on stderr. The v1 parley.compat payload carries status, compatible, skill, skill_version, binary_version, required_range, version_ok, capabilities_ok, missing, deprecated_pairs, contract_digest, binary_schema_digest and remediation. Unknown checks and unavailable identities are null. Compatible is true only on exit 0. Sort pairs by ID then revision. Supply actionable remediation on every status except compatible. A successful preflight embedded in an operation receipt uses the same fields. The command retains its own result and exit semantics after admission. A refusal emits only the compatibility result. A process that cannot start produces a host diagnostic, never a fabricated binary receipt.
+Parse before comparison. Map parser errors on this interface to 5. Emit one structured result on stdout, diagnostics on stderr. The v1 parley.compat payload carries status, compatible, skill, skill_version, binary_version, required_range, version_ok, capabilities_ok, missing, deprecated_pairs, contract_digest, binary_schema_digest and remediation. Unknown checks and unavailable identities are null. Set `compatible` to true exactly when the compatibility check returns 0. The table describes the standalone check and any refusal before dispatch. Sort pairs by ID then revision. Supply actionable remediation on every status except compatible. A successful preflight embedded in an operation receipt uses the same fields. The command retains its own result and exit semantics after admission.
+
+A later operation failure leaves the successful compatibility result unchanged. For example, replay can exit 2 for an incomplete bundle while its embedded preflight still reports `compatible: true`.
+
+Before dispatch, the compatibility check can itself fail. A refusal emits only the compatibility result. A process that cannot start produces a host diagnostic, never a fabricated binary receipt.
 
 ## Packaging experiment
 
@@ -134,11 +146,27 @@ Every contract-bearing operation MUST check its own requirements before effects.
 
 ### TD05 · Migrate each skill
 
-Each core skill MUST use only the declared runtime and report missing capabilities.
+The release MUST cover the planning, execution and Explorer migrations. Each core skill MUST use only the declared runtime and report missing capabilities.
 
 - **Positive control** — Execute each real workflow from Unicode paths with spaces
-- **Negative control** — Remove one capability and observe no fallback
+- **Negative control** — Reject a candidate missing any required skill. Remove one capability and observe no fallback
 - **Evidence** — Per-skill scenario records
+
+### TD05R · Verify graph export
+
+The binary MUST verify graph export under its own capability revision before handing the graph to a viewer.
+
+- **Positive control** — Replay a captured bundle and independently compare the exported graph, declared edges and critical path with the source plan for that bundle
+- **Negative control** — Substitute a graph from a different plan, change a byte or truncate the run. Verify refusal before rendering
+- **Evidence** — Explorer graph differential and refusal records identifying the runs and artifacts
+
+### TD05C · Migrate Explorer
+
+The release MUST include `taskalisk-explorer.zip` and keep the external viewer optional for graph export.
+
+- **Positive control** — Export from the extracted skill without the viewer, then open the verified graph with the declared viewer and check a known edge
+- **Negative control** — Request rendering with the viewer absent. Report the missing prerequisite, preserve the export and observe no source fallback
+- **Evidence** — Per-platform integration scenarios bound to the archive, executable, contract and graph digests
 
 ### TD06 · Verify published inputs
 

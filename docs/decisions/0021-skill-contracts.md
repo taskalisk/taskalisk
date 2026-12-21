@@ -26,6 +26,8 @@ A checkout can conceal an absent operation. A planning skill can appear to succe
 
 Put domain operations in the installed executable. Ship first-party core skills as guidance plus data. Evaluate the declared contract inside each skill invocation before releasing any domain effect.
 
+Require the planning, execution and Explorer migrations for RC-3. Give the binary a separately versioned graph export capability. Explorer can request a declared external viewer for presentation. Export and verification work without it.
+
 ## Alternatives considered
 
 Mandatory Node preflight adds an interpreter and permits the operation to run in a different process with different inputs. Global SDL equality causes unrelated additions to break installed skills. Keep exact identity for forensic comparisons.
