@@ -41,7 +41,6 @@ class VendorTreeIdentityTests(unittest.TestCase):
                 self.assertEqual(encoding.hex(), vector["encoded_hex"])
                 self.assertEqual(hashlib.sha256(encoding).hexdigest(), vector["sha256"])
 
-    @unittest.skip("TP04 RED checkpoint: inventory verifier pending")
     def test_identity_matches_frozen_vectors_on_fresh_trees(self) -> None:
         vectors = json.loads(VECTORS.read_text(encoding="utf-8"))
         for vector in vectors:
@@ -57,7 +56,6 @@ class VendorTreeIdentityTests(unittest.TestCase):
                     self.assertEqual(identity.digest, expected)
                     self.assertEqual(identity.files, tuple(sorted(files)))
 
-    @unittest.skip("TP04 RED checkpoint: inventory verifier pending")
     def test_nonportable_component_is_rejected(self) -> None:
         for name in ("bad space", "CON.txt", "trailing.", "café"):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as scratch:
@@ -68,7 +66,6 @@ class VendorTreeIdentityTests(unittest.TestCase):
                 self.assertEqual(raised.exception.code, "nonportable-path")
 
     @unittest.skipUnless(os.name == "posix", "POSIX symlink fixture")
-    @unittest.skip("TP04 RED checkpoint: inventory verifier pending")
     def test_symlink_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
@@ -78,7 +75,6 @@ class VendorTreeIdentityTests(unittest.TestCase):
             self.assertEqual(raised.exception.code, "unsupported-file-type")
 
     @unittest.skipUnless(os.name == "posix", "POSIX FIFO fixture")
-    @unittest.skip("TP04 RED checkpoint: inventory verifier pending")
     def test_special_file_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
@@ -88,7 +84,6 @@ class VendorTreeIdentityTests(unittest.TestCase):
             self.assertEqual(raised.exception.code, "unsupported-file-type")
 
     @unittest.skipUnless(os.name == "posix", "POSIX file mode fixture")
-    @unittest.skip("TP04 RED checkpoint: inventory verifier pending")
     def test_executable_file_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
@@ -98,7 +93,6 @@ class VendorTreeIdentityTests(unittest.TestCase):
                 tree_identity(root)
             self.assertEqual(raised.exception.code, "executable-file")
 
-    @unittest.skip("TP04 RED checkpoint: inventory verifier pending")
     def test_case_colliding_components_are_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
@@ -131,7 +125,6 @@ class VendorCoverageTests(unittest.TestCase):
         self.manifest = {"schema_version": 1, "dependencies": [self.entry]}
         write_tree(self.root / "vendor/demo", self.files)
 
-    @unittest.skip("TP04 RED checkpoint: inventory verifier pending")
     def test_complete_tree_accounts_for_every_file(self) -> None:
         report = inspect_inventory(self.root, self.manifest)
         self.assertEqual(report.issues, ())
@@ -146,29 +139,24 @@ class VendorCoverageTests(unittest.TestCase):
         self.assertFalse(report.ok)
         self.assertIn((code, path), [(issue.code, issue.path) for issue in report.issues])
 
-    @unittest.skip("TP04 RED checkpoint: inventory verifier pending")
     def test_unlisted_directory_is_rejected(self) -> None:
         (self.root / "vendor/extra").mkdir()
         self.assert_issue("unlisted-tree", "vendor/extra")
 
-    @unittest.skip("TP04 RED checkpoint: inventory verifier pending")
     def test_unexpected_vendor_root_file_is_rejected(self) -> None:
         (self.root / "vendor/loose.txt").write_bytes(b"unaccounted")
         self.assert_issue("unexpected-vendor-entry", "vendor/loose.txt")
 
-    @unittest.skip("TP04 RED checkpoint: inventory verifier pending")
     def test_missing_license_is_rejected_even_if_tree_digest_matches(self) -> None:
         (self.root / "vendor/demo/LICENSE").unlink()
         del self.files["LICENSE"]
         self.entry["tree_digest"] = hashlib.sha256(reference_encoding(self.files)).hexdigest()
         self.assert_issue("missing-license", "vendor/demo/LICENSE")
 
-    @unittest.skip("TP04 RED checkpoint: inventory verifier pending")
     def test_changed_byte_is_rejected(self) -> None:
         (self.root / "vendor/demo/src/data").write_bytes(b"ac\x00")
         self.assert_issue("digest-mismatch", "vendor/demo")
 
-    @unittest.skip("TP04 RED checkpoint: inventory verifier pending")
     def test_nested_and_test_only_roots_are_reported_without_top_level_vendor(self) -> None:
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
@@ -184,18 +172,15 @@ class VendorCoverageTests(unittest.TestCase):
                 self.assertEqual(tree.identity.files, tuple(sorted(files)))
                 self.assertEqual(tree.identity.digest, hashlib.sha256(reference_encoding(files)).hexdigest())
 
-    @unittest.skip("TP04 RED checkpoint: inventory verifier pending")
     def test_manifest_entry_without_tree_is_rejected(self) -> None:
         self.entry["path"] = "vendor/missing"
         self.entry["name"] = "missing"
         self.assert_issue("missing-tree", "vendor/missing")
 
-    @unittest.skip("TP04 RED checkpoint: inventory verifier pending")
     def test_extra_manifest_field_is_rejected(self) -> None:
         self.entry["approved"] = "true"
         self.assert_issue("invalid-entry", "vendor/demo")
 
-    @unittest.skip("TP04 RED checkpoint: inventory verifier pending")
     def test_manifest_path_must_match_canonical_root(self) -> None:
         self.entry["path"] = "tests/vendor/demo"
         self.assert_issue("invalid-entry", "tests/vendor/demo")
