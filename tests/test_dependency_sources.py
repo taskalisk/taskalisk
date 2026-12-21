@@ -12,7 +12,6 @@ import unittest
 CHECKER = Path(__file__).resolve().parents[1] / "scripts/check_dependency_sources.py"
 
 
-@unittest.skip("TP01 red checkpoint: dependency-source verifier pending")
 class DependencySources(unittest.TestCase):
     def setUp(self) -> None:
         self.scratch = tempfile.TemporaryDirectory()
