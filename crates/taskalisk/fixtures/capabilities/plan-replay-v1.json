@@ -1,0 +1,51 @@
+{
+  "bundle": "issue-dag-observations/1",
+  "format": "issue-dag/2",
+  "observations": {
+    "home_open_issues": {"value": ["example/tasks#1", "example/tasks#2"]},
+    "home_open_pull_requests": {"value": []},
+    "issues": {
+      "example/tasks#1": {
+        "value": {
+          "address": "example/tasks#1",
+          "author": {"login": "example", "type": "User"},
+          "author_association": "OWNER",
+          "body": {
+            "value": {
+              "editors": [{"login": "example", "type": "User"}],
+              "text": "```yaml\n.dag: issue-dag/2\n.id: example/tasks#1\n.kind: task\n.type: task\n.blocked_by: []\n```\n"
+            }
+          },
+          "pull_request": false,
+          "state": "open",
+          "state_reason": null
+        }
+      },
+      "example/tasks#2": {
+        "value": {
+          "address": "example/tasks#2",
+          "author": {"login": "example", "type": "User"},
+          "author_association": "OWNER",
+          "body": {
+            "value": {
+              "editors": [{"login": "example", "type": "User"}],
+              "text": "```yaml\n.dag: issue-dag/2\n.id: example/tasks#2\n.kind: task\n.type: task\n.blocked_by: [example/tasks#1]\n```\n"
+            }
+          },
+          "pull_request": false,
+          "state": "open",
+          "state_reason": null
+        }
+      }
+    },
+    "permissions": {"example/tasks": {"example": {"value": null}}}
+  },
+  "parameters": {
+    "capacities": {},
+    "home": "example/tasks",
+    "read_scope": {"owners": ["example"], "repositories": []},
+    "roots": [],
+    "trust": {"codeowners": false, "logins": [], "policy": "taskalisk/threat-model"}
+  },
+  "profile": "issue-dag-planning/2"
+}
