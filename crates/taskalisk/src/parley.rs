@@ -707,6 +707,11 @@ impl<'w> Run<'w> {
         self.sink_failed = true;
     }
 
+    /// A guarded operation must be able to record admission before starting.
+    pub(crate) const fn sinks_ready(&self) -> bool {
+        !self.sink_failed
+    }
+
     /// Replaces every declared secret's value in every string of `value`,
     /// as each line is scrubbed, and returns the JSON Pointer of each
     /// string it changed.

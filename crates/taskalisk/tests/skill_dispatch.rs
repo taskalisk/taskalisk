@@ -146,7 +146,6 @@ fn admitted(output: &Output, input: &str, status: i32) -> Vec<Value> {
 }
 
 #[test]
-#[ignore = "TD04 red checkpoint until guarded dispatch lands"]
 fn declared_install_creates_only_the_canonical_task_template() {
     let input = contract("=0.1.0", &["templates.install"]);
     let root = fixture(&input);
@@ -163,7 +162,6 @@ fn declared_install_creates_only_the_canonical_task_template() {
 }
 
 #[test]
-#[ignore = "TD04 red checkpoint until guarded dispatch lands"]
 fn installed_file_is_never_overwritten_on_an_admitted_conflict() {
     let input = contract("=0.1.0", &["templates.install"]);
     let root = fixture(&input);
@@ -180,7 +178,6 @@ fn installed_file_is_never_overwritten_on_an_admitted_conflict() {
 }
 
 #[test]
-#[ignore = "TD04 red checkpoint until guarded dispatch lands"]
 fn replay_only_contract_cannot_install_even_after_a_successful_standalone_check() {
     let input = contract("=0.1.0", &["plan.replay"]);
     let root = fixture(&input);
@@ -200,7 +197,6 @@ fn replay_only_contract_cannot_install_even_after_a_successful_standalone_check(
 }
 
 #[test]
-#[ignore = "TD04 red checkpoint until guarded dispatch lands"]
 fn replay_retains_the_plan_and_embeds_the_admitted_contract() {
     let input = contract("=0.1.0", &["templates.install", "plan.replay"]);
     let root = fixture(&input);
@@ -210,7 +206,6 @@ fn replay_retains_the_plan_and_embeds_the_admitted_contract() {
 }
 
 #[test]
-#[ignore = "TD04 red checkpoint until guarded dispatch lands"]
 fn malformed_bundle_does_not_reclassify_an_admitted_inferred_replay() {
     let input = contract("=0.1.0", &["plan.replay"]);
     let root = fixture(&input);
@@ -224,7 +219,6 @@ fn malformed_bundle_does_not_reclassify_an_admitted_inferred_replay() {
 }
 
 #[test]
-#[ignore = "TD04 red checkpoint until guarded dispatch lands"]
 fn install_only_contract_cannot_replay_an_inferred_plan() {
     let root = fixture(&contract("=0.1.0", &["templates.install"]));
     let result = refused(
@@ -236,7 +230,6 @@ fn install_only_contract_cannot_replay_an_inferred_plan() {
 }
 
 #[test]
-#[ignore = "TD04 red checkpoint until guarded dispatch lands"]
 fn direct_commands_and_live_planning_cannot_reuse_replay_permission() {
     let root = fixture(&contract("=0.1.0", &["plan.replay"]));
     for args in [
@@ -253,7 +246,6 @@ fn direct_commands_and_live_planning_cannot_reuse_replay_permission() {
 }
 
 #[test]
-#[ignore = "TD04 red checkpoint until guarded dispatch lands"]
 fn refusal_checks_the_entire_contract_before_mutation() {
     for (range, ids, exit) in [
         (">9.0.0", &["templates.install"][..], 2),
@@ -273,7 +265,6 @@ fn refusal_checks_the_entire_contract_before_mutation() {
 }
 
 #[test]
-#[ignore = "TD04 red checkpoint until guarded dispatch lands"]
 fn invalid_guard_syntax_never_starts_a_run() {
     let root = fixture(&contract("=0.1.0", &["plan.replay"]));
     for args in [
@@ -290,7 +281,6 @@ fn invalid_guard_syntax_never_starts_a_run() {
 }
 
 #[test]
-#[ignore = "TD04 red checkpoint until guarded dispatch lands"]
 fn contract_redaction_cannot_allow_an_unverifiable_mutation() {
     let root = fixture(&contract("=0.1.0", &["templates.install"]));
     let result = refused(
@@ -306,7 +296,6 @@ fn contract_redaction_cannot_allow_an_unverifiable_mutation() {
 }
 
 #[test]
-#[ignore = "TD04 red checkpoint until guarded dispatch lands"]
 fn catalog_install_vector_identifies_the_exact_file_to_inspect() {
     let dir = tempfile::tempdir().unwrap();
     let output = binary(dir.path())
@@ -328,7 +317,6 @@ fn catalog_install_vector_identifies_the_exact_file_to_inspect() {
 }
 
 #[test]
-#[ignore = "TD04 red checkpoint until guarded dispatch lands"]
 fn a_different_revision_does_not_declare_the_install_operation() {
     let mut document: Value =
         serde_json::from_str(&contract("=0.1.0", &["templates.install"])).unwrap();
@@ -345,7 +333,6 @@ fn a_different_revision_does_not_declare_the_install_operation() {
 }
 
 #[test]
-#[ignore = "TD04 red checkpoint until guarded dispatch lands"]
 fn malformed_contract_records_the_rejected_bytes_before_dispatch() {
     let root = fixture("{");
     let result = refused(root.path(), binary(root.path()).arg(FLAG).args(INSTALL), 5);
@@ -354,7 +341,6 @@ fn malformed_contract_records_the_rejected_bytes_before_dispatch() {
 }
 
 #[test]
-#[ignore = "TD04 red checkpoint until guarded dispatch lands"]
 fn unreadable_contract_prevents_receipt_creation_for_a_direct_command() {
     let root = fixture(&contract("=0.1.0", &["plan.replay"]));
     let result = refused(

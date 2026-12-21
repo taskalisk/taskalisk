@@ -16,6 +16,7 @@ For the operator procedure and a worked name-reuse example, see [Validate retire
 | Command | Reads | Writes beyond its receipt |
 | --- | --- | --- |
 | [`compat --contract FILE`](#skill-compatibility) | one local skill contract and embedded capability inventory | nothing, including disk receipts |
+| [`--skill-contract FILE templates install --to DIR`](#guarded-skill-operations) | one local skill contract and the embedded task template | a new `DIR/task.md` |
 | [`capabilities --json`](#capability-catalog) | embedded capability revisions, fixtures and SDL sources | nothing |
 | `plan` | the home default-branch commit and published `.taskalisk/scope.toml`, GitHub issues, edit history, pull requests, permissions, CODEOWNERS and local branches, or a saved bundle or evaluation record | the plan's build artifacts when the plan is `ok` (see *Build artifacts*); a bundle and record when capture is requested |
 | `edit` | the live inputs to `plan` | one child issue's `.blocked_by` |
@@ -56,7 +57,7 @@ Run `taskalisk capabilities --json` to discover supported skill operation revisi
 
 If redaction would change the catalog or its description, Taskalisk withholds that output and exits with status 2. This also applies to the catalog description in global help. The error code is the first identifier that redaction leaves intact in this order, `catalog.redaction_required`, `output.masked`, `1.1`, `2.2`, `3.3`, `4.4`. Treat each as a refusal to emit the catalog. Run discovery offline in an environment without GitHub credentials.
 
-The initial catalog implements `plan.replay@1`, which describes `plan --offline --from-bundle FILE`. A consumer selects a pair using exact equality of `id` and `version`. Each entry states deprecation, remediation and the supported operation. The runtime lookup returns no match for an absent ID or revision. Standalone compatibility evaluation is available. Contract-bearing operational dispatch remains proposed in [RFC-0021](../../rfc/0021-skill-contracts.md).
+The catalog lists `plan.replay@1` and `templates.install@1`. Each entry states deprecation, remediation and the supported operation. A consumer selects a pair using exact equality of `id` and `version`. The runtime lookup returns no match for an absent ID or revision. See [guarded skill operations](#guarded-skill-operations) for each operation’s required arguments and effects.
 
 The catalog carries `catalog_version`, `binary_version` and `binary_schema_digest`. The digest identifies the exact SDL inputs bundled into the binary. Compute the SHA-256 of `taskalisk.graphql` and `capabilities.graphql` separately, render the two lower-case hexadecimal digests as `taskalisk.graphql:DIGEST\ncapabilities.graphql:DIGEST\n` in that order, and hash those UTF-8 bytes. The pair lookup depends only on the explicitly implemented revisions.
 
@@ -102,6 +103,18 @@ _Table 1. Compatibility decision table. Interpret the complete result with its p
 The command emits a `parley.error` diagnostic on stderr for nonzero decisions. The `deprecated` result gives the supported pair's remediation while still exiting 0. `compat --help` and `compat --schema` publish the command, its result schema, the standalone input schema and the error schema. A sink failure exits 6 and may leave output incomplete. A declared secret that would alter a result leads to an indeterminate check, with unavailable identity fields null, or missing output if an intact receipt cannot be emitted. Interpret missing, truncated or inconsistent output as indeterminate regardless of process exit.
 
 The decision establishes only declared compatibility. Operational results have their own authority, effects and success criteria.
+
+### Guarded skill operations
+
+Supply `--skill-contract FILE` or `--skill-contract=FILE` exactly once on the operation itself. Taskalisk resolves the operation and reads the contract once. It checks the binary range, every requested revision and the declaration of the exact pair for this operation before it starts a run. A successful standalone `compat` check cannot substitute for this check. Compatibility grants no additional authority.
+
+For `plan.replay@1`, run `taskalisk --skill-contract contract.json plan --offline --from-bundle bundle.json`. The ordinary parser can also infer `plan` from `--from-bundle`. The operation retains the usual plan results, build artifacts and exit status.
+
+For `templates.install@1`, choose an existing writable directory and run `taskalisk --skill-contract contract.json templates install --to DIR` with that directory in place of `DIR`. This guarded operation exclusively creates `task.md` from the embedded [canonical template](../../../skills/taskalisk/templates/issue/task.md), leaving `OWNER/REPO#NEW` intact. The catalog’s `canonical-task-template` fixture encodes the destination directory, expected filename and SHA-256 in the `bundle_json` string. Use a fresh working directory for the fixture’s `.` destination. Compare the installed bytes with the fixture digest. The expected frontier and edge lists are empty because installation produces no plan.
+
+On refusal, read the single `parley.compat` result with the [compatibility exit table](#skill-compatibility). No operation starts and no disk receipt is created. The `missing` list includes any required pair the contract omitted, as well as unsupported declarations. An operation outside this catalog fails the capability check even when all declared pairs exist. Its `missing` list can be empty. Invalid guarded arguments exit 5. Treat absent or incomplete output as indeterminate.
+
+On admission, read the ordinary bootstrap and `parley.end` status. In the named disk receipt, find the `receipt.step` containing `detail.operation` and `detail.compat`. The latter has the `parley.compat` 1.0.0 shape, the operation’s run ID and the digest of the exact contract bytes. This decision remains compatible if a later domain failure exits 2, for example an invalid replay bundle. A successful install records a second step with the installed byte count and digest. A failed install reports `templates.install_failed`. An existing file is preserved. If a write failed after creation, inspect the possibly partial file before retrying in a fresh directory.
 
 ### Executor preflight
 
@@ -832,6 +845,7 @@ The ordinary run protocol follows this exit table. Standalone `compat` uses [its
 | `frontmatter.invalid` | an issue in the closure has invalid frontmatter | false |
 | `issue.not_found` | a reference resolves to nothing, for the cause the core recorded; `detail.rule` is `D11`, `D12` or `D13` | false |
 | `bundle.capture_failed` | `--capture-bundle` could not write the bundle or its record | false |
+| `templates.install_failed` | the new `task.md` file could not be created, written or synchronized | false |
 | `artifact.unwritable` | an `ok` plan could not write one of its build artifacts beside its receipt; `detail.kind` and `detail.path` name it, and the run exits 4 (see *Build artifacts*) | false |
 | `bundle.unreadable`, `bundle.invalid` | the `--from-bundle` file cannot be read or is over 64 MiB, or is not a supported observation bundle (`detail.at`, `detail.problem`) | false |
 | `dag.unreadable`, `dag.invalid` | the graph cannot be read, exceeds 64 MiB, or has unsupported or inconsistent graph data. Use `taskalisk.dag` 1.0.0 with references of at most 256 bytes | false |
