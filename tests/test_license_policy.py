@@ -1,5 +1,9 @@
 """TP03: exercise the proposed policy and SPDX expression assessment."""
+import json
 from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import unittest
 
 from scripts.check_license_policy import Assessment, Policy, assess, compare_registry_config, read_policy
@@ -99,6 +103,68 @@ class LicensePolicy(unittest.TestCase):
                 outcome = assess(EXPECTED_POLICY, expression, frozenset({"MIT"}))
                 self.assertEqual((outcome.registry, outcome.vendor), ("unestablished", "unestablished"))
                 self.assertIn(outcome.reason, {"unsupported-expression", "unsupported-identifier"})
+
+    @unittest.expectedFailure
+    def test_candidate_policy_cannot_define_supported_identifiers(self) -> None:
+        # RFC-0022, TP03: the supported subset is independent of policy input.
+        candidate = Policy(frozenset({"made-up-identifier"}), "0.22.3")
+        self.assertEqual(assess(candidate, "made-up-identifier"),
+                         Assessment("unestablished", "unestablished", "unsupported-identifier"))
+
+    @unittest.expectedFailure
+    def test_cli_refuses_unknown_identifier_in_candidate_policy(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            policy_file = Path(temporary) / "policy.json"
+            config_file = Path(temporary) / "config.toml"
+            policy_file.write_text(
+                '{"allowed":["made-up-identifier"],"cargo_deny_version":"0.22.3"}',
+                encoding="utf-8",
+            )
+            config_file.write_text('[licenses]\nallow = [\n    "made-up-identifier",\n]\n',
+                                   encoding="utf-8")
+            result = subprocess.run([
+                sys.executable, str(ROOT / "scripts/check_license_policy.py"),
+                "--policy", str(policy_file), "--registry-config", str(config_file),
+                "--expression", "made-up-identifier",
+            ], cwd=ROOT, capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertEqual(json.loads(result.stdout)["status"], 2)
+
+    @unittest.expectedFailure
+    def test_recognized_identifiers_can_change_policy_membership(self) -> None:
+        candidate = Policy(frozenset({"GPL-3.0-only"}), "0.22.3")
+        self.assertEqual(assess(candidate, "GPL-3.0-only"),
+                         Assessment("accepted", "accepted", "accepted", ("GPL-3.0-only",)))
+        self.assertEqual(assess(candidate, "MIT"),
+                         Assessment("rejected", "rejected", "disallowed-license", ("MIT",)))
+
+    @unittest.expectedFailure
+    def test_trailing_file_separator_remains_unestablished(self) -> None:
+        self.assertEqual(assess(EXPECTED_POLICY, "MIT\x1c"),
+                         Assessment("unestablished", "unestablished", "unsupported-expression"))
+
+    @unittest.expectedFailure
+    def test_embedded_file_separator_remains_unestablished(self) -> None:
+        self.assertEqual(assess(EXPECTED_POLICY, "(MIT\x1c)"),
+                         Assessment("unestablished", "unestablished", "unsupported-expression"))
+
+    @unittest.expectedFailure
+    def test_cli_refuses_file_separator_in_expression(self) -> None:
+        for expression in ("MIT\x1c", "(MIT\x1c)"):
+            with self.subTest(expression=expression):
+                result = subprocess.run([
+                    sys.executable, str(ROOT / "scripts/check_license_policy.py"),
+                    "--expression", expression,
+                ], cwd=ROOT, capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                report = json.loads(result.stdout)
+                self.assertEqual(report["status"], 2)
+                self.assertEqual(report["assessment"]["registry"], "unestablished")
+                self.assertEqual(report["assessment"]["vendor"], "unestablished")
+
+    def test_space_and_tab_padding_is_supported(self) -> None:
+        self.assertEqual(assess(EXPECTED_POLICY, " \t(MIT\t) "),
+                         Assessment("accepted", "accepted", "accepted", ("MIT",)))
 
     def test_expansion_is_bounded(self) -> None:
         # Reject an overlong token sequence before expanding alternatives.
