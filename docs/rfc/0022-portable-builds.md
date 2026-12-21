@@ -80,6 +80,22 @@ Registry and vendor checks MUST consume equivalent policy.
 - **Negative control** — Introduce one divergent identifier and fail
 - **Evidence** — Policy differential
 
+The development-only [policy comparison](../../scripts/check_license_policy.py) reads the proposed [seven-ID policy](../../scripts/policy/tp03-licenses.json) and compares its complete generated representation with the scoped [cargo-deny configuration](../../scripts/policy/tp03-cargo-deny.toml). The exact representation comparison also detects changes such as per-crate exceptions. It does not install a repository-wide deny configuration. Run the following commands from the repository root.
+
+```bash
+python3 scripts/check_license_policy.py
+python3 scripts/check_license_policy.py --expression 'MIT OR GPL-3.0-only' --select MIT
+python3 -m unittest discover -s tests -p test_license_policy.py
+```
+
+_Listing 1. Runnable policy and selected-alternative controls. The test suite also changes one registry identifier and requires a drift finding._
+
+The report uses exit 0 for equivalent policy with an accepted expression if supplied, 1 for configuration drift or a rejected chosen license, and 2 for an unestablished expression or invalid input. The registry field projects whether any complete supported alternative meets the proposed set. The vendor field requires an explicit complete selection for OR and accounts for every AND operand. Selection uses repeated `--select` arguments, each naming one license ID. Parentheses and AND precedence follow SPDX expression structure. The supported identifiers are the seven proposed IDs plus explicitly recognized, unapproved IDs from the locked-graph and GPL controls. Unknown identifiers, exceptions (`WITH`), `LicenseRef`, legacy slash syntax, `+` and malformed expressions remain unestablished. A complete generated config comparison is evidence of equal policy inputs. A separate pinned registry-tool differential establishes how the registry tool actually evaluates them.
+
+The candidate config pins cargo-deny 0.22.3 through the JSON policy. Verify `cargo-deny --version` before applying the config to a locally resolved fixture or a locked metadata snapshot. Use `cargo-deny --frozen --config scripts/policy/tp03-cargo-deny.toml --format json check licenses` against a locally available locked graph. Compare the license-summary error count and exit status with the projection. Retain the exact metadata, policy and tool identities. Fresh offline fixtures with MIT, a mandatory Unicode-3.0 identifier, permitted OR alternatives, AND and a single divergent registry identifier exercise both outcomes. Unsupported vendor expressions may be accepted by the registry tool, so retain those as unresolved differential cases.
+
+On the RC-3 baseline, a captured registry metadata graph matched all 169 registry package identities and license expressions observed from the locked manifests. cargo-deny 0.22.3 rejected 20 packages: 18 with standalone Unicode-3.0, `unicode-ident` requiring Unicode-3.0 in a conjunction, and `webpki-roots` requiring CDLA-Permissive-2.0. The projection identified the same 20 package/version pairs. Three expressions using `WITH` and one legacy slash expression remain unestablished under the vendor subset, including where the registry accepts an alternative. This snapshot does not establish fresh target-specific resolution, npm licensing, source archive identity or approval. The proposed policy requires a separate decision on these dependencies before enforcement.
+
 ### TP04 · Verify vendor inventory
 
 Every vendor file MUST be accounted for by a validated entry and tree identity.
