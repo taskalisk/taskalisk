@@ -37,7 +37,6 @@ def declared_roots() -> tuple[str, ...]:
     return tuple(module.SKILLS)
 
 
-@unittest.skip("Red checkpoint for taskalisk/taskalisk#612: inventory document pending")
 class SkillInventoryTest(unittest.TestCase):
     def assert_shipped_roots(self, inventory: str, tracked: set[str]) -> None:
         """TD01: the inventory accounts for every tracked first-party root."""
