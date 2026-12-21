@@ -130,6 +130,18 @@ A vendor change MUST have current authorized external approval.
 - **Negative control** — Edit tree and digest without fresh review and block
 - **Evidence** — Review observation
 
+Run the [review controls](../../tests/test_vendor_approval.py) from the repository root. Each test creates a fresh vendor tree. The fixture keeps the reviewed digest fixed while the negative control edits one byte and updates the manifest digest. TP04 still confirms coverage, but the [review observer](../../scripts/check_vendor_approval.py) reports `subject-changed` instead of `approved`.
+
+```bash
+python3 -B -m unittest discover -s tests -p test_vendor_approval.py -v
+```
+
+_Listing 3. Reproduce the TP05 observations. Exit status 0 means the controls observed the expected outcomes._
+
+Supply a stable checkout, a decoded v1 manifest, the exact TP03 policy bytes and license selections keyed by package name. Supply `ProtectedState` independently from a trusted source for this change. It must identify the verified merge base, current head, author, current code owners for the affected paths and latest decision for each review reference. The observer treats `approval_ref` as an opaque key. An independent owner’s active approval must match the head, all entry fields, the policy digest and the selected license alternative. Check every returned observation. A repository-level failure at `.` leaves the whole inventory unverified.
+
+The fixture models protected state with synthetic account IDs. It does not authenticate a forge, verify Git history, establish upstream provenance or grant approval for any repository dependency. Those observations remain open. No enforcement or release decision consumes this result.
+
 ### TP06 · Exercise required checks
 
 CI MUST detect missing tooling, incomplete review inputs and forbidden runtime tools.
