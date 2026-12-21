@@ -236,7 +236,6 @@ fn every_row_of_the_run_line_table_carries_a_claim() {
 }
 
 #[test]
-#[ignore = "TD03 checkpoint for #614 before splitting standalone guidance"]
 fn standalone_compat_is_outside_the_ordinary_run_table() {
     let rows = shape_table("| Command | Result lines |");
     assert!(rows.iter().all(|row| !row.contains("compat --contract")));
@@ -252,7 +251,7 @@ fn standalone_compat_is_outside_the_ordinary_run_table() {
 #[test]
 fn every_row_of_the_result_lines_table_carries_a_claim() {
     let rows = shape_table("| Command | Result lines |");
-    assert_eq!(rows.len(), 23, "the result-lines table: {rows:#?}");
+    assert_eq!(rows.len(), 22, "the result-lines table: {rows:#?}");
     let unmarked: Vec<&String> = rows
         .iter()
         .filter(|row| {

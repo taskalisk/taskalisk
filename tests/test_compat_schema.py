@@ -36,7 +36,6 @@ RECEIPT: dict[str, object] = {
 }
 
 
-@unittest.skip("TD03 red regression pending the compatible receipt schema generation step")
 class CompatSchemaTest(unittest.TestCase):
     def setUp(self) -> None:
         self.schema: object = json.loads(SCHEMA.read_text(encoding="utf-8"))
@@ -46,15 +45,22 @@ class CompatSchemaTest(unittest.TestCase):
     def test_each_observation_requires_its_declared_type_or_null(self) -> None:
         for field, sample in OBSERVATIONS.items():
             with self.subTest(field=field):
-                unknown = parley_emit.check_record({**RECEIPT, field: None}, self.schema)
+                unknown = parley_emit.check_record(
+                    {**RECEIPT, field: None}, self.schema
+                )
                 self.assertTrue(unknown.ok, unknown.errors)
                 omitted = {key: value for key, value in RECEIPT.items() if key != field}
-                self.assertEqual(parley_emit.check_record(omitted, self.schema).pointers, [f"/{field}"])
+                self.assertEqual(
+                    parley_emit.check_record(omitted, self.schema).pointers,
+                    [f"/{field}"],
+                )
             for wrong in (1, 1.5, "true", False, {}, []):
                 if type(wrong) is type(sample):
                     continue
                 with self.subTest(field=field, wrong=wrong):
-                    result = parley_emit.check_record({**RECEIPT, field: wrong}, self.schema)
+                    result = parley_emit.check_record(
+                        {**RECEIPT, field: wrong}, self.schema
+                    )
                     self.assertEqual(result.pointers, [f"/{field}"])
 
     def test_each_pair_array_checks_every_item_against_capability_pair(self) -> None:
@@ -80,5 +86,7 @@ class CompatSchemaTest(unittest.TestCase):
         for field in ("contract_digest", "binary_schema_digest"):
             for wrong in ("a" * 63, "b" * 65, "A" * 64, "g" * 64):
                 with self.subTest(field=field, wrong=wrong):
-                    result = parley_emit.check_record({**RECEIPT, field: wrong}, self.schema)
+                    result = parley_emit.check_record(
+                        {**RECEIPT, field: wrong}, self.schema
+                    )
                     self.assertEqual(result.pointers, [f"/{field}"])

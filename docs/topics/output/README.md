@@ -68,11 +68,14 @@ For developers, the [SDL](../../../crates/taskalisk/schemas/capabilities.graphql
 set -euo pipefail
 "${WESLEY_03_BIN:?select Wesley 0.3.0-alpha.4}" schema lower --schema crates/taskalisk/schemas/capabilities.graphql --json | wesley-parley-vous json-schema --out crates/taskalisk/generated/capabilities
 "${WESLEY_03_BIN:?select Wesley 0.3.0-alpha.4}" schema lower --schema crates/taskalisk/schemas/capabilities.graphql --json | wesley-parley-vous rust --out crates/taskalisk/generated/capabilities/messages.rs
+python3 scripts/refine_compat_schema.py
 cp crates/taskalisk/generated/capabilities/taskalisk.capabilities.schema.json skills/taskalisk/schemas/taskalisk.capabilities.schema.json
 cp crates/taskalisk/generated/capabilities/parley.compat.schema.json skills/taskalisk/schemas/parley.compat.schema.json
 ```
 
-_Listing 1. Regenerate the packaged schema and Rust types and synchronize the skill's schema copy._
+_Listing 1. Regenerate the schemas and Rust types, refine the compatibility receipt and synchronize the skill’s schema copies._
+
+Wesley Parley-vous 0.1.0-alpha.2 emits the SDL’s required `NullableJson!` fields as unconstrained JSON. The [receipt generation step](../../../scripts/refine_compat_schema.py) adds typed null alternatives only to `parley.compat`. It reuses the generated skill contract’s `CapabilityPair` item schema and the catalog’s digest pattern. Run it after Wesley generation and before copying the schemas so the binary and skill publish identical constraints.
 
 The installed executable embeds the catalog, its fixture and its schema. Generation is a development step, and each emitted result can be validated against the published schema independently of the generator.
 
@@ -94,7 +97,7 @@ The [input schema](../../../crates/taskalisk/generated/capabilities/taskalisk.sk
 
 _Table 1. Compatibility decision table. Interpret the complete result with its process exit status._
 
-`compatible` is true in both zero-exit results. `skill`, `skill_version`, `binary_version`, `required_range` and `remediation` are strings or null. Both checks are booleans or null when unknown. `missing` and `deprecated_pairs` contain arrays of `{id, version}` pairs sorted by ID then revision, or null when the checks were not performed. `contract_digest` is a lowercase SHA-256 hex string over the exact bytes read, or null when unavailable. `binary_schema_digest` uses the catalog's digest derivation. Remediation is null on `compatible` and actionable text otherwise. The generated schema uses required JSON values for nullable fields because the pinned Wesley Parley-vous generator supports optional omitted fields and arbitrary JSON values but cannot express required typed nullable unions. The binary enforces these field types.
+`compatible` is true in both zero-exit results. `skill`, `skill_version`, `binary_version`, `required_range` and `remediation` are strings or null. Both checks are booleans or null when unknown. `missing` and `deprecated_pairs` contain arrays of `{id, version}` pairs sorted by ID then revision, or null when the checks were not performed. `contract_digest` is a lowercase SHA-256 hex string over the exact bytes read, or null when unavailable. `binary_schema_digest` uses the catalog's digest derivation. Remediation is null on `compatible` and actionable text otherwise. The receipt schema requires every field, including those whose value is null. Each pair must contain exactly `id` and `version`, with a capability identifier and a positive integer revision.
 
 The command emits a `parley.error` diagnostic on stderr for nonzero decisions. The `deprecated` result gives the supported pair's remediation while still exiting 0. `compat --help` and `compat --schema` publish the command, its result schema, the standalone input schema and the error schema. A sink failure exits 6 and may leave output incomplete. A declared secret that would alter a result leads to an indeterminate check, with unavailable identity fields null, or missing output if an intact receipt cannot be emitted. Interpret missing, truncated or inconsistent output as indeterminate regardless of process exit.
 

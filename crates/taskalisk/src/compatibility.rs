@@ -144,7 +144,16 @@ fn refuse(receipt: &mut CompatReceipt, status: Status, remediation: &str) -> u8 
 }
 
 fn open_contract(path: &Path) -> std::io::Result<File> {
-    File::open(path)
+    let mut options = File::options();
+    options.read(true);
+    // A path checked as a regular file can point to a FIFO by open time.
+    // Avoid waiting for a writer before we can inspect the opened handle.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.custom_flags(rustix::fs::OFlags::NONBLOCK.bits().cast_signed());
+    }
+    options.open(path)
 }
 
 fn read_contract(path: &Path) -> std::io::Result<Vec<u8>> {
@@ -403,7 +412,6 @@ mod tests {
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
-    #[ignore = "TD03 checkpoint for #614 before nonblocking open"]
     fn contract_open_cannot_wait_for_a_fifo_writer() {
         let input = tempfile::NamedTempFile::new().unwrap();
         let file = open_contract(input.path()).unwrap();

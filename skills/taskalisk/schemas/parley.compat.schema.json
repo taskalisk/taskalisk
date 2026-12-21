@@ -53,37 +53,119 @@
       "type": "boolean"
     },
     "skill": {
-      "description": "Skill identifier string or null."
+      "description": "Skill identifier string or null.",
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "skill_version": {
-      "description": "Stable skill version string or null."
+      "description": "Stable skill version string or null.",
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "binary_version": {
-      "description": "Stable binary version string or null."
+      "description": "Stable binary version string or null.",
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "required_range": {
-      "description": "Original range string or null."
+      "description": "Original range string or null.",
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "version_ok": {
-      "description": "Boolean comparison result or null when unknown."
+      "description": "Boolean comparison result or null when unknown.",
+      "type": [
+        "boolean",
+        "null"
+      ]
     },
     "capabilities_ok": {
-      "description": "Boolean comparison result or null when unknown."
+      "description": "Boolean comparison result or null when unknown.",
+      "type": [
+        "boolean",
+        "null"
+      ]
     },
     "missing": {
-      "description": "Sorted array of CapabilityPair values or null when unknown."
+      "description": "Sorted array of CapabilityPair values or null when unknown.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "version"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9.-]*$"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
     },
     "deprecated_pairs": {
-      "description": "Sorted array of CapabilityPair values or null when unknown."
+      "description": "Sorted array of CapabilityPair values or null when unknown.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "version"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9.-]*$"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
     },
     "contract_digest": {
-      "description": "SHA-256 lower-case hex digest of exact contract bytes or null."
+      "description": "SHA-256 lower-case hex digest of exact contract bytes or null.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{64}$"
     },
     "binary_schema_digest": {
-      "description": "SHA-256 lower-case hex digest of binary SDL manifest or null."
+      "description": "SHA-256 lower-case hex digest of binary SDL manifest or null.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{64}$"
     },
     "remediation": {
-      "description": "Actionable remediation string or null for compatible."
+      "description": "Actionable remediation string or null for compatible.",
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "_schema": {
       "type": "object",
