@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class PublishedInputs(unittest.TestCase):
     @unittest.skip("TD06 red checkpoint: versionless local dependencies prevent Cargo packaging")
-    def test_exact_packaged_inputs_install_and_refuse_missing_index(self):
+    def test_exact_packaged_inputs_install_and_refuse_missing_index(self) -> None:
         destination = Path(os.environ["TASKALISK_PACKAGE_TEST_DIR"]).resolve()
         result = subprocess.run(
             [sys.executable, str(ROOT / "scripts/build_source_packages.py"),
