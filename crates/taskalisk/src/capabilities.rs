@@ -109,8 +109,25 @@ fn intact(run: &mut Run<'_>, record: &Value) -> bool {
     if run.redact(&mut payload).is_empty() {
         return true;
     }
-    run.error(
+    // Preserve the error schema even when scrubbing would rewrite the code.
+    // One of the four declared values overlaps the preferred alphabetic
+    // code. Each other value can cover at most one numeric alias because a
+    // lone dot would have prevented opening the .parley receipt directory.
+    let Some(code) = [
         "catalog.redaction_required",
+        "output.masked",
+        "1.1",
+        "2.2",
+        "3.3",
+        "4.4",
+    ]
+    .into_iter()
+    .find(|candidate| !run.contains_declared_secret(candidate)) else {
+        run.sink_failed();
+        return false;
+    };
+    run.error(
+        code,
         "output redaction would alter the capability catalog or its description",
         Some("run offline in an environment without GitHub credentials"),
         Some(false),
@@ -119,7 +136,10 @@ fn intact(run: &mut Run<'_>, record: &Value) -> bool {
     false
 }
 
-pub(crate) fn describe(run: &mut Run<'_>, errors: bool) {
+type Description = (Value, (&'static str, &'static str));
+
+/// Check every catalog line before global help writes any descriptions.
+pub(crate) fn descriptions(run: &mut Run<'_>, errors: bool) -> Option<Vec<Description>> {
     let descriptions = [
         (RESULT, RESULT_SCHEMA),
         (
@@ -144,11 +164,10 @@ pub(crate) fn describe(run: &mut Run<'_>, errors: bool) {
             schemas::SCHEMA,
         ));
     }
-    if lines.iter().all(|(line, _)| intact(run, line)) {
-        for (line, schema) in lines {
-            run.describe(line, schema);
-        }
-    }
+    lines
+        .iter()
+        .all(|(line, _)| intact(run, line))
+        .then_some(lines)
 }
 
 fn usage(problem: String) -> StartupFailure {
@@ -221,7 +240,11 @@ pub(crate) fn main(
         }
     };
     if help {
-        describe(&mut run, true);
+        if let Some(lines) = descriptions(&mut run, true) {
+            for (line, schema) in lines {
+                run.describe(line, schema);
+            }
+        }
     } else {
         let line = result();
         if intact(&mut run, &line) {

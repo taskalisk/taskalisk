@@ -53,7 +53,7 @@ remain available for readers of old receipts.
 
 Run `taskalisk capabilities --json` to discover supported skill operation revisions offline. The working directory must allow Parley to create its receipt without making it stageable by Git. The receipt path must also pass the declared secret checks. The Parley result uses [`taskalisk.capabilities` 1.0.0](../../../crates/taskalisk/generated/capabilities/taskalisk.capabilities.schema.json). The usual bootstrap and end lines bracket the result. `taskalisk capabilities --help` emits its schema, and `--human` lists the supported pairs and their operation names.
 
-If redaction would change the catalog or its description, Taskalisk withholds that output and reports `catalog.redaction_required` with exit 2. This applies to the catalog description in global help too. Run discovery offline in an environment without GitHub credentials.
+If redaction would change the catalog or its description, Taskalisk withholds that output and exits with status 2. This also applies to the catalog description in global help. The error code is the first identifier that redaction leaves intact in this order, `catalog.redaction_required`, `output.masked`, `1.1`, `2.2`, `3.3`, `4.4`. Treat each as a refusal to emit the catalog. Run discovery offline in an environment without GitHub credentials.
 
 The initial catalog implements `plan.replay@1`, which describes `plan --offline --from-bundle FILE`. A consumer selects a pair using exact equality of `id` and `version`. Each entry states deprecation, remediation and the supported operation. The runtime lookup returns no match for an absent ID or revision. Compatibility evaluation and contract-bearing dispatch remain proposed in [RFC-0021](../../rfc/0021-skill-contracts.md).
 

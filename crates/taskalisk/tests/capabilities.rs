@@ -133,25 +133,37 @@ fn refuses_altered_output(args: &[&str], placeholder: &str) {
 }
 
 #[test]
-#[ignore = "TD02 diagnostic format checkpoint"]
 fn refusal_code_remains_valid_when_its_own_text_would_be_redacted() {
-    for (args, secret) in [
-        (vec!["capabilities", "--help"], "catalog"),
-        (vec!["capabilities", "--json"], "catalog.redaction_required"),
+    for (args, secret, second, code) in [
+        (
+            vec!["capabilities", "--help"],
+            "catalog",
+            "plan.replay",
+            "output.masked",
+        ),
+        (
+            vec!["capabilities", "--json"],
+            "catalog.redaction_required",
+            "plan.replay",
+            "output.masked",
+        ),
+        (vec!["--help"], "catalog", "output.masked", "3.3"),
     ] {
         let tmp = tempfile::tempdir().expect("temporary working directory");
         let output = Command::new(env!("CARGO_BIN_EXE_taskalisk"))
             .current_dir(tmp.path())
             .env_clear()
             .env("GH_TOKEN", secret)
-            .env("GITHUB_TOKEN", "plan.replay")
+            .env("GITHUB_TOKEN", second)
+            .env("GH_ENTERPRISE_TOKEN", "1.1")
+            .env("GITHUB_ENTERPRISE_TOKEN", "2.2")
             .args(args)
             .output()
             .expect("catalog invocation");
         assert_eq!(output.status.code(), Some(2));
         validate(&output.stderr);
         let error: Value = serde_json::from_slice(&output.stderr).expect("one error record");
-        assert_eq!(error["code"], "output.masked");
+        assert_eq!(error["code"], code);
         assert!(!String::from_utf8_lossy(&output.stderr).contains(secret));
         let dir = tmp.path().join(".parley/receipts");
         let receipt = fs::read_dir(dir).unwrap().next().unwrap().unwrap().path();
