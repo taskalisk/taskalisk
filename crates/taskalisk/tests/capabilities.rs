@@ -133,6 +133,40 @@ fn refuses_altered_output(args: &[&str], placeholder: &str) {
 }
 
 #[test]
+#[ignore = "TD02 diagnostic format checkpoint"]
+fn refusal_code_remains_valid_when_its_own_text_would_be_redacted() {
+    for (args, secret) in [
+        (vec!["capabilities", "--help"], "catalog"),
+        (vec!["capabilities", "--json"], "catalog.redaction_required"),
+    ] {
+        let tmp = tempfile::tempdir().expect("temporary working directory");
+        let output = Command::new(env!("CARGO_BIN_EXE_taskalisk"))
+            .current_dir(tmp.path())
+            .env_clear()
+            .env("GH_TOKEN", secret)
+            .env("GITHUB_TOKEN", "plan.replay")
+            .args(args)
+            .output()
+            .expect("catalog invocation");
+        assert_eq!(output.status.code(), Some(2));
+        validate(&output.stderr);
+        let error: Value = serde_json::from_slice(&output.stderr).expect("one error record");
+        assert_eq!(error["code"], "output.masked");
+        assert!(!String::from_utf8_lossy(&output.stderr).contains(secret));
+        let dir = tmp.path().join(".parley/receipts");
+        let receipt = fs::read_dir(dir).unwrap().next().unwrap().unwrap().path();
+        let contents = fs::read(receipt).unwrap();
+        validate(&contents);
+        assert!(
+            std::str::from_utf8(&contents)
+                .unwrap()
+                .lines()
+                .any(|s| serde_json::from_str::<Value>(s).unwrap() == error)
+        );
+    }
+}
+
+#[test]
 fn refuse_redacted_catalog_id() {
     refuses_altered_output(&["capabilities", "--json"], "plan.replay");
 }
