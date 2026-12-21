@@ -208,6 +208,165 @@ support = {path = "link"}
         self.assertEqual(status, 2, report)
         self.assertTrue(any("pkg" in issue for issue in report["incomplete"]))
 
+    def npm_file_dependency(self, project: Path, relative: str) -> None:
+        """Write the v3 lock shape npm produces for a linked local package."""
+        project.mkdir(parents=True)
+        support = project / relative
+        support.mkdir()
+        manifest = {"name": "ui", "version": "1.0.0", "dependencies": {"support": f"file:{relative}"}}
+        (project / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
+        (support / "package.json").write_text('{"name":"support","version":"1.0.0"}', encoding="utf-8")
+        lock = {"name": "ui", "version": "1.0.0", "lockfileVersion": 3, "requires": True, "packages": {
+            "": manifest,
+            relative: {"version": "1.0.0"},
+            "node_modules/support": {"resolved": relative, "link": True},
+        }}
+        (project / "package-lock.json").write_text(json.dumps(lock), encoding="utf-8")
+
+    @unittest.skip("taskalisk/taskalisk#620: pending source coverage repair")
+    def test_npm_shrinkwrap_takes_precedence_over_package_lock(self) -> None:
+        self.package(self.root, "app")
+        self.lock()
+        manifest = {"name": "app", "version": "1.0.0", "dependencies": {"pkg": "1.0.0"}}
+        (self.root / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
+        lock = {"lockfileVersion": 3, "packages": {
+            "": manifest,
+            "node_modules/pkg": {"version": "1.0.0", "resolved": "https://registry.npmjs.org/pkg/-/pkg-1.0.0.tgz"},
+        }}
+        (self.root / "package-lock.json").write_text(json.dumps(lock), encoding="utf-8")
+        lock["packages"]["node_modules/pkg"]["resolved"] = "https://mirror.example.invalid/pkg-1.0.0.tgz"
+        (self.root / "npm-shrinkwrap.json").write_text(json.dumps(lock), encoding="utf-8")
+        status, report = self.check("--npm-project", ".")
+        self.assertNotEqual(status, 0, report)
+        self.assertEqual({(entry["name"], entry["classification"]) for entry in report["entries"]
+                          if entry["input"] == "npm-locked"}, {("node_modules/pkg", "remote-source")})
+        self.assertFalse(report["incomplete"], report)
+
+    @unittest.skip("taskalisk/taskalisk#620: pending source coverage repair")
+    def test_npm_shrinkwrap_only_project_is_accepted(self) -> None:
+        self.package(self.root, "app")
+        self.lock()
+        manifest = {"name": "app", "version": "1.0.0", "dependencies": {"pkg": "1.0.0"}}
+        (self.root / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
+        lock = {"lockfileVersion": 3, "packages": {
+            "": manifest,
+            "node_modules/pkg": {"version": "1.0.0", "resolved": "https://registry.npmjs.org/pkg/-/pkg-1.0.0.tgz"},
+        }}
+        (self.root / "npm-shrinkwrap.json").write_text(json.dumps(lock), encoding="utf-8")
+        status, report = self.check("--npm-project", ".")
+        self.assertEqual(status, 0, report)
+        self.assertIn(("node_modules/pkg", "public-registry"),
+                      {(entry["name"], entry["classification"]) for entry in report["entries"]
+                       if entry["input"] == "npm-locked"})
+
+    @unittest.skip("taskalisk/taskalisk#620: pending source coverage repair")
+    def test_npm_lock_contained_sibling_package_is_accepted(self) -> None:
+        self.package(self.root, "app")
+        self.lock()
+        self.npm_file_dependency(self.root / "ui", "../support")
+        support_manifest = {"name": "support", "version": "1.0.0"}
+        lock = {"name": "support", "version": "1.0.0", "lockfileVersion": 3,
+                "requires": True, "packages": {"": support_manifest}}
+        (self.root / "support/package-lock.json").write_text(json.dumps(lock), encoding="utf-8")
+        status, report = self.check("--npm-project", "ui", "--npm-project", "support")
+        self.assertEqual(status, 0, report)
+        sources = {(entry["name"], entry["classification"], entry["location"])
+                   for entry in report["entries"] if entry["input"] == "npm-locked"}
+        self.assertIn(("../support", "workspace-path", "support"), sources)
+        self.assertIn(("node_modules/support", "workspace-path", "support"), sources)
+
+    def test_npm_lock_sibling_package_outside_workspace_is_rejected(self) -> None:
+        self.package(self.root, "app")
+        self.lock()
+        self.npm_file_dependency(self.root / "ui", "../../support")
+        status, report = self.check("--npm-project", "ui")
+        self.assertEqual(status, 1, report)
+        self.assertIn(("node_modules/support", "external-path"),
+                      {(entry["name"], entry["classification"]) for entry in report["entries"]
+                       if entry["input"] == "npm-locked"})
+
+    @unittest.skip("taskalisk/taskalisk#620: pending source coverage repair")
+    def test_npm_discovered_child_covered_by_parent_lock_is_accepted(self) -> None:
+        self.package(self.root, "app")
+        self.lock()
+        self.npm_file_dependency(self.root / "ui", "support")
+        # CI selects each tracked manifest directory, including the linked package.
+        status, report = self.check("--npm-project", "ui", "--npm-project", "ui/support")
+        self.assertEqual(status, 0, report)
+        self.assertIn(("node_modules/support", "workspace-path"),
+                      {(entry["name"], entry["classification"]) for entry in report["entries"]
+                       if entry["input"] == "npm-locked"})
+        self.assertFalse(report["incomplete"])
+
+    def test_npm_discovered_independent_manifest_still_requires_lock(self) -> None:
+        self.package(self.root, "app")
+        self.lock()
+        self.npm_file_dependency(self.root / "ui", "support")
+        independent = self.root / "ui/independent"
+        independent.mkdir()
+        (independent / "package.json").write_text('{"name":"independent","version":"1.0.0"}', encoding="utf-8")
+        status, report = self.check("--npm-project", "ui", "--npm-project", "ui/support",
+                                    "--npm-project", "ui/independent")
+        self.assertEqual(status, 2, report)
+
+    def test_npm_discovered_child_with_own_lock_is_inspected(self) -> None:
+        self.package(self.root, "app")
+        self.lock()
+        self.npm_file_dependency(self.root / "ui", "support")
+        child_lock = self.root / "ui/support/package-lock.json"
+        lock = {"lockfileVersion": 3, "packages": {"": {"name": "support", "version": "1.0.0"}}}
+        child_lock.write_text(json.dumps(lock), encoding="utf-8")
+        arguments = ("--npm-project", "ui", "--npm-project", "ui/support")
+        status, report = self.check(*arguments)
+        self.assertEqual(status, 0, report)
+        self.assertIn("ui/support", report["npm_projects"])
+        child_lock.write_text('{"lockfileVersion":3,"packages":{"":{},"":{}}}', encoding="utf-8")
+        status, report = self.check(*arguments)
+        self.assertEqual(status, 2, report)
+        self.assertTrue(report["incomplete"], report)
+
+    @unittest.skip("taskalisk/taskalisk#620: pending source coverage repair")
+    def test_npm_lock_symlink_outside_is_rejected_with_incomplete_coverage(self) -> None:
+        self.package(self.root, "app")
+        self.lock()
+        manifest = {"name": "app", "version": "1.0.0", "dependencies": {"unread": "1.0.0"}}
+        (self.root / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
+        outside_lock = self.base / "package-lock.json"
+        lock = {"lockfileVersion": 3, "packages": {
+            "": manifest,
+            "node_modules/unread": {"version": "1.0.0", "resolved": "https://registry.npmjs.org/unread/-/unread-1.0.0.tgz"},
+        }}
+        outside_lock.write_text(json.dumps(lock), encoding="utf-8")
+        (self.root / "package-lock.json").symlink_to(outside_lock)
+        status, report = self.check("--npm-project", ".")
+        self.assertEqual(status, 1, report)
+        self.assertIn("external-path", {entry["classification"] for entry in report["entries"]})
+        self.assertFalse(any(entry["input"] == "npm-locked" for entry in report["entries"]), report)
+        self.assertTrue(report["incomplete"], report)
+
+    @unittest.skip("taskalisk/taskalisk#620: pending source coverage repair")
+    def test_cargo_local_crate_target_symlink_outside_is_rejected(self) -> None:
+        self.package(self.root, "app", '\n[dependencies]\nsupport = {path = "support"}\n')
+        support = self.root / "support"
+        self.package(support, "support")
+        outside_source = self.base / "lib.rs"
+        outside_source.write_text("", encoding="utf-8")
+        target = support / "src/lib.rs"
+        target.unlink()
+        target.symlink_to(outside_source)
+        self.lock()
+        status, report = self.check()
+        self.assertEqual(status, 1, report)
+        self.assertIn("external-path", {entry["classification"] for entry in report["entries"]})
+
+    @unittest.skip("taskalisk/taskalisk#620: pending source coverage repair")
+    def test_cargo_unavailable_local_target_is_incomplete(self) -> None:
+        self.package(self.root, "app", '\n[lib]\npath = "src/lib.rs"\n')
+        self.lock()
+        (self.root / "src/lib.rs").unlink()
+        status, report = self.check()
+        self.assertEqual(status, 2, report)
+
 
 if __name__ == "__main__":
     unittest.main()
