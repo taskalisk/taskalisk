@@ -1,7 +1,6 @@
 # Output contract test plan
 
-The current compiler tests are in the Rust workspace. Run them with
-`cargo test --workspace --locked`.
+The current compiler tests are in the Rust workspace. Run them with `cargo test --workspace --locked`.
 
 | Contract | Test target |
 | --- | --- |
@@ -17,7 +16,12 @@ The current compiler tests are in the Rust workspace. Run them with
 | RFC task-table drafts: edges, cross-repository references, filed rows, split and reworded rows, cycles and an unused `gh` call log | `crates/taskalisk/tests/rfc.rs`, the `rfc::draft` unit tests (random tables) |
 | RFC row drift: a changed and an added row, a reworded row that keeps its marker, a split and a deleted row, issues of another RFC, malformed issues files and an unused `gh` call log | `crates/taskalisk/tests/rfc.rs`, the `rfc::drift` unit tests |
 | Captures, replay, disabled network reads and planning profile comparisons | `crates/taskalisk/tests/replay.rs` |
+| TD02 capability catalog: explicit replay pair, unimplemented revisions absent, published and independently validated schema, synthetic fixture replayed twice with an unchanged input, declared frontier and graph edge, and SDL provenance independent of pair lookup | `crates/taskalisk/tests/capabilities.rs`, `capabilities::tests::lookup_accepts_only_implemented_pairs`, `capabilities::tests::unrelated_sdl_content_changes_provenance_and_keeps_the_pair` |
+| TD03 compatibility: RFC-0021 decision table for supported and deprecated pairs (0), range-only failure (2), pair-only failure (3), both failures (4), invalid syntax/shape/arguments (5) and unreadable input or indeterminate evaluation (6); exact-byte input digest, explicit unknown fields, sorted pairs, schema validation, one stdout receipt and no disk writes | `crates/taskalisk/tests/compatibility.rs` and `compatibility::tests::deprecated_pair_returns_zero_with_a_complete_cli_receipt` |
+| TD03 R-1 implemented. Positional arrays in the contract, requirements or capability pair must produce exit 5 and bind the exact input digest before any comparison. | `positional_root_is_invalid`, `positional_requires_is_invalid`, `positional_supported_pair_is_invalid` and `positional_missing_pair_is_invalid` in `crates/taskalisk/tests/compatibility.rs` |
 | One-hop declared dependencies, hypothetical completion, holds, incomplete scope, list limits, inconsistent captures and no git or GitHub calls | `crates/taskalisk/tests/neighborhood.rs` |
+| TD03 implemented. Check the nonblocking contract open on Linux and macOS and keep compatibility outside the ordinary result table. | `contract_open_cannot_wait_for_a_fifo_writer` and `standalone_compat_is_outside_the_ordinary_run_table` |
+| TD03 implemented. Validate required nullable observations, digest strings and pair arrays in standalone receipts. | `CompatSchemaTest` in `tests/test_compat_schema.py` |
 | Repository rewrite preflight: the rehearsal capture accepted with its settings; refusals for a baseline with no approved alias, one already in the canonical spelling (whole or partial), an approved alias it never references, an invalid or incomplete baseline, a reached repository unenrolled in the baseline or missing its identity, `ordering` or `historical_ids` entry in the planned settings (moved and unmoved), settings that would not verify, and invalid settings; usage errors; and an unused `gh` call log | `crates/taskalisk/tests/repository_rewrite_preflight.rs` |
 | Recorded observations and batch diagnosis | `crates/taskalisk/tests/doctor.rs` |
 | Optional exclusive estimate limit, default advisories, warning counts and usage errors | `crates/taskalisk/tests/doctor/estimates.rs` |
@@ -28,8 +32,7 @@ The current compiler tests are in the Rust workspace. Run them with
 
 ## Historical ledger
 
-The rows below record the Python release tests. Their source is available
-in Git history before the cutover (#32).
+The rows below record the Python release tests. Their source is available in Git history before the cutover (#32).
 
 | ID | Requirement | Case | Oracle | Status | Test |
 | --- | --- | --- | --- | --- | --- |

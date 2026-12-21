@@ -125,6 +125,7 @@ pub fn render(line: &Value) -> Option<String> {
             hs(&line["title"])
         )),
         "neighborhood" => Some(neighborhood(line)),
+        "capabilities" => Some(crate::capabilities::prose(line)),
         "batch" => Some(batch(line)),
         "node" | "wave" | "edge" => Some(String::new()),
         "artifact" => Some(artifact(line)),

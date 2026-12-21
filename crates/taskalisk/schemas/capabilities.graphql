@@ -1,0 +1,109 @@
+# Capability catalog output. The ordinary writer flags do not add domain arguments.
+directive @parley_vous_message(id: String!, version: String!, title: String!) on OBJECT
+directive @parley_vous_int64 on SCALAR
+directive @parley_vous_const(string: String, int: Int, bool: Boolean) on FIELD_DEFINITION
+directive @parley_vous_message_ref on FIELD_DEFINITION
+directive @parley_vous_closed on OBJECT
+directive @parley_vous_pattern(regex: String!) on FIELD_DEFINITION
+directive @parley_vous_minLength(value: Int!) on FIELD_DEFINITION
+directive @parley_vous_minimum(value: Int!) on FIELD_DEFINITION
+directive @parley_vous_minItems(value: Int!) on FIELD_DEFINITION
+
+scalar Int64 @parley_vous_int64
+
+type SchemaRef @parley_vous_closed {
+  id: String!
+  version: String!
+}
+
+type ExpectedEdge @parley_vous_closed {
+  from: String!
+  to: String!
+}
+
+type ReplayFixture @parley_vous_closed {
+  id: String!
+  bundle_json: String! @parley_vous_minLength(value: 1)
+  expected_exit: Int! @parley_vous_minimum(value: 0)
+  expected_frontier: [String!]!
+  expected_edges: [ExpectedEdge!]!
+}
+
+type CapabilityRevision @parley_vous_closed {
+  id: String! @parley_vous_pattern(regex: "^[a-z][a-z0-9.-]*$")
+  version: Int! @parley_vous_minimum(value: 1)
+  operation: String! @parley_vous_minLength(value: 1)
+  deprecated: Boolean!
+  remediation: String! @parley_vous_minLength(value: 1)
+  fixtures: [ReplayFixture!]! @parley_vous_minItems(value: 1)
+}
+
+"Versioned inventory of supported operation revisions. SDL identity is provenance only."
+type Capabilities @parley_vous_message(id: "taskalisk.capabilities", version: "1.0.0", title: "Taskalisk capability catalog") @parley_vous_closed {
+  event: String! @parley_vous_const(string: "capabilities")
+  t: Int64! @parley_vous_minimum(value: 0)
+  seq: Int! @parley_vous_minimum(value: 1)
+  run: String! @parley_vous_minLength(value: 1)
+  catalog_version: Int! @parley_vous_const(int: 1)
+  binary_version: String! @parley_vous_minLength(value: 1)
+  binary_schema_digest: String! @parley_vous_pattern(regex: "^[0-9a-f]{64}$")
+  capabilities: [CapabilityRevision!]!
+  _schema: SchemaRef! @parley_vous_message_ref
+}
+
+# The compatibility profile uses explicit nulls for unknown observations.
+# The Parley-vous target currently models required nullable values as JSON.
+directive @parley_vous_scalar(json: String!) on SCALAR
+directive @parley_vous_enum(values: [String!]!) on FIELD_DEFINITION
+scalar NullableJson @parley_vous_scalar(json: "any")
+
+type CapabilityPair @parley_vous_closed {
+  id: String! @parley_vous_pattern(regex: "^[a-z][a-z0-9.-]*$")
+  version: Int64! @parley_vous_minimum(value: 1)
+}
+
+type SkillRequirements @parley_vous_closed {
+  taskalisk: String! @parley_vous_minLength(value: 1)
+  capabilities: [CapabilityPair!]! @parley_vous_minItems(value: 1)
+}
+
+"Standalone input document. The contract_version and syntax are validated before comparisons."
+type SkillContract @parley_vous_message(id: "taskalisk.skill_contract", version: "1.0.0", title: "Taskalisk skill contract input") @parley_vous_closed {
+  contract_version: Int! @parley_vous_const(int: 1)
+  skill: String! @parley_vous_pattern(regex: "^[a-z][a-z0-9.-]*$")
+  skill_version: String! @parley_vous_pattern(regex: "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$")
+  requires: SkillRequirements!
+}
+
+"Standalone compatibility receipt. No Parley bootstrap, end or disk receipt accompanies it."
+type CompatReceipt @parley_vous_message(id: "parley.compat", version: "1.0.0", title: "Skill compatibility receipt") @parley_vous_closed {
+  event: String! @parley_vous_const(string: "compat")
+  t: Int64! @parley_vous_minimum(value: 0)
+  seq: Int! @parley_vous_const(int: 1)
+  run: String! @parley_vous_minLength(value: 1)
+  status: String! @parley_vous_enum(values: ["compatible", "deprecated", "incompatible", "invalid_request", "indeterminate"])
+  compatible: Boolean!
+  "Skill identifier string or null."
+  skill: NullableJson!
+  "Stable skill version string or null."
+  skill_version: NullableJson!
+  "Stable binary version string or null."
+  binary_version: NullableJson!
+  "Original range string or null."
+  required_range: NullableJson!
+  "Boolean comparison result or null when unknown."
+  version_ok: NullableJson!
+  "Boolean comparison result or null when unknown."
+  capabilities_ok: NullableJson!
+  "Sorted array of CapabilityPair values or null when unknown."
+  missing: NullableJson!
+  "Sorted array of CapabilityPair values or null when unknown."
+  deprecated_pairs: NullableJson!
+  "SHA-256 lower-case hex digest of exact contract bytes or null."
+  contract_digest: NullableJson!
+  "SHA-256 lower-case hex digest of binary SDL manifest or null."
+  binary_schema_digest: NullableJson!
+  "Actionable remediation string or null for compatible."
+  remediation: NullableJson!
+  _schema: SchemaRef! @parley_vous_message_ref
+}

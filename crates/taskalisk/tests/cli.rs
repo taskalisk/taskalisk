@@ -45,6 +45,7 @@ fn root() -> PathBuf {
 /// commit and a branch that names issue 2.
 struct Fixture {
     dir: PathBuf,
+    home: Option<PathBuf>,
 }
 
 impl Fixture {
@@ -96,7 +97,15 @@ impl Fixture {
                 .expect("git runs");
             assert!(status.success(), "git {args:?}");
         }
-        Self { dir }
+        Self { dir, home: None }
+    }
+
+    /// Use a directory within this fixture as HOME for its child commands.
+    fn with_home(mut self, relative: &str) -> Self {
+        let home = self.dir.join(relative);
+        fs::create_dir_all(&home).expect("fixture home");
+        self.home = Some(home.canonicalize().expect("canonical fixture home"));
+        self
     }
 
     fn repo(&self) -> PathBuf {
@@ -117,6 +126,9 @@ impl Fixture {
             .env("XDG_STATE_HOME", self.dir.join("state"))
             .env_remove("GIT_LOCKS_STORE")
             .stdin(Stdio::null());
+        if let Some(home) = &self.home {
+            command.env("HOME", home);
+        }
         for name in [
             "GH_TOKEN",
             "GITHUB_TOKEN",
@@ -1504,7 +1516,7 @@ fn fixture_git(dir: &Path, args: &[&str]) -> String {
 /// the worktree `orphaned` lost its branch `deleted`. Every other branch
 /// sits on the pushed `main`.
 fn recovery_fixture() -> Fixture {
-    let fixture = executor_fixture(|_| {}, None);
+    let fixture = executor_fixture(|_| {}, None).with_home("home");
     let repo = fixture.repo();
     fixture_git(&fixture.dir, &["init", "-q", "--bare", "origin.git"]);
     fixture_git(&repo, &["remote", "add", "origin", "../origin.git"]);
@@ -1656,7 +1668,9 @@ fn executor_dry_run_changes_no_ref_worktree_or_file() {
 /// except one ending in `shared-target`, which gets `shared_kib`. The fake
 /// logs each path it is asked about to `df-log` (flyingrobots/taskalisk#258).
 fn disk_fixture(disk: &str, worktree_kib: u64, shared_kib: u64) -> Fixture {
-    let fixture = executor_fixture(|_| {}, None);
+    // The measured paths are siblings of HOME, even when TMPDIR is under
+    // the caller's own home directory (taskalisk/taskalisk#621).
+    let fixture = executor_fixture(|_| {}, None).with_home("home");
     fs::write(
         fixture.dir.join("operator/settings.toml"),
         format!("{EXECUTOR_AGENT}{EXECUTOR_SANDBOX}{EXECUTOR_BROKER}{disk}"),
@@ -1717,6 +1731,26 @@ fn executor_dry_run_refuses_below_the_disk_floor() {
             "volumes": [
                 {"role": "worktree", "path": at(&repo), "free_bytes": 1024 * 1024, "below_floor": true},
                 {"role": "build-output", "path": at(&repo.join("target")), "free_bytes": 1024 * 1024, "below_floor": true},
+            ],
+        }),
+    );
+}
+
+// taskalisk/taskalisk#621: a path beneath the child HOME is displayed with
+// the 1.x tilde spelling, including in disk floor refusals.
+#[test]
+fn executor_dry_run_abbreviates_home_paths() {
+    let fixture = disk_fixture("[disk]\nmin_free_mib = 2048\n", 1024, 1024).with_home(".");
+    let run = executor_preflight(&fixture, &["--approved-body", EXECUTOR_APPROVED_BODY]);
+    assert_disk_refusal(
+        &run,
+        &fixture,
+        &json!({
+            "reason": "below-floor",
+            "required_bytes": 2048_u64 * 1024 * 1024,
+            "volumes": [
+                {"role": "worktree", "path": "~/repo", "free_bytes": 1024 * 1024, "below_floor": true},
+                {"role": "build-output", "path": "~/repo/target", "free_bytes": 1024 * 1024, "below_floor": true},
             ],
         }),
     );

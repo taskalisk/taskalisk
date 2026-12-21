@@ -14,7 +14,7 @@ Each request carries a `Credential`: a registered principal ID and its secret. T
 
 _Table 1. Roles. Any other request is `Forbidden`. An operator cannot act as a worker, and a worker cannot inspect or recover._
 
-An acquisition is bound to the host that acquired it. A renewal, a release, an effect or a shutdown report must come from that host and name that acquisition. Otherwise the request is `Stale`. An acquisition whose deadline passed, that the authority no longer confirms, or whose host reported shutdown is also `Stale`.
+An acquisition belongs to the host that acquired it. A renewal, release, effect or shutdown report must come from that host and name the acquisition. A mismatch returns `Stale`. For a protected effect, a lost acquisition or reported shutdown also returns `Stale`. For a live holder, the coordinator returns `DeadlinePassed` as soon as the stop margin begins, including at and after expiry. If the authority no longer confirms the acquisition before that cutoff, the effect returns `Stale`.
 
 ## Authority time
 
@@ -44,7 +44,7 @@ The admission is recorded, and only then does the callback run with the publishe
 
 _Table 2. Barriers. Every barrier survives a restart._
 
-`recover` hands a task off. It needs positive evidence that the holder can act no more: either the holder host's own `report_shutdown`, or an operator's `isolate` of that host. An expired lease alone is not evidence (`ShutdownEvidenceRequired`). The publisher then reconciles every pending write. Any write still unknown refuses the recovery. Finally the coordinator releases a live lease, or recovers an expired one with the claim authority's `recover` operation. Only after that can another host acquire. Isolation revokes the host's credential for good.
+`recover` hands a task off. It needs positive evidence that the holder can act no more: either the holder host's own `report_shutdown`, or an operator's `isolate` of that host. An expired lease alone is not evidence (`ShutdownEvidenceRequired`). The publisher then reconciles every pending write. Any write still unknown refuses the recovery. Finally the coordinator releases a live lease, or recovers an expired one with the claim authority's `recover` operation. Only after that can another host acquire. The coordinator records the isolation in its history and refuses that host’s credential while the isolation record remains in effect.
 
 ## The recover operation
 
@@ -80,6 +80,7 @@ _Table 4. Inputs to `Coordinator::open`, with the claim authority, the forge and
 
 | Limit | Owner |
 | --- | --- |
+| Credential revocation depends on the coordinator’s state. A fresh state directory or an edited history that omits the isolation loses that revocation. A restart with the original history preserves it. | Deployment operator |
 | There is no transport. A deployment must carry credentials to the coordinator over an authenticated, confidential channel, and must keep each secret on its host. | Executor lifecycle (flyingrobots/taskalisk#10) and the multi-host staging gate |
 | The coordinator cannot check that its claim authority uses the same scope, store and lease as its own configuration. The operator configures both. | Multi-host staging gate |
 | Recovery needs an operator. Automatic takeover waits for a proven fence on every protected effect (ADR 0015 COULD). | ADR 0015 |

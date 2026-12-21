@@ -334,9 +334,10 @@ a schema. This skill bundles Taskalisk's result schemas under `schemas/`.
 For example, `taskalisk.rendering` 1.1.0 uses
 `schemas/taskalisk.rendering.v1.1.0.schema.json`. The
 [Parley 0.2.1 schema catalog](https://github.com/flyingrobots/parley-vous/blob/a2e902472f588416624717afcb4ef1e93b9857fd/schemas/README.md)
-defines the envelope schemas. Parse lines, never prose. The first line of
-stdout is the run's bootstrap (`parley.run.bootstrap`, with the receipt path);
-the last is `parley.end`, whose `status` is the exit status. Errors are
+defines the envelope schemas. Parse lines, never prose.
+
+For ordinary runs, the first line of stdout is the run's bootstrap (`parley.run.bootstrap`, with the receipt path).
+The last is `parley.end`, whose `status` is the exit status. Errors are
 `parley.error` lines on stderr with a stable `code`, a `problem`, a `remedy`
 and `detail`. Exit `0` means success, `2` a reported error, `3` a usage error
 (one `parley.startup.failed` line on stderr), and `4` an output failure.
@@ -345,9 +346,13 @@ and `detail`. Exit `0` means success, `2` a reported error, `3` a usage error
 `--human` prints a compact ranked table and the findings. Run `taskalisk plan --help`,
 `taskalisk edit --help` or `taskalisk doctor --help` for the command's output schemas.
 
+### Standalone compatibility
+
+The standalone `taskalisk compat --contract FILE` profile uses its own exit table (`0` compatible or deprecated, `2` binary range only, `3` capabilities only, `4` both, `5` invalid, `6` indeterminate). Save its single `parley.compat` stdout receipt with the process exit. It reports status, version and pair checks, input and schema digests, and remediation. There is no bootstrap or `parley.end`. It uses JSON Lines on both streams, creates no disk receipt, and checks declared pairs without authorizing an operation. Treat an incomplete or absent result as indeterminate. <!-- claim: compat-lines -->
+
 ### The shape of a run
 
-One run writes these lines, in this order, to stdout unless noted:
+The table gives the order of records in an ordinary run. Records go to stdout unless marked otherwise.
 
 | Line (`_schema.id`) | Answers |
 | --- | --- |
@@ -358,11 +363,12 @@ One run writes these lines, in this order, to stdout unless noted:
 | `parley.startup.failed`, on stderr | the run could not start (exit `3`): invalid arguments, a receipt location that is unwritable or would be staged by git, an unreadable working directory, or a declared secret in a path; no receipt <!-- claim: run-startup-failed --> |
 | `parley.end`, last | `status` (the exit status), `receipt` (the path) and `redacted` <!-- claim: run-end-last --> |
 
-Result lines by command (a schema with several versions is one id: match
-`_schema.version` too):
+The table lists results for ordinary commands. For schemas with several versions, match
+`_schema.version` too.
 
 | Command | Result lines |
 | --- | --- |
+| `capabilities --json` | One `taskalisk.capabilities` lists the supported operation IDs, exact revisions and replay fixtures. Match both ID and revision. The schema digest identifies the SDL inputs. <!-- claim: capabilities-lines --> |
 | `plan` | the lines under *Reading a plan*; with `--explain` and a plan without a blocking error finding, `taskalisk.explanation` alone in place of the plan lines; with a blocking error finding, the full plan lines (`ok: false`) and no explanation line; <!-- claim: plan-explain-lines --> with `--alias-settings FILE --check-alias-destination ISSUE`, one `taskalisk.repository_alias_destination` after the plan's results (`launch_authorized` is always `false`) <!-- claim: plan-alias-destination --> |
 | `edit` | `taskalisk.edge_edit` (`type`, `parent`, `child`, `changed`, `recorded_in`), then the plan lines <!-- claim: edit-lines --> |
 | `create` | `taskalisk.create`: `status` `approval_required` (the draft and its `approval` digest) or `created` (the `issue`) <!-- claim: create-lines --> |
@@ -385,7 +391,7 @@ Result lines by command (a schema with several versions is one id: match
 | `views publish` | `taskalisk.publication`: one enrolled container's outcome (`container`, `comment_id`, `outcome`, `digest`, `unsuccessful`); it writes each enrolled generated comment under the write protocol of `docs/views.md` <!-- claim: views-publish-lines --> |
 | `progress` (macOS) | the receipt step `parley.receipt.step` that records a confirmed progress comment <!-- claim: progress-macos --> |
 
-The receipt is the run's record, kept after the run. It is
+The disk receipt records an ordinary run. It is
 `.parley/receipts/<run>.jsonl` in the working directory (not in `--repo`)
 and git-ignored. <!-- claim: receipt-location --> Read it with `jq -s . "$receipt"`: a `parley.receipt.head`
 (the argument vector, resolved options, input paths, effects), the
@@ -441,7 +447,7 @@ The `receipt` in `parley.end` and `paths.receipt` in the bootstrap are
 absolute machine-local paths. Before one appears in an issue, pull request
 or comment, rewrite it to `~` or a repository-relative path. <!-- claim: receipt-absolute -->
 
-Every run in a working directory writes under the same `.parley/receipts/`,
+Every ordinary run in a working directory writes under the same `.parley/receipts/`,
 so recency never identifies your receipt: another agent's run may be the
 newest. <!-- claim: receipt-location --> Take the receipt from your own run's bootstrap line (`paths.receipt`,
 `run`). Under `--human`, stdout is prose: a successful run prints neither the
@@ -456,7 +462,9 @@ receipt belongs to a run like yours.
 
 ### Before acting on a result
 
-An empty or failed run is never an empty backlog. Act only on a run whose
+For standalone `compat`, check the complete receipt against the process exit using [Standalone compatibility](#standalone-compatibility). A missing, truncated or inconsistent result is indeterminate. This check grants no authority to dispatch.
+
+For ordinary runs, use the following checks. An empty or failed run is never an empty backlog. Act only on a run whose
 JSON output you kept (see above); checks 2 to 4 read JSON lines. Check in
 order:
 
@@ -482,7 +490,8 @@ order:
 
 When you run the CLI or a script, show the user the output: the `--human`
 rendering, or the result lines you acted on. Your own summary never replaces
-the result. Report the receipt path, from your run's bootstrap line, with
+the result. For standalone `compat`, show the stdout receipt and process exit.
+For an ordinary run, report the receipt path from its bootstrap line with
 the machine-local prefix rewritten.
 
 - Never run a command again only to display it unless it is read-only:

@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
-use std::io::{BufRead as _, BufReader, Write as _};
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::TcpStream;
 use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
 use std::os::unix::fs::PermissionsExt;
@@ -22,7 +22,7 @@ use issue_dag_core::{IssueRef, IssueState, Repo};
 use taskalisk::claim_authority::AcquisitionId;
 use taskalisk::claim_watch::{
     Acquisition, ClaimWatch, DraftReading, EligibilitySource, Expected, ExpectedDraft, Grant,
-    IssueReading, Ownership, Policy, approval_digest,
+    IssueReading, Ownership, Policy, StopReason, approval_digest,
 };
 use taskalisk::publisher::{
     Disposition, EffectRecord, Forge, Lookup, ProtectedRequest, Publication, PublicationKind,
@@ -110,6 +110,40 @@ fn a_mediated_progress_post_is_written_only_after_publisher_admission() {
     exercise_broker(false, CredentialFixture::PublishedProgress);
 }
 
+#[test]
+fn published_progress_keeps_an_unknown_write_pending_and_refuses_a_retry() {
+    exercise_broker(false, CredentialFixture::Publication(ProgressCase::Unknown));
+}
+
+#[test]
+fn published_progress_replies_with_one_unconfirmed_frame_for_an_unknown_write() {
+    exercise_broker(
+        false,
+        CredentialFixture::Publication(ProgressCase::UnknownFrame),
+    );
+}
+
+#[test]
+fn published_progress_records_a_confirmed_non_application_as_a_refusal() {
+    exercise_broker(
+        false,
+        CredentialFixture::Publication(ProgressCase::NotApplied),
+    );
+}
+
+#[test]
+fn published_progress_refuses_a_stopped_watch_before_sending() {
+    exercise_broker(false, CredentialFixture::Publication(ProgressCase::Stopped));
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum ProgressCase {
+    Unknown,
+    UnknownFrame,
+    NotApplied,
+    Stopped,
+}
+
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum CredentialFixture {
     Fixed,
@@ -119,6 +153,7 @@ enum CredentialFixture {
     ProgressInterrupted,
     MediatedProgress,
     PublishedProgress,
+    Publication(ProgressCase),
     Rotating,
     CancelRenewal,
     CancelRead,
@@ -551,6 +586,7 @@ esac
         | CredentialFixture::ProgressUnconfirmed
         | CredentialFixture::MediatedProgress
         | CredentialFixture::PublishedProgress
+        | CredentialFixture::Publication(_)
         | CredentialFixture::CancelRead => Duration::from_secs(30),
         CredentialFixture::Rotating | CredentialFixture::CancelRenewal => Duration::from_mins(90),
     };
@@ -684,6 +720,11 @@ esac
 
     if credentials == CredentialFixture::PublishedProgress {
         prove_published_progress(&authority, &target, timeout, host.path());
+        return;
+    }
+
+    if let CredentialFixture::Publication(case) = credentials {
+        check_publication_outcome(&authority, &target, timeout, case);
         return;
     }
 
@@ -893,29 +934,158 @@ impl Acquisition for CurrentAcquisition {
     }
 }
 
-/// The publisher's forge: it applies and records every write it is sent.
+/// Record every write. Apply it unless the test supplies a different outcome.
 #[derive(Default)]
-struct RecordingForge(Mutex<Vec<Publication>>);
+struct RecordingForge {
+    sent: Mutex<Vec<Publication>>,
+    responses: Mutex<std::collections::VecDeque<Sent>>,
+}
 
 impl RecordingForge {
+    fn scripted(response: Sent) -> Self {
+        Self {
+            responses: Mutex::new([response].into()),
+            ..Self::default()
+        }
+    }
+
     fn sent(&self) -> Vec<Publication> {
-        self.0.lock().expect("sent writes").clone()
+        self.sent.lock().expect("sent writes").clone()
     }
 }
 
 impl Forge for RecordingForge {
     fn send(&self, publication: &Publication) -> Sent {
-        self.0
+        self.sent
             .lock()
             .expect("sent writes")
             .push(publication.clone());
-        Sent::Applied {
-            provider_operation: Some("99".to_owned()),
-        }
+        self.responses
+            .lock()
+            .expect("provider responses")
+            .pop_front()
+            .unwrap_or_else(|| Sent::Applied {
+                provider_operation: Some("99".to_owned()),
+            })
     }
 
     fn reconcile(&self, _effect: &EffectRecord) -> Lookup {
         Lookup::Unknown
+    }
+}
+
+fn assert_unconfirmed_frame(socket: &Path) {
+    let mut stream = UnixStream::connect(socket).expect("local progress socket");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("bounded progress read");
+    writeln!(stream, "{}", serde_json::json!({"commit": TASK_HEAD})).expect("progress request");
+    let mut wire = String::new();
+    stream
+        .take(1024)
+        .read_to_string(&mut wire)
+        .expect("progress reply");
+    assert!(wire.len() < 1024, "oversized progress reply");
+    let frame = wire.strip_suffix('\n').expect("terminated progress frame");
+    assert!(!frame.contains('\n'), "expected exactly one frame");
+    // #506 requires the broker status even when the client maps other replies to Unconfirmed.
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(frame).expect("JSON progress reply"),
+        serde_json::json!({"status": "unconfirmed"})
+    );
+}
+
+fn check_publication_outcome(
+    authority: &HostGitHubIssueBroker<'_>,
+    target: &AgentTarget<'_>,
+    timeout: Duration,
+    case: ProgressCase,
+) {
+    let ledger = tempfile::tempdir().expect("publisher ledger");
+    let forge = match case {
+        ProgressCase::Unknown | ProgressCase::UnknownFrame => {
+            RecordingForge::scripted(Sent::Unconfirmed {
+                provider_operation: None,
+            })
+        }
+        ProgressCase::NotApplied => RecordingForge::scripted(Sent::NotApplied),
+        ProgressCase::Stopped => RecordingForge::default(),
+    };
+    let publisher = Publisher::open(ledger.path(), forge).expect("publisher");
+    let request = ProtectedRequest {
+        task: target.issue.clone(),
+        acquisition: AcquisitionId::from_backend_handle(b"publication").expect("acquisition"),
+    };
+    publisher
+        .transfer(target.issue, None, request.acquisition.clone())
+        .expect("holder");
+    let source = ApprovedIssue(target.issue.clone());
+    let mut owned = CurrentAcquisition;
+    let watch = ClaimWatch::new(
+        Expected::start(target.issue.clone(), approval_digest(APPROVED_BODY)),
+        &source,
+        &mut owned,
+        Grant::new(
+            Instant::now(),
+            if case == ProgressCase::Stopped {
+                Duration::ZERO
+            } else {
+                Duration::from_mins(1)
+            },
+        ),
+        Policy::default(),
+    );
+    let progress = PublishedProgress {
+        publisher: &publisher,
+        request: &request,
+        watch: &watch,
+        pull_request: NonZeroU32::new(161).expect("approved PR number"),
+    };
+    let post = || {
+        authority
+            .with_published_progress_session(target, timeout, &progress, |broker| {
+                let grant = broker.grant(target, timeout).expect("progress grant");
+                post_broker_progress(&grant.socket, TASK_HEAD)
+            })
+            .expect("mediated session")
+    };
+    let state = || inspect(ledger.path(), target.issue).expect("ledger");
+    let refused = Err(ProgressSubmissionError::Refused);
+    match case {
+        ProgressCase::UnknownFrame => {
+            authority
+                .with_published_progress_session(target, timeout, &progress, |broker| {
+                    let grant = broker.grant(target, timeout).expect("progress grant");
+                    assert_unconfirmed_frame(&grant.socket);
+                })
+                .expect("mediated session");
+            assert_eq!(publisher.forge().sent().len(), 1);
+        }
+        ProgressCase::Unknown => {
+            assert_eq!(post(), Err(ProgressSubmissionError::Unconfirmed));
+            let pending = state().pending;
+            assert_eq!(pending.len(), 1);
+            assert_eq!(pending[0].disposition, None);
+            assert_eq!(post(), refused);
+            assert_eq!(state().pending, pending);
+            assert_eq!(state().settled, Vec::<EffectRecord>::new());
+            assert_eq!(publisher.forge().sent().len(), 1);
+        }
+        ProgressCase::NotApplied => {
+            assert_eq!(post(), refused);
+            assert_eq!(state().pending, Vec::<EffectRecord>::new());
+            let settled = state().settled;
+            assert_eq!(settled.len(), 1);
+            assert_eq!(settled[0].disposition, Some(Disposition::NotApplied));
+            assert_eq!(publisher.forge().sent().len(), 1);
+        }
+        ProgressCase::Stopped => {
+            assert_eq!(watch.check(), Err(StopReason::DeadlinePassed));
+            assert_eq!(post(), refused);
+            assert_eq!(publisher.forge().sent(), Vec::<Publication>::new());
+            assert_eq!(state().pending, Vec::<EffectRecord>::new());
+            assert_eq!(state().settled, Vec::<EffectRecord>::new());
+        }
     }
 }
 

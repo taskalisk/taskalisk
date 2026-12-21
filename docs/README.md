@@ -23,6 +23,7 @@ This directory holds Taskalisk's durable specifications, operator references, re
 | [Threat model and security policy](threat-model.md) | `docs/threat-model.md` | Binding trust, scope, and sandbox security controls |
 | [Parley output contract reference](topics/output/README.md) | `docs/topics/output/README.md` | Reference: every JSON line the binary writes, its schemas, errors, and exit statuses |
 | [Output contract test plan](topics/output/test-plan.md) | `docs/topics/output/test-plan.md` | Contract ledger mapping output requirements to their implementing tests |
+| [Verify Cargo source packages](topics/source-packages/README.md) | `docs/topics/source-packages/README.md` | How-to: verify the exact Cargo archive closure outside its workspace |
 | [Same-host task reservations](topics/claims/README.md) | `docs/topics/claims/README.md` | Reference: same-host task and resource leases in Git Locks, guarded renewal, and the trusted publisher |
 | [Coordinated claim journal](topics/claims/journal.md) | `docs/topics/claims/journal.md` | Reference: signed claim records, verification, and outcomes on a dedicated Git remote |
 | [Multi-host claim coordinator](topics/claims/coordinator.md) | `docs/topics/claims/coordinator.md` | Reference: multi-host execution authority, roles, authority time, barriers, and operator recovery |
@@ -56,6 +57,10 @@ This directory holds Taskalisk's durable specifications, operator references, re
 | [Council packet for rounds 2 and 3](decisions/council/README.md) | `docs/decisions/council/README.md` | Historical counsel submissions, evidence snapshots, and provisional records |
 | [Views decisions ledger](decisions/decisions-ledger.md) | `docs/decisions/decisions-ledger.md` | Conclusions, required actions, and round-by-round counsel ledger for container views |
 | [Views counsel request](decisions/decisions-request.md) | `docs/decisions/decisions-request.md` | Closed counsel brief for container views (no decision remains open after round 3) |
+| [Binary-complete distribution and skill contracts](rfc/0021-skill-contracts.md) | [ADR 0021](decisions/0021-skill-contracts.md) | Proposed RC-3 TD design and decision request |
+| [Portable builds and dependency governance](rfc/0022-portable-builds.md) | [ADR 0022](decisions/0022-portable-builds.md) | Proposed RC-3 TP design and decision request |
+| [Distribution evidence export and Axio adoption](rfc/0023-distribution-shadow.md) | [ADR 0023](decisions/0023-distribution-shadow.md) | Proposed RC-3 TA design and decision request |
+| [RC-3 delivery plan](rfc/rc3-plan.md) | `docs/rfc/rc3-plan.md` | Proposed distribution work and verification controls |
 
 _Table 1. Durable Taskalisk documentation pages grouped by reference topic and decision history. Living references describe behavior on `main`, while ADRs and RFCs record design decisions._
 

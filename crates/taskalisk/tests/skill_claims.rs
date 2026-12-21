@@ -235,6 +235,15 @@ fn every_row_of_the_run_line_table_carries_a_claim() {
     }
 }
 
+#[test]
+fn standalone_compat_is_outside_the_ordinary_run_table() {
+    let rows = shape_table("| Command | Result lines |");
+    assert!(rows.iter().all(|row| !row.contains("compat --contract")));
+    let text = skill(SKILLS[0]);
+    let (standalone, _) = text.split_once("### The shape of a run").unwrap();
+    assert!(standalone.contains("<!-- claim: compat-lines -->"));
+}
+
 /// Every row of the result-lines table in *The shape of a run* carries a
 /// claim for each statement it makes: one per row, two on `plan` (`--explain`
 /// and `--check-alias-destination`), and two on `compare-repo-moves`
@@ -242,7 +251,7 @@ fn every_row_of_the_run_line_table_carries_a_claim() {
 #[test]
 fn every_row_of_the_result_lines_table_carries_a_claim() {
     let rows = shape_table("| Command | Result lines |");
-    assert_eq!(rows.len(), 21, "the result-lines table: {rows:#?}");
+    assert_eq!(rows.len(), 22, "the result-lines table: {rows:#?}");
     let unmarked: Vec<&String> = rows
         .iter()
         .filter(|row| {

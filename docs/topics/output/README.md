@@ -5,7 +5,7 @@ stderr is one JSON object that conforms to the [Parley protocol](https://github.
 (spec 0.2.1) and names its schema in `_schema`. The schemas are under `skills/taskalisk/schemas/`
 (the repository-root `schemas/` is a link to that directory, so the installed skill carries them).
 The decision behind this page is [0002](../../decisions/0002-parley-output-contract.md); the
-tests are indexed in the [test plan](test-plan.md).
+tests are indexed in the [test plan](test-plan.md). The opt-in [standalone compatibility profile](#skill-compatibility) uses a single result receipt and its own exit table.
 
 For the operator procedure and a worked name-reuse example, see [Validate retirement of a repository alias](retiring-repository-aliases.md). [Rehearse a repository move](repository-move-rehearsal.md) records the move procedure, its refusals and its rollback as rehearsed on GitHub.
 
@@ -15,6 +15,8 @@ For the operator procedure and a worked name-reuse example, see [Validate retire
 
 | Command | Reads | Writes beyond its receipt |
 | --- | --- | --- |
+| [`compat --contract FILE`](#skill-compatibility) | one local skill contract and embedded capability inventory | nothing, including disk receipts |
+| [`capabilities --json`](#capability-catalog) | embedded capability revisions, fixtures and SDL sources | nothing |
 | `plan` | the home default-branch commit and published `.taskalisk/scope.toml`, GitHub issues, edit history, pull requests, permissions, CODEOWNERS and local branches, or a saved bundle or evaluation record | the plan's build artifacts when the plan is `ok` (see *Build artifacts*); a bundle and record when capture is requested |
 | `edit` | the live inputs to `plan` | one child issue's `.blocked_by` |
 | [`parked`](#deliberately-held-tasks) | the live inputs to `plan` | nothing |
@@ -47,6 +49,59 @@ to see its result and error schemas. Use `doctor --relationships` for live
 relationship drift. Inventory, hand-written DAG verification, and receipt
 comparisons belonged to the previous compiler. Its released schema files
 remain available for readers of old receipts.
+
+### Capability catalog
+
+Run `taskalisk capabilities --json` to discover supported skill operation revisions offline. The working directory must allow Parley to create its receipt without making it stageable by Git. The receipt path must also pass the declared secret checks. The Parley result uses [`taskalisk.capabilities` 1.0.0](../../../crates/taskalisk/generated/capabilities/taskalisk.capabilities.schema.json). The usual bootstrap and end lines bracket the result. `taskalisk capabilities --help` emits its schema, and `--human` lists the supported pairs and their operation names.
+
+If redaction would change the catalog or its description, Taskalisk withholds that output and exits with status 2. This also applies to the catalog description in global help. The error code is the first identifier that redaction leaves intact in this order, `catalog.redaction_required`, `output.masked`, `1.1`, `2.2`, `3.3`, `4.4`. Treat each as a refusal to emit the catalog. Run discovery offline in an environment without GitHub credentials.
+
+The initial catalog implements `plan.replay@1`, which describes `plan --offline --from-bundle FILE`. A consumer selects a pair using exact equality of `id` and `version`. Each entry states deprecation, remediation and the supported operation. The runtime lookup returns no match for an absent ID or revision. Standalone compatibility evaluation is available. Contract-bearing operational dispatch remains proposed in [RFC-0021](../../rfc/0021-skill-contracts.md).
+
+The catalog carries `catalog_version`, `binary_version` and `binary_schema_digest`. The digest identifies the exact SDL inputs bundled into the binary. Compute the SHA-256 of `taskalisk.graphql` and `capabilities.graphql` separately, render the two lower-case hexadecimal digests as `taskalisk.graphql:DIGEST\ncapabilities.graphql:DIGEST\n` in that order, and hash those UTF-8 bytes. The pair lookup depends only on the explicitly implemented revisions.
+
+The `two-tasks-one-edge` fixture embeds a complete synthetic observation bundle as the `bundle_json` string. Save the decoded string as `bundle.json` in a fresh writable directory and execute `taskalisk plan --offline --from-bundle bundle.json`. Expect exit 0, the frontier `example/tasks#1` and the declared edge from `example/tasks#1` to `example/tasks#2` in the emitted `dag.json`. The catalog also includes these expected observations in `expected_exit`, `expected_frontier` and `expected_edges` for an independent consumer. The fixture is part of the binary's source package under [`fixtures/capabilities/plan-replay-v1.json`](../../../crates/taskalisk/fixtures/capabilities/plan-replay-v1.json).
+
+For developers, the [SDL](../../../crates/taskalisk/schemas/capabilities.graphql) is the source for the result schema and generated Rust types. Generate them with the version-matched Wesley 0.3.0-alpha.4 and Wesley Parley-vous 0.1.0-alpha.2 development executables. Set `WESLEY_03_BIN` to the explicitly selected Wesley executable and run the following from the repository root with `wesley-parley-vous` on PATH.
+
+```bash
+set -euo pipefail
+"${WESLEY_03_BIN:?select Wesley 0.3.0-alpha.4}" schema lower --schema crates/taskalisk/schemas/capabilities.graphql --json | wesley-parley-vous json-schema --out crates/taskalisk/generated/capabilities
+"${WESLEY_03_BIN:?select Wesley 0.3.0-alpha.4}" schema lower --schema crates/taskalisk/schemas/capabilities.graphql --json | wesley-parley-vous rust --out crates/taskalisk/generated/capabilities/messages.rs
+python3 scripts/refine_compat_schema.py
+cp crates/taskalisk/generated/capabilities/taskalisk.capabilities.schema.json skills/taskalisk/schemas/taskalisk.capabilities.schema.json
+cp crates/taskalisk/generated/capabilities/parley.compat.schema.json skills/taskalisk/schemas/parley.compat.schema.json
+```
+
+_Listing 1. Regenerate the schemas and Rust types, refine the compatibility receipt and synchronize the skill’s schema copies._
+
+Wesley Parley-vous 0.1.0-alpha.2 emits the SDL’s required `NullableJson!` fields as unconstrained JSON. The [receipt generation step](../../../scripts/refine_compat_schema.py) adds typed null alternatives only to `parley.compat`. It reuses the generated skill contract’s `CapabilityPair` item schema and the catalog’s digest pattern. Run it after Wesley generation and before copying the schemas so the binary and skill publish identical constraints.
+
+The installed executable embeds the catalog, its fixture and its schema. Generation is a development step, and each emitted result can be validated against the published schema independently of the generator.
+
+### Skill compatibility
+
+Run `taskalisk compat --contract FILE` to compare the declared binary version range and exact required capability revisions against the installed inventory. The command reads one UTF-8 JSON regular file (at most 1 MiB) once and emits one [`parley.compat` 1.0.0](../../../crates/taskalisk/generated/capabilities/parley.compat.schema.json) receipt on stdout. It creates no disk receipt and uses no network. Capture stdout and the process exit status together. The profile has no ordinary Parley bootstrap or end line because Parley's started-run status 3 is reserved, while RFC-0021 uses 3 for capability-only failure. Other commands use the ordinary run protocol.
+
+The [input schema](../../../crates/taskalisk/generated/capabilities/taskalisk.skill_contract.schema.json) describes the required fields. All object keys must be unique and declared. The contract version is 1, IDs match `^[a-z][a-z0-9.-]*$`, capability revisions are positive signed 64-bit integers, and required capability IDs are unique in a nonempty list. Skill and binary versions are stable numeric triples with no leading zeroes. The range is a comma-separated conjunction of `=`, `>=`, `>`, `<=` or `<` comparisons with stable triples. ASCII spaces around clauses and between operator and version are allowed. Invalid syntax takes precedence over comparisons.
+
+| Process exit | Receipt status | Observation |
+| --- | --- | --- |
+| 0 | `compatible` | Range and all pairs pass |
+| 0 | `deprecated` | Range and all pairs pass, at least one pair is deprecated |
+| 2 | `incompatible` | Range fails, pairs pass |
+| 3 | `incompatible` | Range passes, pairs fail |
+| 4 | `incompatible` | Range and pairs fail |
+| 5 | `invalid_request` | Invalid arguments or contract |
+| 6 | `indeterminate` | Read or evaluation failure |
+
+_Table 1. Compatibility decision table. Interpret the complete result with its process exit status._
+
+`compatible` is true in both zero-exit results. `skill`, `skill_version`, `binary_version`, `required_range` and `remediation` are strings or null. Both checks are booleans or null when unknown. `missing` and `deprecated_pairs` contain arrays of `{id, version}` pairs sorted by ID then revision, or null when the checks were not performed. `contract_digest` is a lowercase SHA-256 hex string over the exact bytes read, or null when unavailable. `binary_schema_digest` uses the catalog's digest derivation. Remediation is null on `compatible` and actionable text otherwise. The receipt schema requires every field, including those whose value is null. Each pair must contain exactly `id` and `version`, with a capability identifier and a positive integer revision.
+
+The command emits a `parley.error` diagnostic on stderr for nonzero decisions. The `deprecated` result gives the supported pair's remediation while still exiting 0. `compat --help` and `compat --schema` publish the command, its result schema, the standalone input schema and the error schema. A sink failure exits 6 and may leave output incomplete. A declared secret that would alter a result leads to an indeterminate check, with unavailable identity fields null, or missing output if an intact receipt cannot be emitted. Interpret missing, truncated or inconsistent output as indeterminate regardless of process exit.
+
+The decision establishes only declared compatibility. Operational results have their own authority, effects and success criteria.
 
 ### Executor preflight
 
@@ -551,6 +606,8 @@ The table gives each one's version. A version is a draft until a release names i
 
 | `_schema.id` | Version | `event` | One line per |
 | --- | --- | --- | --- |
+| `taskalisk.capabilities` | 1.0.0 | `capabilities` | successful catalog request |
+| `parley.compat` | 1.0.0 | `compat` | standalone compatibility receipt |
 | `taskalisk.plan` | 1.0.0 (default), 1.1.0 (weighted), 1.2.0 (`issue-dag-planning/3`), 1.3.0 (`issue-dag-planning/4`), 1.4.0 (verified repository alias replay) | `plan` | plan (always first among a plan's results) |
 | `taskalisk.frontier_node` | 1.0.0, 1.1.0 with qualified PR identities | `frontier_node` | Wave 0 node, rank 1 first |
 | `taskalisk.batch` | 1.0.0, 1.1.0 with lock arguments | `batch` | plan that compiled |
@@ -755,6 +812,8 @@ For example, the [offline fixture](../../../crates/taskalisk/tests/neighborhood.
 `--limit N` accepts 1 through 50 and defaults to 20. It caps each list independently, including roots and each successor’s blockers. Neighbor and blocker lists use repository and numeric issue order. `observed` counts all captured matches before the cap. Check `truncated` on each list and `source.roots_truncated` for roots. A successful query exits 0 even when coverage is unknown or a list is truncated.
 
 ## Errors and exit status
+
+The ordinary run protocol follows this exit table. Standalone `compat` uses [its compatibility decision table](#skill-compatibility).
 
 | Code | When | `retryable` |
 | --- | --- | --- |
