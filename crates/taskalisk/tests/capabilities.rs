@@ -108,6 +108,54 @@ fn replay(bundle: &str) -> Value {
     graph
 }
 
+fn refuses_altered_output(args: &[&str], placeholder: &str) {
+    let tmp = tempfile::tempdir().expect("temporary working directory");
+    let output = Command::new(env!("CARGO_BIN_EXE_taskalisk"))
+        .current_dir(tmp.path())
+        .env_clear()
+        .env("GH_TOKEN", placeholder)
+        .args(args)
+        .output()
+        .expect("catalog invocation");
+    assert_eq!(output.status.code(), Some(2), "{args:?}");
+    let diagnostics = String::from_utf8(output.stderr).expect("UTF-8 diagnostic");
+    assert!(
+        diagnostics.contains("catalog.redaction_required"),
+        "{diagnostics}"
+    );
+    let stdout = String::from_utf8(output.stdout).expect("UTF-8");
+    for record in stdout.lines() {
+        let value: Value = serde_json::from_str(record).expect("JSON line");
+        assert_ne!(value["_schema"]["id"], "taskalisk.capabilities");
+        assert_ne!(value["id"], "taskalisk.capabilities");
+        assert_ne!(value["name"], "capabilities");
+    }
+}
+
+#[test]
+#[ignore = "TD02 redaction regression checkpoint"]
+fn refuse_redacted_catalog_id() {
+    refuses_altered_output(&["capabilities", "--json"], "plan.replay");
+}
+
+#[test]
+#[ignore = "TD02 redaction regression checkpoint"]
+fn refuse_redacted_replay_fixture() {
+    refuses_altered_output(&["capabilities"], "issue-dag-observations/1");
+}
+
+#[test]
+#[ignore = "TD02 redaction regression checkpoint"]
+fn refuse_redacted_capabilities_help_schema() {
+    refuses_altered_output(&["capabilities", "--help"], "taskalisk.capabilities");
+}
+
+#[test]
+#[ignore = "TD02 redaction regression checkpoint"]
+fn refuse_redacted_catalog_schema_in_global_help() {
+    refuses_altered_output(&["--help"], "taskalisk.capabilities");
+}
+
 #[test]
 fn replay_fixture_has_the_declared_frontier_and_edge() {
     assert_eq!(replay(BUNDLE), replay(BUNDLE));
