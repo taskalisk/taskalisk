@@ -405,3 +405,51 @@ fn credential_collision_with_a_required_id_is_indeterminate_and_never_leaks_it()
         assert!(!String::from_utf8_lossy(stream).contains("synthetic.secret"));
     }
 }
+
+fn reject_positional_object(candidate: Value) {
+    let dir = tempfile::tempdir().unwrap();
+    let bytes = serde_json::to_vec_pretty(&candidate).unwrap();
+    fs::write(dir.path().join("contract.json"), &bytes).unwrap();
+    let result = check(
+        dir.path(),
+        &["compat", "--contract", "contract.json"],
+        5,
+        "invalid_request",
+    );
+    assert_eq!(result["contract_digest"], digest(&bytes));
+    for field in [
+        "version_ok",
+        "capabilities_ok",
+        "missing",
+        "deprecated_pairs",
+    ] {
+        assert_eq!(result.get(field), Some(&Value::Null), "{field}");
+    }
+}
+
+#[test]
+#[ignore = "TD03 R-1 red checkpoint for issue 614"]
+fn positional_root_is_invalid() {
+    let base = contract("=0.1.0", &supported());
+    reject_positional_object(json!([1, "taskalisk", "1.2.0", base["requires"]]));
+}
+
+#[test]
+#[ignore = "TD03 R-1 red checkpoint for issue 614"]
+fn positional_requires_is_invalid() {
+    let mut base = contract("=0.1.0", &supported());
+    base["requires"] = json!(["=0.1.0", supported()]);
+    reject_positional_object(base);
+}
+
+#[test]
+#[ignore = "TD03 R-1 red checkpoint for issue 614"]
+fn positional_supported_pair_is_invalid() {
+    reject_positional_object(contract("=0.1.0", &json!([["plan.replay", 1]])));
+}
+
+#[test]
+#[ignore = "TD03 R-1 red checkpoint for issue 614"]
+fn positional_missing_pair_is_invalid() {
+    reject_positional_object(contract("=0.1.0", &json!([["plan.replay", 2]])));
+}
