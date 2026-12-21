@@ -22,6 +22,7 @@ The [planning skill](../../../skills/taskalisk/SKILL.md) uses the binary on PATH
 
 | Operation | Reads, paths and prerequisites | Effects and migration boundary | Source |
 | --- | --- | --- | --- |
+| Discover output contracts | `taskalisk plan --help`, `taskalisk edit --help` or `taskalisk doctor --help`, embedded schemas and the ordinary receipt location | Emit `parley.command` and `parley.schema` events and finish the run before executing the operation | SKILL.md 345–355, [CLI dispatch](../../../crates/taskalisk/src/cli.rs#L851-L857) |
 | Install templates | Skill-root `templates/issue/`, WRITING-TASKS.md, selected skill directory, target repository argument and working directory. Shell, `mkdir`, `sed`, `basename`, globs and redirection | Creates or replaces target `.github/ISSUE_TEMPLATE/` files after approval. Move installation into a declared product operation | SKILL.md 69–103 |
 | Live `plan`, `--explain`, root filtering, profile, resource capacity, alias destination check | Named checkout or qualified repo, default branch scope, issues, issue history, permissions, CODEOWNERS, PR links and branches via Git/gh | Validation, readiness, metrics, frontier and batch calculated by binary, graph files on success | SKILL.md 328–388, 509–606 |
 | `plan --capture-bundle`, offline `--from-bundle` and `--from-record` replay | Live inputs for capture, then named bundle or evaluation record for replay. Matching profile and committed observations | Bundle, evaluation and graph artifacts in receipt sidecar directory. Preserve distinction between live and replay | SKILL.md 389–456, 678–705, 750–755 |
@@ -72,6 +73,7 @@ The separate Explorer skill requires Node.js 20+, `scripts/explore.mjs`, its sib
 
 | Operation | Reads, subprocesses and paths | Effects | Existing source |
 | --- | --- | --- | --- |
+| Inspect the renderer contract | Node runs `scripts/explore.mjs` with `--help` or `--schema`. Both read `schemas/explorer.json` relative to the script via `../schemas/explorer.json` | Emit help followed by the schema or just the schema. Return before planning or rendering. Preserve the schema with the port | scripts/explore.mjs 121–126 |
 | Open native graph | Run's `dag.html` artifact path, browser | Opens existing standalone graph | SKILL.md 8 |
 | Live render | Project checkout or repo and optional roots/profile, binary on PATH, authenticated live Git/gh access. Node spawns `taskalisk plan` | Validated graph and new HTML output | SKILL.md 12–21 |
 | Captured plan / graph-only render | Explicit `--dag` and optional matching complete `--plan` stdout file, graph bytes, schema and hashes | Offline viewer, with captured estimates/batch only if plan present | SKILL.md 22–23 |
