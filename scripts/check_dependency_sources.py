@@ -356,6 +356,8 @@ def check_npm(report: Report, relative: str) -> None:
         return
     try:
         manifest = read_json(project / "package.json")
+        # A declared source remains evidence even if its lock cannot be read.
+        npm_declarations(report, project, manifest, owner)
         lock_path = npm_lock(project)
         if lock_path is None:
             # Discover all lock roots first. A sibling can be listed in either order.
@@ -369,7 +371,6 @@ def check_npm(report: Report, relative: str) -> None:
             raise ValueError("package-lock must be version 3")
         packages = lock["packages"]
         npm_root_coverage(report, owner, manifest, packages)
-        npm_declarations(report, project, manifest, owner)
         for key, record in packages.items():
             if not key:
                 continue

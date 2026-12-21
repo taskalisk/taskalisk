@@ -127,7 +127,12 @@ jobs:
           git ls-files -z -- 'package.json' '*/package.json' > "$RUNNER_TEMP/npm-projects"
           projects=()
           while IFS= read -r -d '' manifest; do
-            projects+=("--npm-project=$(dirname -- "$manifest")")
+            # Command substitution would strip newlines from directory names.
+            if [[ "$manifest" == package.json ]]; then
+              projects+=("--npm-project=.")
+            else
+              projects+=("--npm-project=${manifest%/*}")
+            fi
           done < "$RUNNER_TEMP/npm-projects"
           report="$RUNNER_TEMP/dependency-sources.json"
           result=0

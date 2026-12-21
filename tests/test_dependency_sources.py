@@ -120,7 +120,6 @@ support = {path = "link"}
         self.assertEqual(report["cargo_resolution"], "incomplete")
         self.assertFalse((self.root / "Cargo.lock").exists())
 
-    @unittest.skip("TP01 review regression checkpoint")
     def test_declared_git_source_survives_missing_or_invalid_lock(self) -> None:
         self.package(self.root, "app")
         self.lock()
@@ -137,7 +136,6 @@ support = {path = "link"}
                                 if item["input"] == "npm-declaration"]
                 self.assertEqual(declarations, [("demo", "git-source")])
 
-    @unittest.skip("TP01 review regression checkpoint")
     def test_workflow_preserves_the_exact_directory_of_each_manifest(self) -> None:
         workflow = (CHECKER.parents[1] / ".github/workflows/test.yml").read_text(encoding="utf-8")
         start = workflow.index("projects=()")
