@@ -3,11 +3,12 @@
 import argparse
 import json
 import math
+import os
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import tempfile
-from typing import Optional
+from typing import Iterator, Optional
 from urllib.parse import unquote, urlsplit
 
 
@@ -238,17 +239,24 @@ def npm_declarations(report: Report, project: Path, record: dict, owner: str) ->
             report.incomplete.append(f"{owner}: npm {field} require additional resolution evidence")
 
 
-def npm_root_coverage(report: Report, owner: str, manifest: dict, packages: dict) -> None:
+def direct_requirements(manifest: dict) -> Iterator[tuple[str, str]]:
+    """Yield npm declarations that need a corresponding locked source."""
     for kind in DEPENDENCY_TABLES:
-        if manifest.get(kind, {}) != packages[""].get(kind, {}):
-            report.incomplete.append(f"{owner}: package.json and the selected lock disagree on {kind}")
         for name in manifest.get(kind, {}):
             if not re.fullmatch(r"(?:@[a-zA-Z0-9._-]+/)?[a-zA-Z0-9._-]+", name):
                 continue  # npm_declarations records the invalid name.
             if kind == "peerDependencies" and manifest.get("peerDependenciesMeta", {}).get(name, {}).get("optional"):
                 continue
-            if f"node_modules/{name}" not in packages:
-                report.incomplete.append(f"{owner}: no locked package for {kind}.{name}")
+            yield kind, name
+
+
+def npm_root_coverage(report: Report, owner: str, manifest: dict, packages: dict) -> None:
+    for kind in DEPENDENCY_TABLES:
+        if manifest.get(kind, {}) != packages[""].get(kind, {}):
+            report.incomplete.append(f"{owner}: package.json and the selected lock disagree on {kind}")
+    for kind, name in direct_requirements(manifest):
+        if f"node_modules/{name}" not in packages:
+            report.incomplete.append(f"{owner}: no locked package for {kind}.{name}")
 
 
 def npm_locked_source(report: Report, project: Path, key: str, record: dict,
@@ -296,7 +304,7 @@ def npm_project_file(report: Report, path: Path, owner: str) -> bool:
     return False
 
 
-def linked_package(report: Report, key: str, record: dict,
+def linked_package(report: Report, project: Path, key: str, record: dict,
                    packages: dict, source: tuple[str, str]) -> None:
     """Only a local link with a matching lock record can cover a child manifest."""
     if not record.get("link") or source[0] != "workspace-path":
@@ -313,6 +321,20 @@ def linked_package(report: Report, key: str, record: dict,
     for kind in DEPENDENCY_TABLES:
         if manifest.get(kind, {}) != locked.get(kind, {}):
             report.incomplete.append(f"{source[1]}: linked package disagrees on {kind}")
+            return
+    # Dependency tables describe selectors, not sources. A parent lock can
+    # supply a child's direct packages only at locations the child can reach.
+    # The lock walk classifies those records even without an installed tree.
+    prefixes = []
+    directory = child
+    while directory.is_relative_to(report.root):
+        prefixes.append(Path(os.path.relpath(directory, project)) / "node_modules")
+        if directory == report.root:
+            break
+        directory = directory.parent
+    for _, name in direct_requirements(manifest):
+        if not any((prefix / name).as_posix() in packages for prefix in prefixes):
+            # Only a selected child without its own lock needs this exemption.
             return
     report.linked_packages.add(source[1])
 
@@ -353,14 +375,21 @@ def check_npm(report: Report, relative: str) -> None:
             if any(character in key for character in (":", "\\", "\x00")):
                 report.incomplete.append(f"{owner}: invalid npm lock package key")
                 continue
-            if ".." in PurePosixPath(key).parts:
+            parts = PurePosixPath(key).parts
+            if ".." in parts:
+                if "node_modules" in parts and ".." in parts[parts.index("node_modules"):]:
+                    report.incomplete.append(f"{owner}: invalid parent reference inside npm package key")
+                    continue
                 # npm uses ../name for legitimate local siblings outside a lock root.
-                location = report.path(project / key)
+                # A nested lock entry describes a destination. Its package need
+                # not be installed. Check the physical sibling before node_modules.
+                sibling = key.split("/node_modules/", 1)[0]
+                location = report.path(project / sibling)
                 if location[0] != "workspace-path":
                     report.add("npm-locked", key, location, project=owner)
                     continue
             source = npm_locked_source(report, project, key, record, packages)
-            linked_package(report, key, record, packages, source)
+            linked_package(report, report.root / owner, key, record, packages, source)
             version = record.get("version")
             if not isinstance(version, str) or not re.fullmatch(r"[0-9A-Za-z.+-]+", version):
                 version = None

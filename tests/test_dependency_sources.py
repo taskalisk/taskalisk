@@ -294,7 +294,6 @@ support = {path = "link"}
                        if entry["input"] == "npm-locked"})
         self.assertFalse(report["incomplete"])
 
-    @unittest.skip("F-6: a linked package still needs locked sources for its direct dependencies")
     def test_npm_parent_coverage_requires_reachable_sources_for_selected_child(self) -> None:
         self.package(self.root, "app")
         self.lock()
