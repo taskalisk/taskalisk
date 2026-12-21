@@ -119,6 +119,37 @@ jobs:
           rustup show active-toolchain
       - name: Format
         run: cargo fmt --all --check
+      - name: Classify Cargo and npm dependency sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo fetch --locked
+          git ls-files -z -- 'package.json' '*/package.json' > "$RUNNER_TEMP/npm-projects"
+          projects=()
+          while IFS= read -r -d '' manifest; do
+            # Command substitution would strip newlines from directory names.
+            if [[ "$manifest" == package.json ]]; then
+              projects+=("--npm-project=.")
+            else
+              projects+=("--npm-project=${manifest%/*}")
+            fi
+          done < "$RUNNER_TEMP/npm-projects"
+          report="$RUNNER_TEMP/dependency-sources.json"
+          result=0
+          python3 scripts/check_dependency_sources.py "${projects[@]}" > "$report" || result=$?
+          jq -e '{status, cargo_resolution, npm_projects: (.npm_projects | length),
+            sources: (.entries | group_by(.input, .classification) |
+            map({input: .[0].input, classification: .[0].classification, count: length}))}' "$report"
+          # TP01 reports source classifications. A rejected source is a finding,
+          # while an incomplete report cannot establish coverage.
+          if [[ "$result" == 1 ]]; then
+            echo "::warning::Dependency report contains rejected sources. Review the source classes above."
+          fi
+          jq -e --argjson result "$result" '
+            .status == $result and (.status == 0 or .status == 1)
+            and .cargo_resolution == "all-targets" and (.incomplete | length == 0)
+            and all(.entries[]; .classification != "unverified")
+          ' "$report" > /dev/null
       - name: Lint
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Test
