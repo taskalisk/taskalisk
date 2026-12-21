@@ -307,3 +307,45 @@ fn later_capture_issue_is_refused_without_printing_its_title() {
     );
     assert!(!text.contains("late-untrusted-title"), "{text}");
 }
+
+#[test]
+#[ignore = "pending Rust Explorer implementation in #608"]
+fn failed_capture_rejects_unusable_issue_time() {
+    let dir = tempfile::tempdir().expect("scratch");
+    let (_, _, issues) = write_failed_plan(dir.path());
+    let mut inventory: Value = serde_json::from_slice(&fs::read(&issues).unwrap()).unwrap();
+    inventory["issues"][0]["updatedAt"] = json!("bad-time");
+    fs::write(issues, inventory.to_string()).unwrap();
+    assert_backlog_refused(dir.path());
+}
+
+#[test]
+#[ignore = "pending Rust Explorer implementation in #608"]
+fn failed_capture_rejects_duplicate_bootstrap() {
+    let dir = tempfile::tempdir().expect("scratch");
+    let (_, plan, _) = write_failed_plan(dir.path());
+    let original = fs::read_to_string(&plan).unwrap();
+    let first = original.lines().next().unwrap();
+    fs::write(plan, format!("{first}\n{original}")).unwrap();
+    assert_backlog_refused(dir.path());
+}
+
+fn assert_backlog_refused(dir: &Path) {
+    let output = invoke(
+        dir,
+        &[
+            "explore",
+            "--issues",
+            "issues.json",
+            "--plan",
+            "plan.jsonl",
+            "--bundle",
+            "bundle.json",
+            "--out",
+            "backlog.html",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(!dir.join("backlog.html").exists());
+    validate_run(&output);
+}
