@@ -88,7 +88,7 @@ fn refused(dir: &Path) {
 }
 
 #[test]
-fn exports_only_the_verified_graph_from_the_same_bundle() {
+fn skill_claim_explorer_export_receipt() {
     for _ in 0..2 {
         let root = capture(BUNDLE);
         let dir = root.path();
@@ -117,10 +117,12 @@ fn exports_only_the_verified_graph_from_the_same_bundle() {
         let steps = rows(&receipt);
         let detail = steps
             .iter()
-            .find(|s| s["detail"]["source_run"] == plan["run"])
+            .find(|s| s["detail"]["source_run"].is_string())
             .unwrap();
         assert_eq!(detail["detail"]["sha256"], digest(&bytes));
         assert_eq!(detail["detail"]["bytes"], bytes.len());
+        assert_eq!(detail["detail"]["artifact_hash"], plan["artifact_hash"]);
+        assert_eq!(detail["detail"]["source_run"], plan["run"]);
     }
 }
 
@@ -281,4 +283,24 @@ fn refuses_an_artifact_named_by_a_different_run() {
         artifact["path"] = json!("other-run/dag.json");
     });
     refused(root.path());
+}
+
+/// Run the two vectors extracted from the committed Explorer release root.
+#[test]
+fn explorer_archive_exports_without_a_viewer_and_renders_on_request() {
+    let output = Command::new("python3")
+        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .args([
+            "tests/explorer_archive.py",
+            env!("CARGO_BIN_EXE_taskalisk"),
+            "HEAD",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
 }
