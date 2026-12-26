@@ -12,7 +12,7 @@ import zipfile
 from pathlib import Path
 
 from planning_archive import archive, digest
-from test_explorer_contract import EXPORT, RENDER, SKILL
+from test_explorer_contract import EXPORT, RENDER, SKILL, VIEWER_POLICY, viewer_policy
 from test_taskalisk_skill import ROOT, arguments, resolve
 
 
@@ -144,9 +144,10 @@ class ExplorerArchive(unittest.TestCase):
         self.assertEqual(missing.exception.filename, str(viewer))
         self.assertFalse(absent.exists())
         self.assertEqual(verified.read_bytes(), original)
-        message = "TASKALISK_VIEWER unavailable"
-        self.assertIn(message, (skill / "SKILL.md").read_text(encoding="utf-8"))
-        print(message, "retained", verified.name)
+        print("Observed missing executable, no page, retained", verified.name)
+        guide = (skill / "SKILL.md").read_text(encoding="utf-8")
+        self.assertEqual(viewer_policy(guide), VIEWER_POLICY)
+        print("Inspected guide instruction:", viewer_policy(guide))
 
     def refusals(self, root: Path, values: dict[str, str], vector: list[str]) -> None:
         graph = Path(values["DAG"])

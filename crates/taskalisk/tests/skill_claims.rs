@@ -1,11 +1,11 @@
 //! Each factual claim the Taskalisk skills make about the binary's output,
 //! checked by running the binary (flyingrobots/taskalisk#261).
 //!
-//! A claim is marked in `skills/taskalisk/SKILL.md` or
-//! `skills/taskalisk-execute/SKILL.md` with an HTML comment,
+//! A claim is marked in `skills/taskalisk/SKILL.md`,
+//! `skills/taskalisk-execute/SKILL.md`, or `skills/taskalisk-explorer/SKILL.md` with an HTML comment,
 //! `<!-- claim: ID -->`, placed at the end of the sentence or table row that
 //! makes it, so the rendered text reads the same. `ID` is lower-case letters,
-//! digits and `-`, and one claim may be marked in both skills. The test for
+//! digits and `-`, and one claim may be marked in multiple skills. The test for
 //! `ID` is the `#[test]` function `skill_claim_ID`, with each `-` written as `_`,
 //! in one test file of this crate (`crates/taskalisk/tests/*.rs`): a claim
 //! about one command is tested beside that command's other tests, with
@@ -33,9 +33,10 @@ use taskalisk::parley::{Run as Writer, Start};
 
 mod fixture_executable;
 
-const SKILLS: [&str; 2] = [
+const SKILLS: [&str; 3] = [
     "skills/taskalisk/SKILL.md",
     "skills/taskalisk-execute/SKILL.md",
+    "skills/taskalisk-explorer/SKILL.md",
 ];
 
 /// This file, read for its `skill_claim_*` tests.

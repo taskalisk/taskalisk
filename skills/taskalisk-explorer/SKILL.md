@@ -34,7 +34,7 @@ On refusal, report the exit status, diagnostic and any `parley.compat`
 missing pairs and remediation. Never retry without the contract, execute
 source files or use an unverified graph. Require exit 0, a matching successful
 `parley.end` and the new file. The export receipt records the source run,
-artifact hash, byte count and SHA-256. Treat incomplete output as indeterminate.
+artifact hash, byte count and SHA-256. <!-- claim: explorer-export-receipt --> Treat incomplete output as indeterminate.
 
 ### Optional external viewer
 
