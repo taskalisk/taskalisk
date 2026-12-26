@@ -79,6 +79,7 @@ pub mod runner;
 mod sha256;
 mod task_body;
 pub mod task_lease;
+mod templates;
 pub mod view_comments;
 pub mod views;
 mod views_command;

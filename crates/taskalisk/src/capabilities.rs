@@ -1,7 +1,6 @@
 //! The implemented skill operation revisions and their behavioral vectors.
 //!
-//! This inventory provides discovery and exact pair lookup for the proposed
-//! RFC-0021 contract. It has no authority over operational dispatch.
+//! Discovery, standalone comparison and guarded dispatch share this inventory.
 
 use std::io::Write;
 use std::path::Path;
@@ -13,7 +12,7 @@ use crate::parley::{self, Run, Start, StartupFailure, schema_ref, schemas};
 use crate::{human, sha256};
 
 pub use crate::capability_wire::CapabilityRevision;
-use crate::capability_wire::{Capabilities, ExpectedEdge, ReplayFixture};
+use crate::capability_wire::{Capabilities, CapabilityPair, ExpectedEdge, ReplayFixture};
 
 pub(crate) const COMMAND: &str = "capabilities";
 const INTENT: &str =
@@ -23,10 +22,39 @@ const RESULT_SCHEMA: &str =
     include_str!("../generated/capabilities/taskalisk.capabilities.schema.json");
 const BUNDLE: &str = include_str!("../fixtures/capabilities/plan-replay-v1.json");
 
-fn inventory() -> [CapabilityRevision; 1] {
-    [CapabilityRevision {
-        id: "plan.replay".into(),
-        version: 1,
+#[derive(Clone, Copy)]
+pub(crate) enum Operation {
+    Replay,
+    Install,
+}
+
+const INVENTORY: [Operation; 2] = [Operation::Replay, Operation::Install];
+
+impl Operation {
+    pub(crate) fn pair(self) -> CapabilityPair {
+        let (id, version) = match self {
+            Self::Replay => ("plan.replay", 1),
+            Self::Install => ("templates.install", 1),
+        };
+        CapabilityPair {
+            id: id.into(),
+            version,
+        }
+    }
+
+    fn revision(self) -> CapabilityRevision {
+        let pair = self.pair();
+        match self {
+            Self::Replay => replay(pair),
+            Self::Install => install(pair),
+        }
+    }
+}
+
+fn replay(pair: CapabilityPair) -> CapabilityRevision {
+    CapabilityRevision {
+        id: pair.id,
+        version: pair.version,
         operation: "plan --offline --from-bundle FILE".into(),
         deprecated: false,
         remediation: "Use a supported revision with an intact observation bundle.".into(),
@@ -40,16 +68,42 @@ fn inventory() -> [CapabilityRevision; 1] {
                 to: "example/tasks#2".into(),
             }],
         }],
-    }]
+    }
+}
+
+fn install(pair: CapabilityPair) -> CapabilityRevision {
+    CapabilityRevision {
+        id: pair.id,
+        version: pair.version,
+        operation: "templates install --to DIR".into(),
+        deprecated: false,
+        remediation: "Use a writable directory without a task.md file.".into(),
+        fixtures: vec![ReplayFixture {
+            id: "canonical-task-template".into(),
+            bundle_json: json!({
+                "directory": ".",
+                "expected_file": "task.md",
+                "sha256": sha256::hex(crate::templates::TASK),
+            })
+            .to_string(),
+            expected_exit: 0,
+            expected_frontier: vec![],
+            expected_edges: vec![],
+        }],
+    }
 }
 
 /// Return the explicitly implemented revision, or `None` for an absent pair.
 /// The product does not infer support from another revision or the SDL digest.
 #[must_use]
 pub fn lookup(id: &str, version: i64) -> Option<CapabilityRevision> {
-    inventory()
+    INVENTORY
         .into_iter()
-        .find(|revision| revision.id == id && revision.version == version)
+        .find(|op| {
+            let pair = op.pair();
+            pair.id == id && pair.version == version
+        })
+        .map(Operation::revision)
 }
 
 pub(crate) fn prose(line: &Value) -> String {
@@ -95,7 +149,7 @@ fn result() -> Value {
         "catalog_version": 1,
         "binary_version": VERSION,
         "binary_schema_digest": binary_schema_digest(),
-        "capabilities": inventory(),
+        "capabilities": INVENTORY.map(Operation::revision),
     })
 }
 

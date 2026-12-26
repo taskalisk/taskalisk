@@ -46,6 +46,11 @@ enum Mode {
     Create(Request),
 }
 
+/// These options consume the next token even when it starts with a dash.
+pub fn takes_value(flag: &str) -> bool {
+    matches!(flag, "--repo" | "--title" | "--body-file" | "--approve")
+}
+
 fn parse(args: &[String], cwd: &Path) -> Result<(Mode, bool), StartupFailure> {
     let (mut help, mut human) = (false, false);
     let mut values = BTreeMap::new();
@@ -54,7 +59,7 @@ fn parse(args: &[String], cwd: &Path) -> Result<(Mode, bool), StartupFailure> {
         match flag {
             "--help" | "-h" => help = true,
             "--human" => human = true,
-            "--repo" | "--title" | "--body-file" | "--approve" => {
+            _ if takes_value(flag) => {
                 let value = args
                     .next()
                     .ok_or_else(|| usage(format!("{flag} expects a value")))?;

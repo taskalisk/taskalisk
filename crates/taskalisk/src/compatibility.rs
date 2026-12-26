@@ -1,4 +1,4 @@
-//! Standalone RFC-0021 compatibility checking. The stdout result is the receipt.
+//! RFC-0021 compatibility checking for standalone queries and guarded dispatch.
 
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
@@ -9,7 +9,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use crate::capabilities::{self, CapabilityRevision};
+use crate::capabilities::{self, CapabilityRevision, Operation};
 use crate::capability_wire::{
     CapabilityPair, CompatReceipt, CompatReceiptStatus as Status, SchemaRef, SkillContract,
 };
@@ -178,7 +178,14 @@ fn read_contract(path: &Path) -> std::io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn check(path: &Path, receipt: &mut CompatReceipt, lookup: Lookup) -> u8 {
+#[derive(Clone, Copy)]
+enum Profile {
+    Standalone,
+    Dispatch(Operation),
+    Unavailable,
+}
+
+fn check(path: &Path, receipt: &mut CompatReceipt, lookup: Lookup, profile: Profile) -> u8 {
     let Ok(bytes) = read_contract(path) else {
         return refuse(receipt, Status::Indeterminate, UNREADABLE);
     };
@@ -224,7 +231,13 @@ fn check(path: &Path, receipt: &mut CompatReceipt, lookup: Lookup) -> u8 {
     let version_ok = comparisons
         .iter()
         .all(|(operator, bound)| operator.matches(compare(binary, *bound)));
-    evaluate(receipt, version_ok, contract.requires.capabilities, lookup)
+    evaluate(
+        receipt,
+        version_ok,
+        contract.requires.capabilities,
+        lookup,
+        profile,
+    )
 }
 
 fn evaluate(
@@ -232,9 +245,25 @@ fn evaluate(
     version_ok: bool,
     mut pairs: Vec<CapabilityPair>,
     lookup: Lookup,
+    profile: Profile,
 ) -> u8 {
     pairs.sort_by(|a, b| a.id.cmp(&b.id).then(a.version.cmp(&b.version)));
     let (mut missing, mut deprecated) = (Vec::new(), Vec::new());
+    let remedy = match profile {
+        Profile::Dispatch(operation) if !pairs.contains(&operation.pair()) => {
+            let pair = operation.pair();
+            let remedy = format!(
+                "Use a skill contract declaring {}@{} and a binary satisfying all requirements.",
+                pair.id, pair.version
+            );
+            missing.push(pair);
+            Some(remedy)
+        }
+        Profile::Unavailable => Some(
+            "Select an operation listed by taskalisk capabilities --json and a compatible contract.".into()
+        ),
+        _ => None,
+    };
     let mut deprecation_remedies = Vec::new();
     for pair in pairs {
         match lookup(&pair.id, pair.version) {
@@ -249,19 +278,24 @@ fn evaluate(
             Some(_) => (),
         }
     }
-    let capabilities_ok = missing.is_empty();
+    missing.sort_by(|a, b| a.id.cmp(&b.id).then(a.version.cmp(&b.version)));
+    let capabilities_ok = missing.is_empty() && remedy.is_none();
     let has_deprecated = !deprecated.is_empty();
     receipt.version_ok = json!(version_ok);
     receipt.capabilities_ok = json!(capabilities_ok);
     receipt.missing = json!(missing);
     receipt.deprecated_pairs = json!(deprecated);
-    decision(
+    let exit = decision(
         receipt,
         version_ok,
         capabilities_ok,
         has_deprecated,
         &deprecation_remedies,
-    )
+    );
+    if let Some(remedy) = remedy {
+        receipt.remediation = json!(remedy);
+    }
+    exit
 }
 
 fn decision(
@@ -371,6 +405,72 @@ fn emit(
     exit
 }
 
+/// Constructed only after reading and verifying the exact contract bytes.
+pub struct Admission {
+    result: CompatReceipt,
+    operation: Operation,
+}
+
+impl Admission {
+    pub(crate) fn bind(&self, resolved: &mut Value) {
+        resolved["skill_contract"] = json!({
+            "contract_digest": self.result.contract_digest,
+            "operation": self.operation.pair(),
+        });
+    }
+
+    pub(crate) fn record(mut self, run: &mut Run<'_>) {
+        run.id().clone_into(&mut self.result.run);
+        run.step(
+            "admit skill operation",
+            "binary version, capability revisions and operation declaration checked",
+            Some(json!({"operation": self.operation.pair(), "compat": self.result})),
+        );
+    }
+}
+
+pub fn invalid_dispatch(secrets: &[String], stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
+    let mut result = receipt();
+    let exit = refuse(
+        &mut result,
+        Status::InvalidRequest,
+        "Supply --skill-contract FILE once with a valid operation and its arguments.",
+    );
+    emit(&result, exit, secrets, stdout, stderr)
+}
+
+/// No disk receipt, retention or domain effects are permitted before this succeeds.
+pub fn admit(
+    path: &Path,
+    operation: Option<Operation>,
+    secrets: &[String],
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> Result<Admission, u8> {
+    let mut result = receipt();
+    let profile = operation.map_or(Profile::Unavailable, Profile::Dispatch);
+    let exit = check(path, &mut result, capabilities::lookup, profile);
+    if exit != 0 {
+        return Err(emit(&result, exit, secrets, stdout, stderr));
+    }
+    // The entire nested envelope is a receipt payload subject to redaction.
+    // Never mutate when the operation could only record an altered decision.
+    if let Some(operation) = operation
+        && safe(
+            &json!({"compat": result, "operation": operation.pair()}),
+            secrets,
+        )
+    {
+        return Ok(Admission { result, operation });
+    }
+    let exit = refuse(
+        &mut result,
+        Status::Indeterminate,
+        "Run in an environment without credential variables.",
+    );
+    Err(emit(&result, exit, secrets, stdout, stderr))
+}
+
 pub fn main(
     args: &[OsString],
     cwd: &Path,
@@ -399,7 +499,7 @@ fn run(
                 && !file.is_empty()
                 && file.to_str().is_some_and(|name| !name.starts_with("--")) =>
         {
-            check(&cwd.join(file), &mut receipt, lookup)
+            check(&cwd.join(file), &mut receipt, lookup, Profile::Standalone)
         }
         _ => refuse(&mut receipt, Status::InvalidRequest, USAGE),
     };
