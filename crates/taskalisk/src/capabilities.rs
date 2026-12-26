@@ -24,15 +24,17 @@ const BUNDLE: &str = include_str!("../fixtures/capabilities/plan-replay-v1.json"
 
 #[derive(Clone, Copy)]
 pub(crate) enum Operation {
+    Export,
     Replay,
     Install,
 }
 
-const INVENTORY: [Operation; 2] = [Operation::Replay, Operation::Install];
+const INVENTORY: [Operation; 3] = [Operation::Export, Operation::Replay, Operation::Install];
 
 impl Operation {
     pub(crate) fn pair(self) -> CapabilityPair {
         let (id, version) = match self {
+            Self::Export => ("graph.export", 1),
             Self::Replay => ("plan.replay", 1),
             Self::Install => ("templates.install", 1),
         };
@@ -45,6 +47,14 @@ impl Operation {
     fn revision(self) -> CapabilityRevision {
         let pair = self.pair();
         match self {
+            Self::Export => CapabilityRevision {
+                operation: "graph export --from-bundle FILE --plan FILE --graph FILE --to FILE"
+                    .into(),
+                remediation:
+                    "Capture the complete offline plan and its original dag.json for this bundle."
+                        .into(),
+                ..replay(pair)
+            },
             Self::Replay => replay(pair),
             Self::Install => install(pair),
         }
@@ -322,7 +332,9 @@ mod tests {
         assert!(lookup("plan.replay", 1).is_some());
         assert!(lookup("plan.replay", 2).is_none());
         assert!(lookup("plan.replay", 0).is_none());
-        assert!(lookup("graph.export", 1).is_none());
+        assert!(lookup("graph.export", 1).is_some());
+        assert!(lookup("graph.export", 2).is_none());
+        assert!(lookup("graph.export", 0).is_none());
         assert!(lookup("Plan.Replay", 1).is_none());
     }
 

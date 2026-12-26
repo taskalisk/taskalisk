@@ -5,6 +5,7 @@ The current compiler tests are in the Rust workspace. Run them with `cargo test 
 | Contract | Test target |
 | --- | --- |
 | Live discovery, ranked results, typed errors, receipt schemas and redaction | `crates/taskalisk/tests/cli.rs` |
+| TD05R graph export. Compare exact bytes, the declared edge and critical path against the same replay. Refuse a different graph, a changed byte, a stale bundle, incomplete or conflicting stdout and an existing destination. Check capability refusal and receipt retention. | `crates/taskalisk/tests/graph_export.rs` |
 | Execution body preview, incomplete reads, terminal escaping and dry-run approval after a body edit | `crates/taskalisk/tests/cli/body_preview.rs` |
 | Edge edits, failure before write and concurrent changes | `crates/taskalisk/tests/edit.rs` |
 | Deliberately held tasks, the parked-without-work warning, escaped `.deferred` reasons and a read-only call log | `crates/taskalisk/tests/parked.rs` |

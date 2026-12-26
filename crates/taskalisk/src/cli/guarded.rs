@@ -13,6 +13,8 @@ use crate::parley::{self, Run, Start};
 use crate::replay::Source;
 use crate::templates;
 
+mod export;
+
 const FLAG: &str = "--skill-contract";
 
 fn guard_index(words: &[String]) -> Option<usize> {
@@ -54,6 +56,7 @@ impl Guard {
 }
 
 enum Target {
+    Export(export::Request),
     Replay(Box<Arguments>),
     Install(String),
     Unavailable,
@@ -62,6 +65,7 @@ enum Target {
 impl Target {
     const fn operation(&self) -> Option<Operation> {
         match self {
+            Self::Export(_) => Some(Operation::Export),
             Self::Replay(_) => Some(Operation::Replay),
             Self::Install(_) => Some(Operation::Install),
             Self::Unavailable => None,
@@ -70,6 +74,9 @@ impl Target {
 
     fn resolve(words: &[String]) -> Option<Self> {
         let first = words.first()?;
+        if first == "graph" {
+            return export::Request::parse(words).map(Self::Export);
+        }
         if first == "templates" {
             return match words {
                 [_, verb, flag, dir]
@@ -152,6 +159,7 @@ pub(super) fn dispatch(
         secret_names,
     };
     match target {
+        Target::Export(request) => request.execute(invocation, guard, stdout, stderr),
         Target::Replay(arguments) => {
             super::run_parsed(&arguments, &invocation, Some(guard), stdout, stderr)
         }
