@@ -82,6 +82,27 @@ For a new published release, pass its version without the leading `v` and use `-
 
 The builder resolves symlinks under `skills/taskalisk/references/` and skill-level `LICENSE`/`NOTICE` links to their tracked repository targets, refuses links that leave the repository or point to untracked files, never overwrites an existing output directory, and produces identical archive bytes on checkouts with or without symlink support.
 
+### Verify a local release candidate
+
+Use the [candidate tool](scripts/release_candidate.py) with Python 3.11 or newer for the RFC 0021 TD07 packaging rehearsal. Keep the existing release workflow and download checks unchanged. This tool has no publishing step.
+
+1. Freeze the target list independently of the binaries on hand. Supply one `--platform TARGET` and one `--binary TARGET=FILE` per target. Set `BIN` to a native Taskalisk executable and `SOURCES` to the verified `archives` directory from the [Cargo source package checks](docs/topics/source-packages/README.md). Use a fresh destination. This example covers one macOS target.
+2. Build from a clean checkout with all inputs at the selected commit. Record the printed SHA-256 of the top-level `SHA256SUMS` separately from the candidate. The producer records the bytes supplied under each platform label. Run the corresponding consumer tests to check platform behavior and keep the build provenance.
+
+```sh
+python3 scripts/release_candidate.py build --version 0.1.0 --ref HEAD --platform aarch64-apple-darwin --binary "aarch64-apple-darwin=$BIN" --source-packages "$SOURCES" --out "$CANDIDATE"
+```
+
+3. Transfer the entire directory to a fresh private location. Keep it unchanged throughout verification and use. Set `RECEIVED` to that directory and `IDENTITY` to the digest obtained through the trusted separate channel. A co-shipped digest alone cannot establish identity.
+
+```sh
+python3 scripts/release_candidate.py verify "$RECEIVED" --sha256 "$IDENTITY"
+```
+
+4. Require exit 0 and compare the returned inventory with the intended revision, version and targets before extracting or running anything. It lists the combined archive, one ZIP per skill, executables under `bin/TARGET/` and the Cargo closure under `source/`. Top-level checksums cover each file including `inventory.json`, except the checksum file itself. They cover bytes only. Preserve executable permissions during transfer.
+
+Run `python3 tests/verify_release_candidate.py aarch64-apple-darwin "$BIN" "$SOURCES"` to repeat the local rehearsal. It compares two builds, runs each transferred skill twice, then checks refusal after changing one member and after rewriting the transferred checksums.
+
 ## Test the workspace
 
 The default verification suite runs completely offline against the pinned `issue-dag` conformance corpus, compatibility fixtures, `git` 2.36+, `jq`, and `python3` (`tests/fake_gh.py` and the vendored Parley validator).
