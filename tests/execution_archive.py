@@ -11,6 +11,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from consumer_environment import subject_environment
 from planning_archive import archive, digest
 from test_taskalisk_skill import ROOT, arguments, resolve
 
@@ -95,7 +96,7 @@ class ExecutionArchive(unittest.TestCase):
         result = subprocess.run(
             command,
             cwd=root,
-            env={"PATH": str(Path(command[0]).parent)},
+            env=subject_environment(Path(command[0]).parent),
             capture_output=True,
             check=False,
             timeout=20,

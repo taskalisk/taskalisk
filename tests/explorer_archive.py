@@ -11,6 +11,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from consumer_environment import subject_environment
 from planning_archive import archive, digest
 from test_explorer_contract import EXPORT, RENDER, SKILL, VIEWER_POLICY, viewer_policy
 from test_taskalisk_skill import ROOT, arguments, resolve
@@ -23,7 +24,7 @@ def launch(
     return subprocess.run(
         [values.get(arg, arg) for arg in vector],
         cwd=root,
-        env={"PATH": str(root / "only binary")},
+        env=subject_environment(root / "only binary"),
         timeout=20,
         capture_output=True,
         check=False,

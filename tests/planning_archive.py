@@ -12,6 +12,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from consumer_environment import subject_environment
 from test_taskalisk_skill import ROOT, SKILL, arguments, resolve
 
 
@@ -98,7 +99,7 @@ class PlanningArchive(unittest.TestCase):
             return subprocess.run(
                 [values.get(arg, arg) for arg in vector],
                 cwd=root,
-                env={"PATH": str(binary.parent)},
+                env=subject_environment(binary.parent),
                 timeout=20,
                 capture_output=True,
                 check=False,
@@ -109,6 +110,18 @@ class PlanningArchive(unittest.TestCase):
             invoke("templates", str(root / "missing executable"), destination)
         self.assertFalse(destination.exists())
         destination.mkdir()
+        check = subprocess.run(
+            [binary, "compat", "--contract", contract],
+            cwd=root,
+            env=subject_environment(binary.parent),
+            timeout=20,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(check.returncode, 0, check.stderr)
+        compatible = json.loads(check.stdout)
+        self.assertIs(compatible["compatible"], True)
+        self.assertEqual(compatible["contract_digest"], digest(contract))
         for operation, override in [("plan", None), ("templates", str(binary))]:
             result = invoke(operation, override, destination)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -148,6 +161,30 @@ class PlanningArchive(unittest.TestCase):
             {f.name: f.read_bytes() for f in destination.iterdir()}, expected
         )
         print("contract", digest(contract), "files", len(expected))
+        # Keep the executable, arguments and contract fixed. A conflict in
+        # the store breaks the operation without breaking compatibility.
+        conflict = invoke("templates", str(binary), destination)
+        self.assertEqual(conflict.returncode, 2, conflict.stderr)
+        self.assertEqual(
+            json.loads(conflict.stderr)["code"], "templates.install_failed"
+        )
+        events = [json.loads(line) for line in conflict.stdout.splitlines()]
+        self.assertEqual(events[-1]["status"], 2)
+        receipt = Path(events[0]["paths"]["receipt"])
+        details = [
+            json.loads(line).get("detail", {})
+            for line in receipt.read_bytes().splitlines()
+        ]
+        decisions = [row["compat"] for row in details if "compat" in row]
+        self.assertEqual(len(decisions), 1)
+        self.assertIs(decisions[0]["compatible"], True)
+        self.assertEqual(decisions[0]["contract_digest"], compatible["contract_digest"])
+        self.assertEqual(
+            {p.name: p.read_bytes() for p in destination.iterdir()}, expected
+        )
+        print(
+            "compat 0 install 0 conflict 2 unchanged", events[0]["run"], digest(receipt)
+        )
         reduced = json.loads(contract.read_bytes())
         reduced["requires"]["capabilities"] = [
             {"id": "templates.install", "version": 1}
