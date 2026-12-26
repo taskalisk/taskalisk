@@ -653,7 +653,12 @@ mod tests {
             profile: "merge/1".to_owned(),
             evaluator_semantics: "axio.merge.eval/1".to_owned(),
             result_kind: "receipt".to_owned(),
-            subject_id: "taskalisk:o/r#5@1111111111111111111111111111111111111111:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".to_owned(),
+            subject_id: concat!(
+                "taskalisk:o/r#5@1111111111111111111111111111111111111111:",
+                "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:",
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:main",
+            )
+            .to_owned(),
             policy_id: SHADOW_POLICY_ID.to_owned(),
             policy_digest: "1".repeat(64),
             evidence_manifest_digest: "2".repeat(64),
