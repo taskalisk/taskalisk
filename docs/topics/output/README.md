@@ -224,8 +224,13 @@ On macOS, an agent in a progress-enabled runner session uses `taskalisk progress
 | `--require-reviewer LOGIN` | Repeatable. The required-review roster. Each named reviewer must have their own receipt for the head: trusted by the rules in *Review receipts*, the latest of theirs, `READY`, scope `full`, with `open_findings: 0`. Another account's receipt never stands in for one. |
 | `--check NAME` | Repeatable. A check that does not count toward `ci`: the admission check's own name. Its run is still in progress while it reads, and the base branch may require it, so without this it would refuse itself as pending. |
 | `--trust LOGIN` | As for `gate`: a receipt author trusted without a permission read. |
+| `--axio-shadow-dir DIR` | Opt in to writing the observed merge input and a comparison audit under `DIR`. |
+| `--axio-bin PATH` | Select the evaluator for shadow mode. Defaults to `axio` on `PATH`. |
+| `--axio-timeout-ms MS` | Set a positive evaluation timeout in shadow mode. Defaults to 5000 ms. |
 
 _Table 4. The flags of `taskalisk admit`._
+
+The optional Axio comparison uses the subject ID `taskalisk:OWNER/REPO#N@HEAD:INTEGRATION:BASE:TARGET`. The three commits identify the head, integration candidate and base. The target is the branch name. A receipt from another branch or base commit, including an older receipt that omits both fields, produces `subject_mismatch`. Incomplete coordinates cannot establish agreement or disagreement. The audit always records `authorizes_merge: false`. An unavailable evaluator or a different shadow result leaves admission and its exit status unchanged.
 
 The candidate is admitted only when `refusals` is empty, and then `admitted` is true. The refusals, in the order they are reported:
 
