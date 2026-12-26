@@ -10,11 +10,11 @@ The baseline is Taskalisk revision `dccc833bae40b1fd4ef65a362e34faf00e4968c6`. T
 | --- | --- | ---: | --- |
 | `skills/taskalisk` | Shipped | 89 | Planning SKILL.md, contract.json, WRITING-TASKS.md, templates, schemas, references, license and notice |
 | `skills/taskalisk-execute` | Shipped | 3 | Execution SKILL.md, license and notice |
-| `skills/taskalisk-explorer` | Shipped | 0 | Explorer guide, embedded viewer template, rebuild sources, dependency lock, vendored components, tests, license and notice |
+| `skills/taskalisk-explorer` | Shipped | 0 | Explorer guide, contract.json, embedded viewer template, rebuild sources, dependency lock, vendored components, tests, license and notice |
 
 _Table 1. Current release roots with historical baseline counts._
 
-The builder produces a combined ZIP using Git blobs at a committed revision, resolving tracked links to regular files, and generates a checksum manifest per root. Explorer contributes 45 tracked entries plus its generated checksum manifest. The binary embeds the same template.
+The builder produces a combined ZIP using Git blobs at a committed revision, resolving tracked links to regular files, and generates a checksum manifest per root. Explorer contributes 46 tracked entries plus its generated checksum manifest. The binary embeds the same template.
 
 ## Planning
 
@@ -69,24 +69,28 @@ The product's preflight has additional prerequisites visible in [preflight.rs](.
 
 ## Explorer
 
-The [Explorer guide](../../../skills/taskalisk-explorer/SKILL.md) uses `taskalisk explore`. Rendering requires the binary and a writable receipt location. The viewer opens offline. Node.js and npm are maintainer tools for rebuilding the template.
+The [Explorer guide](../../../skills/taskalisk-explorer/SKILL.md) uses `graph.export@1` from [its contract](../../../skills/taskalisk-explorer/contract.json) for portable export. It needs no viewer, checkout or interpreter to export. A separate renderer accepts the verified graph on request through `taskalisk explore`. Rendering requires the binary and a writable receipt location. The viewer opens offline. Node.js and npm are maintainer tools for rebuilding the template.
 
 | Operation | Reads, subprocesses and paths | Effects | Source |
 | --- | --- | --- | --- |
+| Verified offline export | Absolute `TASKALISK_BIN` override or PATH lookup when unset, extracted contract, bundle, complete plan stdout and matching graph | Validate the run and create a new graph file without invoking a viewer | SKILL.md 10–38 |
+| Optional external viewer | Explicit absolute `TASKALISK_VIEWER` executable, verified graph and original plan stdout | Create a new HTML page. Report a missing viewer and retain the graph without a fallback. | SKILL.md 39–57 |
 | Inspect the renderer contract | `taskalisk explore --help` and the embedded [result schema](../../../skills/taskalisk/schemas/taskalisk.explore.schema.json) | Describe the command without rendering a page | `explore.rs` |
 | Open native graph | Run's `dag.html` artifact path, browser | Opens existing standalone graph | SKILL.md 8 |
-| Live render | Project checkout or repo and optional roots/profile, binary on PATH, authenticated live Git/gh access. The executable invokes its own `taskalisk plan` | Validated graph and new HTML output | SKILL.md 12–21 |
-| Captured plan / graph-only render | Explicit `--dag` and optional matching complete `--plan` stdout file, graph bytes, schema and hashes | Offline viewer, with captured estimates/batch only if plan present | SKILL.md 22–23 |
-| Bundle replay | Explicit `--bundle` file. The current executable invokes plan replay | Replayed graph and new HTML | SKILL.md 24 |
-| Failed live-plan backlog | Completed eligible full-repo failed plan and authenticated gh subprocess, open issue inventory with pagination | Diagnostic HTML without scheduling views | SKILL.md 28–32 |
-| Offline failed backlog | Full failed plan stdout, its capture bundle and matching open issue inventory | Diagnostic HTML for the captured home issues, including issues absent from stdout | SKILL.md 33 |
-| Explore / critical path / plan | Local HTML with embedded artifacts, web browser | Local search, grouping, edge inspection, frontier, estimates and batch displays | SKILL.md 36–45 |
-| Agent proposal | Explicit `--guide` JSON, matching snapshot artifact hash, evidence and proposed order | Labeled advice in local viewer, separate from compiler results | SKILL.md 46–65 |
-| Completion preview | `--what-if`, graph bytes and a private temporary directory. The binary invokes its own neighborhood command | Per-task hypothetical results in the page | SKILL.md 67 |
-| Delivery and verification | New destination filename, original input and returned artifact hash/SHA-256, optional default browser | Local report, no overwrite, repeat rendering for determinism | SKILL.md 72–74 |
-| Maintainer template and tests | Node.js, npm, pinned dependencies, vendored components and `viewer/build.cjs`. Optional Playwright and Chrome for layout tests | Rebuild the viewer with `npm ci` and `npm run build`. Run `node --test tests/viewer.test.mjs` from the skill root | SKILL.md 75–78 |
+| Live render | Project checkout or repo and optional roots/profile, binary on PATH, authenticated live Git/gh access. The executable invokes its own `taskalisk plan` | Validated graph and new HTML output | SKILL.md 59–68 |
+| Captured plan / graph-only render | Explicit `--dag` and optional matching complete `--plan` stdout file, graph bytes, schema and hashes | Offline viewer, with captured estimates/batch only if plan present | SKILL.md 69–70 |
+| Bundle replay | Explicit `--bundle` file. The current executable invokes plan replay | Replayed graph and new HTML | SKILL.md 71 |
+| Failed live-plan backlog | Completed eligible full-repo failed plan and authenticated gh subprocess, open issue inventory with pagination | Diagnostic HTML without scheduling views | SKILL.md 75–79 |
+| Offline failed backlog | Full failed plan stdout, its capture bundle and matching open issue inventory | Diagnostic HTML for the captured home issues, including issues absent from stdout | SKILL.md 81 |
+| Explore / critical path / plan | Local HTML with embedded artifacts, web browser | Local search, grouping, edge inspection, frontier, estimates and batch displays | SKILL.md 83–92 |
+| Agent proposal | Explicit `--guide` JSON, matching snapshot artifact hash, evidence and proposed order | Labeled advice in local viewer, separate from compiler results | SKILL.md 93–112 |
+| Completion preview | `--what-if`, graph bytes and a private temporary directory. The binary invokes its own neighborhood command | Per-task hypothetical results in the page | SKILL.md 115 |
+| Delivery and verification | New destination filename, original input and returned artifact hash/SHA-256, optional default browser | Local report, no overwrite, repeat rendering for determinism | SKILL.md 119–122 |
+| Maintainer template and tests | Node.js, npm, pinned dependencies, vendored components and `viewer/build.cjs`. Optional Playwright and Chrome for layout tests | Rebuild the viewer with `npm ci` and `npm run build`. Run `node --test tests/viewer.test.mjs` from the skill root | SKILL.md 123–125 |
 
 _Table 4. Explorer operations and prerequisites._
+
+Run `python3 tests/explorer_archive.py ABSOLUTE_TASKALISK_BINARY HEAD` from the checkout to extract `taskalisk-explorer.zip` from the combined release archive and exercise it twice under fresh Unicode paths. The test provisions a separate copy of the supplied binary as the external viewer, inspects the rendered page data and removes that copy to check the missing-viewer path. Python runs the test harness only.
 
 The Rust CLI tests cover saved graphs, proposal checks, completion previews, backlog inventory matching and output refusals. The maintainer tests cover the bundled viewer separately.
 

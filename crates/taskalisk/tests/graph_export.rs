@@ -282,3 +282,23 @@ fn refuses_an_artifact_named_by_a_different_run() {
     });
     refused(root.path());
 }
+
+/// Run the two vectors extracted from the committed Explorer release root.
+#[test]
+fn explorer_archive_exports_without_a_viewer_and_renders_on_request() {
+    let output = Command::new("python3")
+        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .args([
+            "tests/explorer_archive.py",
+            env!("CARGO_BIN_EXE_taskalisk"),
+            "HEAD",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
