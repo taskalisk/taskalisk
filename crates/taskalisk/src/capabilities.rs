@@ -86,9 +86,9 @@ fn install(pair: CapabilityPair) -> CapabilityRevision {
     CapabilityRevision {
         id: pair.id,
         version: pair.version,
-        operation: "templates install --to DIR".into(),
+        operation: "templates install --to DIR [--repo OWNER/REPO]".into(),
         deprecated: false,
-        remediation: "Use a writable directory without a task.md file.".into(),
+        remediation: "Use a writable directory without any of the selected filenames.".into(),
         fixtures: vec![ReplayFixture {
             id: "canonical-task-template".into(),
             bundle_json: json!({

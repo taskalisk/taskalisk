@@ -126,6 +126,7 @@ pub fn render(line: &Value) -> Option<String> {
         )),
         "neighborhood" => Some(neighborhood(line)),
         "capabilities" => Some(crate::capabilities::prose(line)),
+        "explore" => Some(explore(line)),
         "batch" => Some(batch(line)),
         "node" | "wave" | "edge" => Some(String::new()),
         "artifact" => Some(artifact(line)),
@@ -529,6 +530,18 @@ mod tests {
             json!({"event": "finding", "code": "x.y", "subject": "o/r#1", "message": "odd"});
         assert_eq!(render(&unnamed).as_deref(), Some("x.y o/r#1: odd"));
         assert_eq!(render(&json!({"event": "edge"})).as_deref(), Some(""));
+    }
+}
+
+fn explore(line: &Value) -> String {
+    if line["kind"] == "backlog" {
+        format!(
+            "Plan failed. Saved {} open issues to {}.",
+            line["issues"],
+            hs(&line["path"])
+        )
+    } else {
+        format!("Saved {} nodes to {}.", line["nodes"], hs(&line["path"]))
     }
 }
 

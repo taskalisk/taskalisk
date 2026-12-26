@@ -57,7 +57,7 @@ impl Guard {
 enum Target {
     Preflight(portable::Request),
     Replay(Box<Arguments>),
-    Install(String),
+    Install(templates::Install),
     Unavailable,
 }
 
@@ -77,17 +77,7 @@ impl Target {
             return portable::Request::parse(words).map(Self::Preflight);
         }
         if first == "templates" {
-            return match words {
-                [_, verb, flag, dir]
-                    if verb == "install"
-                        && flag == "--to"
-                        && !dir.is_empty()
-                        && !dir.starts_with('-') =>
-                {
-                    Some(Self::Install(dir.clone()))
-                }
-                _ => None,
-            };
+            return templates::Install::parse(words).map(Self::Install);
         }
         if first == compatibility::COMMAND || super::direct_subcommand(first).is_some() {
             return Some(Self::Unavailable);
@@ -154,6 +144,7 @@ pub(super) fn dispatch(
     };
     let invocation = Invocation {
         cwd,
+        protected: &[],
         secrets,
         secret_names,
     };
@@ -162,13 +153,13 @@ pub(super) fn dispatch(
         Target::Replay(arguments) => {
             super::run_parsed(&arguments, &invocation, Some(guard), stdout, stderr)
         }
-        Target::Install(directory) => install(&directory, invocation, guard, stdout, stderr),
+        Target::Install(request) => install(&request, invocation, guard, stdout, stderr),
         Target::Unavailable => 6,
     }
 }
 
 fn install(
-    directory: &str,
+    request: &templates::Install,
     invocation: Invocation<'_>,
     guard: Guard,
     stdout: &mut dyn Write,
@@ -178,19 +169,29 @@ fn install(
         cwd,
         secrets,
         secret_names,
+        ..
     } = invocation;
-    let parent = cwd.join(directory);
-    let destination = parent.join("task.md");
+    let parent = cwd.join(&request.directory);
+    let files = request.render();
+    let writes: Vec<_> = files
+        .iter()
+        .map(|(name, _)| super::relative(&parent.join(name), cwd))
+        .collect();
+    let mut resolved =
+        json!({"command":"templates","operation":"install","directory":request.directory});
+    if let Some(repository) = &request.repository {
+        resolved["repo"] = json!(repository);
+    }
     let mut start = Start {
         tool: TOOL,
         v: VERSION,
         command: "templates",
         cwd,
         argv: vec![],
-        resolved: json!({"command":"templates","operation":"install","directory":directory}),
+        resolved,
         inputs: vec![],
         effects: json!({
-            "reads": [], "writes": [super::relative(&destination, cwd)],
+            "reads": [], "writes": writes,
             "network": false, "idempotent": false
         }),
         secrets: secrets.clone(),
@@ -200,7 +201,7 @@ fn install(
     };
     let contract = guard.bind(&mut start);
     // Protect the existing directory (including any sidecar it traverses).
-    // The new output leaf cannot be traced before exclusive creation.
+    // New output leaves cannot be traced before exclusive creation.
     let mut run = match Run::start_with_inputs(start, stdout, stderr, &[contract, &parent]) {
         Ok(run) => run,
         Err(failure) => {
@@ -209,7 +210,7 @@ fn install(
     };
     guard.record(&mut run);
     if run.sinks_ready() {
-        templates::install(&mut run, &destination);
+        templates::install(&mut run, &parent, &files);
     }
     run.end()
 }
