@@ -62,7 +62,6 @@ fn oldest(dir: &Path, text: &str, others: usize) -> PathBuf {
 }
 
 #[test]
-#[ignore = "pending selected input protection (#608)"]
 fn retention_preserves_the_selected_graph() {
     let scratch = tempfile::tempdir().expect("scratch");
     let dir = scratch.path();
@@ -73,7 +72,6 @@ fn retention_preserves_the_selected_graph() {
 }
 
 #[test]
-#[ignore = "pending selected input protection (#608)"]
 fn retention_preserves_the_graph_behind_a_symlink() {
     let scratch = tempfile::tempdir().expect("scratch");
     let dir = scratch.path();
@@ -92,7 +90,6 @@ fn guide(hash: &Value) -> String {
 }
 
 #[test]
-#[ignore = "pending selected input protection (#608)"]
 fn nested_plan_retention_preserves_the_guide() {
     let original = tempfile::tempdir().expect("original plan");
     fs::write(original.path().join("bundle.json"), BUNDLE).unwrap();
@@ -117,7 +114,6 @@ fn digest(text: &str) -> String {
 }
 
 #[test]
-#[ignore = "pending selected input protection (#608)"]
 fn receipt_binds_each_role_to_its_own_input_bytes() {
     let scratch = tempfile::tempdir().expect("scratch");
     let dir = scratch.path();
@@ -142,7 +138,6 @@ fn receipt_binds_each_role_to_its_own_input_bytes() {
 }
 
 #[test]
-#[ignore = "pending selected input protection (#608)"]
 fn changing_input_bytes_at_the_same_path_changes_inv() {
     let scratch = tempfile::tempdir().expect("scratch");
     let dir = scratch.path();

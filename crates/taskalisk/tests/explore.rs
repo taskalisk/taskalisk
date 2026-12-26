@@ -319,7 +319,6 @@ fn later_capture_issue_is_refused_without_printing_its_title() {
 }
 
 #[test]
-#[ignore = "pending captured inventory reconciliation (#608)"]
 fn failed_capture_rejects_missing_healthy_issue_even_with_matching_total() {
     let dir = tempfile::tempdir().unwrap();
     let (_, _, issues) = write_failed_plan(dir.path());
@@ -339,7 +338,9 @@ fn failed_capture_masks_untrusted_issue_metadata() {
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     validate_run(&output);
     let page = fs::read_to_string(dir.path().join("backlog.html")).unwrap();
-    let (_, payload) = page.split_once(r#"id="task-data" type="application/json">"#).unwrap();
+    let (_, payload) = page
+        .split_once(r#"id="task-data" type="application/json">"#)
+        .unwrap();
     let data: Value = serde_json::from_str(payload.split_once("</script>").unwrap().0).unwrap();
     let masked = data["issues"]
         .as_array()
@@ -355,7 +356,6 @@ fn failed_capture_masks_untrusted_issue_metadata() {
 }
 
 #[test]
-#[ignore = "pending captured inventory reconciliation (#608)"]
 fn failed_capture_rejects_omitted_untrusted_finding() {
     let dir = tempfile::tempdir().unwrap();
     let plan = write_untrusted_plan(dir.path());
@@ -371,7 +371,6 @@ fn failed_capture_rejects_omitted_untrusted_finding() {
 }
 
 #[test]
-#[ignore = "pending captured inventory reconciliation (#608)"]
 fn failed_capture_rejects_different_cycle_with_same_home_issues() {
     let dir = tempfile::tempdir().unwrap();
     let (bundle, _, _) = write_failed_plan(dir.path());
@@ -384,7 +383,6 @@ fn failed_capture_rejects_different_cycle_with_same_home_issues() {
 }
 
 #[test]
-#[ignore = "pending captured inventory reconciliation (#608)"]
 fn failed_capture_rejects_unknown_bundle_version() {
     let dir = tempfile::tempdir().unwrap();
     let (bundle, _, _) = write_failed_plan(dir.path());
@@ -401,6 +399,22 @@ fn failed_capture_rejects_unusable_issue_time() {
     let mut inventory: Value = serde_json::from_slice(&fs::read(&issues).unwrap()).unwrap();
     inventory["issues"][0]["updatedAt"] = json!("bad-time");
     fs::write(issues, inventory.to_string()).unwrap();
+    assert_backlog_refused(dir.path());
+}
+
+#[test]
+fn failed_capture_needs_a_plan_timestamp_to_check_freshness() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, plan, issues) = write_failed_plan(dir.path());
+    let mut inventory: Value = serde_json::from_slice(&fs::read(&issues).unwrap()).unwrap();
+    inventory["issues"][0]["updatedAt"] = json!("2099-01-01T00:00:00Z");
+    fs::write(issues, inventory.to_string()).unwrap();
+    let mut captured = lines(&fs::read(&plan).unwrap());
+    let end = captured.last_mut().unwrap();
+    assert_eq!(end["event"], "end");
+    end["t"] = Value::Null;
+    let edited = captured.iter().map(Value::to_string).collect::<Vec<_>>();
+    fs::write(plan, edited.join("\n")).unwrap();
     assert_backlog_refused(dir.path());
 }
 

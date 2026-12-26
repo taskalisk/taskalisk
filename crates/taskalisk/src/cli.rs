@@ -786,6 +786,17 @@ fn declared_secrets() -> (Vec<String>, Vec<String>) {
 
 /// Runs the command line and returns the exit status.
 pub fn main(args: &[OsString], cwd: &Path, stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
+    main_with_inputs(args, cwd, stdout, stderr, &[])
+}
+
+/// A plan nested in Explorer must retain the outer command's inputs too.
+pub(crate) fn main_with_inputs(
+    args: &[OsString],
+    cwd: &Path,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+    protected: &[&Path],
+) -> u8 {
     let raw: Vec<String> = args
         .iter()
         .skip(1)
@@ -844,16 +855,15 @@ pub fn main(args: &[OsString], cwd: &Path, stdout: &mut dyn Write, stderr: &mut 
             .then_some(human::render as parley::Human),
         retention: RETENTION,
     };
-    let mut run = match Run::start_with_input(
-        start,
-        stdout,
-        stderr,
+    let mut paths = protected.to_vec();
+    paths.extend(
         recorded
             .as_ref()
             .map(|(_, path)| path.as_path())
             .or(alias_settings.as_deref())
             .filter(|_| !arguments.writer.help),
-    ) {
+    );
+    let mut run = match Run::start_with_inputs(start, stdout, stderr, &paths) {
         Ok(run) => run,
         Err(failure) => {
             return parley::startup_failed(TOOL, VERSION, &failure, human_asked, &secrets, stderr);

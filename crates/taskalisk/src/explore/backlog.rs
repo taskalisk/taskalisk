@@ -38,13 +38,16 @@ pub fn build(failure: &Failure, capture: &Value, home: &BTreeSet<String>) -> Res
     for row in issues {
         rows.push(issue_row(failure, row, home, &groups, &mut seen)?);
     }
+    if &seen != home {
+        return Err("open issues differ from this plan. Refresh both captures.".to_owned());
+    }
     refuse_missing_home(&groups, &seen, &failure.repository)?;
     rows.sort_by_key(|row| std::cmp::Reverse(issue_number(row["id"].as_str().unwrap_or(""))));
     Ok(json!({
         "view": "backlog",
         "repository": failure.repository,
         "run": failure.run,
-        "time": failure.time_ms.map(iso_time),
+        "time": iso_time(failure.time_ms),
         "errors": failure.errors,
         "issues": rows,
         "externalCount": external_count(&groups, &failure.repository),
@@ -97,8 +100,8 @@ fn issue_row(
     }))
 }
 
-fn refuse_stale(plan_ms: Option<u64>, updated: Option<&Value>) -> Result<(), String> {
-    let (Some(plan_ms), Some(updated)) = (plan_ms, updated) else {
+fn refuse_stale(plan_ms: u64, updated: Option<&Value>) -> Result<(), String> {
+    let Some(updated) = updated else {
         return Ok(());
     };
     let updated_ms = updated

@@ -3,17 +3,18 @@
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde_json::{Value, json};
 
 use crate::cli::{self, SECRETS, TOOL, VERSION};
 use crate::parley::{self, Run, Start, StartupFailure, schema_ref, schemas};
-use crate::{human, replay, sha256};
+use crate::{human, sha256};
+use inputs::Inputs;
 
 mod backlog;
 mod graph;
 mod impact;
+mod inputs;
 mod inventory;
 mod page;
 mod plan;
@@ -210,6 +211,7 @@ pub fn main(
             return parley::startup_failed(TOOL, VERSION, &failure, human, secrets, stderr);
         }
     };
+    let mut inputs = request.as_ref().map_or_default(|r| Inputs::new(r, cwd));
     let start = Start {
         tool: TOOL,
         v: VERSION,
@@ -222,29 +224,36 @@ pub fn main(
             .collect(),
         resolved: request.as_ref().map_or_else(
             || json!({"discovery": "help", "command": COMMAND}),
-            |request| json!({"command": COMMAND, "out": request.out}),
+            |request| {
+                json!({"command": COMMAND, "out": request.out, "repo": request.repo,
+                "roots": request.roots, "weighted": request.weighted, "what_if": request.what_if})
+            },
         ),
-        inputs: Vec::new(),
+        inputs: inputs.declarations(cwd),
         effects: effects(),
         secrets: secrets.to_vec(),
         secret_names,
         human: human.then_some(human::render as parley::Human),
         retention: 50,
     };
-    let mut run = match Run::start_with_input(start, stdout, stderr, None) {
+    let mut run = match Run::start_with_inputs(start, stdout, stderr, &inputs.paths()) {
         Ok(run) => run,
         Err(failure) => {
             return parley::startup_failed(TOOL, VERSION, &failure, human, secrets, stderr);
         }
     };
     match request {
-        Some(request) => render(&mut run, cwd, &request),
+        Some(request) => {
+            if inputs.read(&mut run) {
+                render(&mut run, cwd, &request, &inputs);
+            }
+        }
         None => describe(&mut run, true),
     }
     run.end()
 }
 
-fn render(run: &mut Run<'_>, cwd: &Path, request: &Request) {
+fn render(run: &mut Run<'_>, cwd: &Path, request: &Request, inputs: &Inputs) {
     let output = cwd.join(&request.out);
     if output.exists() {
         run.error(
@@ -256,7 +265,7 @@ fn render(run: &mut Run<'_>, cwd: &Path, request: &Request) {
         );
         return;
     }
-    match page_data(run, cwd, request) {
+    match page_data(run, cwd, request, inputs) {
         Ok((data, line)) => write_page(run, cwd, &output, &data, line),
         Err(problem) => run.error(
             "explore.invalid",
@@ -268,28 +277,29 @@ fn render(run: &mut Run<'_>, cwd: &Path, request: &Request) {
     }
 }
 
-fn page_data(run: &mut Run<'_>, cwd: &Path, request: &Request) -> Result<(Value, Value), String> {
+fn page_data(
+    run: &mut Run<'_>,
+    cwd: &Path,
+    request: &Request,
+    inputs: &Inputs,
+) -> Result<(Value, Value), String> {
     if request.issues.is_some() {
-        return backlog_page(run, cwd, request);
+        return backlog_page(run, inputs);
     }
     let compiled = if request.repo.is_some() || (request.bundle.is_some() && request.dag.is_none())
     {
-        Some(compile(cwd, request)?)
+        Some(compile(cwd, request, inputs)?)
     } else {
         None
     };
     if let Some(Compiled::Failed { failure, bundle }) = compiled.as_ref() {
-        return failed_backlog(failure, bundle, None);
+        return failed_backlog(run, failure, bundle, None);
     }
     let observed_owned = match compiled {
         Some(Compiled::Ok(success)) => Some(success),
-        _ => request
-            .plan
-            .as_ref()
-            .map(|path| {
-                let text = read(run, cwd, path)?;
-                plan::success(&text).map_err(str::to_owned)
-            })
+        _ => inputs
+            .get("plan")
+            .map(|text| plan::success(text).map_err(str::to_owned))
             .transpose()?,
     };
     let observed = observed_owned.as_ref();
@@ -302,30 +312,32 @@ fn page_data(run: &mut Run<'_>, cwd: &Path, request: &Request) -> Result<(Value,
                 .ok_or_else(|| "successful plan named no graph artifact".to_owned())?,
         )
     };
-    let bytes = fs::read(&graph_path).map_err(|_| "could not read the graph".to_owned())?;
+    let generated;
+    let bytes = if let Some(graph) = inputs.get("graph") {
+        graph.as_bytes()
+    } else {
+        generated = fs::read(&graph_path).map_err(|_| "could not read the graph".to_owned())?;
+        &generated
+    };
     if let Some(plan) = observed {
         let recorded = plan.file["bytes"].as_u64();
         let digest = plan.file["sha256"].as_str();
-        if recorded != Some(bytes.len() as u64) || digest != Some(sha256::hex(&bytes).as_str()) {
+        if recorded != Some(bytes.len() as u64) || digest != Some(sha256::hex(bytes).as_str()) {
             return Err("Graph bytes differ from the plan artifact.".to_owned());
         }
     }
-    let graph: Value = serde_json::from_slice(&bytes).map_err(|_| {
+    let graph: Value = serde_json::from_slice(bytes).map_err(|_| {
         "Invalid JSON input. Use dag.json and a complete plan stdout capture.".to_owned()
     })?;
-    let guide = request
-        .guide
-        .as_ref()
-        .map(|path| {
-            let text = read(run, cwd, path)?;
-            serde_json::from_str(&text).map_err(|_| "invalid guide JSON".to_owned())
-        })
+    let guide = inputs
+        .get("guide")
+        .map(|text| serde_json::from_str(text).map_err(|_| "invalid guide JSON".to_owned()))
         .transpose()?;
     let mut data = graph::snapshot(&graph, observed, guide.as_ref())?;
     if request.what_if {
         let binary =
             std::env::current_exe().map_err(|_| "could not locate this binary".to_owned())?;
-        data["impact"] = impact::answers(&data, &bytes, &binary)?;
+        data["impact"] = impact::answers(&data, bytes, &binary)?;
     }
     let nodes = data["nodes"].as_array().map_or(0, Vec::len);
     Ok((
@@ -342,47 +354,23 @@ fn page_data(run: &mut Run<'_>, cwd: &Path, request: &Request) -> Result<(Value,
     ))
 }
 
-fn backlog_page(
-    run: &mut Run<'_>,
-    cwd: &Path,
-    request: &Request,
-) -> Result<(Value, Value), String> {
-    let plan_text = read(
-        run,
-        cwd,
-        request
-            .plan
-            .as_deref()
-            .ok_or_else(|| "give --plan".to_owned())?,
-    )?;
-    let failure = plan::failure(&plan_text, None).map_err(str::to_owned)?;
-    let bundle = read(
-        run,
-        cwd,
-        request
-            .bundle
-            .as_deref()
-            .ok_or_else(|| "give --bundle".to_owned())?,
-    )?;
-    let issues = read(
-        run,
-        cwd,
-        request
-            .issues
-            .as_deref()
-            .ok_or_else(|| "give --issues".to_owned())?,
-    )?;
-    let capture: Value =
-        serde_json::from_str(&issues).map_err(|_| "invalid issue capture JSON".to_owned())?;
-    failed_backlog(&failure, &bundle, Some(capture))
+fn backlog_page(run: &mut Run<'_>, inputs: &Inputs) -> Result<(Value, Value), String> {
+    let plan_text = inputs.get("plan").ok_or("give --plan")?;
+    let failure = plan::failure(plan_text, None).map_err(str::to_owned)?;
+    let bundle = inputs.get("observations").ok_or("give --bundle")?;
+    let issues = inputs.get("issues").ok_or("give --issues")?;
+    let capture =
+        serde_json::from_str(issues).map_err(|_| "invalid issue capture JSON".to_owned())?;
+    failed_backlog(run, &failure, bundle, Some(capture))
 }
 
 fn failed_backlog(
+    run: &mut Run<'_>,
     failure: &plan::Failure,
     bundle: &str,
     capture: Option<Value>,
 ) -> Result<(Value, Value), String> {
-    let home = plan::home_issues(bundle, &failure.repository).map_err(str::to_owned)?;
+    let home = plan::home_issues(run, bundle, failure).map_err(str::to_owned)?;
     let capture = match capture {
         Some(capture) => capture,
         None => inventory::fetch(&failure.repository)?,
@@ -410,43 +398,44 @@ enum Compiled {
     },
 }
 
-fn compile(cwd: &Path, request: &Request) -> Result<Compiled, String> {
-    let binary = std::env::current_exe().map_err(|_| "could not locate this binary".to_owned())?;
-    let mut args = vec!["plan".to_owned()];
-    let bundle_path = if let Some(bundle) = &request.bundle {
-        let path = cwd.join(bundle);
-        args.push("--from-bundle".to_owned());
-        args.push(path.to_string_lossy().into_owned());
-        Some(path)
+fn compile(cwd: &Path, request: &Request, inputs: &Inputs) -> Result<Compiled, String> {
+    let mut args = vec![std::ffi::OsString::from(TOOL), "plan".into()];
+    let scratch;
+    if let Some(bundle) = inputs.get("observations") {
+        // The planner must consume exactly the bytes hashed by the outer receipt.
+        scratch = tempfile::NamedTempFile::new().map_err(|_| "could not create plan scratch")?;
+        scratch
+            .as_file()
+            .write_all(bundle.as_bytes())
+            .map_err(|_| "could not stage the capture bundle")?;
+        args.extend(["--from-bundle".into(), scratch.path().into()]);
     } else {
-        let repo = request.repo.as_deref().unwrap_or(".");
-        args.push("--repo".to_owned());
-        args.push(repo.to_owned());
+        args.extend([
+            "--repo".into(),
+            request.repo.as_deref().unwrap_or(".").into(),
+        ]);
         for root in &request.roots {
-            args.push("--root".to_owned());
-            args.push(root.clone());
+            args.extend(["--root".into(), root.into()]);
         }
         if request.weighted {
-            args.push("--profile".to_owned());
-            args.push("taskalisk/weighted-critical-path/1".to_owned());
+            args.extend([
+                "--profile".into(),
+                "taskalisk/weighted-critical-path/1".into(),
+            ]);
         }
-        args.push("--capture-bundle".to_owned());
-        None
-    };
-    let output = Command::new(&binary)
-        .current_dir(cwd)
-        .args(&args)
-        .output()
-        .map_err(|_| "could not run taskalisk plan".to_owned())?;
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let status = output.status.code();
-    if status == Some(0) {
+        args.push("--capture-bundle".into());
+    }
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    let code = cli::main_with_inputs(&args, cwd, &mut stdout, &mut stderr, &inputs.paths());
+    let stdout = String::from_utf8_lossy(&stdout);
+    let status = Some(i32::from(code));
+    if code == 0 {
         return plan::success(&stdout)
             .map(Compiled::Ok)
             .map_err(str::to_owned);
     }
-    if request.repo.is_some()
-        && request.roots.is_empty()
+    if request.roots.is_empty()
         && let Ok(failure) = plan::failure(&stdout, status)
     {
         if let Some(repo) = &request.repo
@@ -455,24 +444,16 @@ fn compile(cwd: &Path, request: &Request) -> Result<Compiled, String> {
         {
             return Err("Plan repository mismatch.".to_owned());
         }
-        let bundle = match bundle_path {
-            Some(path) => fs::read_to_string(path)
-                .map_err(|_| "could not read the capture bundle".to_owned())?,
+        let bundle = match inputs.get("observations") {
+            Some(bundle) => bundle.to_owned(),
             None => captured_bundle(&stdout)?,
         };
-        return Ok(Compiled::Failed { failure, bundle });
-    }
-    if request.bundle.is_some()
-        && let Ok(failure) = plan::failure(&stdout, status)
-    {
-        let bundle = fs::read_to_string(cwd.join(request.bundle.as_deref().unwrap_or("")))
-            .map_err(|_| "could not read the capture bundle".to_owned())?;
         return Ok(Compiled::Failed { failure, bundle });
     }
     Err(plan_failed(
         status,
         &stdout,
-        &String::from_utf8_lossy(&output.stderr),
+        &String::from_utf8_lossy(&stderr),
     ))
 }
 
@@ -542,9 +523,4 @@ fn write_page(run: &mut Run<'_>, cwd: &Path, output: &Path, data: &Value, mut li
     line["sha256"] = json!(sha256::hex(page.as_bytes()));
     line["path"] = json!(cli::relative(output, cwd));
     run.result(line);
-}
-
-fn read(run: &mut Run<'_>, cwd: &Path, path: &str) -> Result<String, String> {
-    replay::read(run, path, "explore", &cwd.join(path))
-        .ok_or_else(|| format!("could not read {path}"))
 }

@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use issue_dag_core::IssueRef;
+use issue_dag_core::{IssueRef, IssueState, Observed, Repo};
 use serde_json::Value;
 
 /// A successful plan and the graph artifact it named.
@@ -25,8 +25,8 @@ pub struct Failure {
     pub run: String,
     /// Structural error codes.
     pub errors: Vec<String>,
-    /// Plan end time, when recorded.
-    pub time_ms: Option<u64>,
+    /// Plan end time used to check inventory freshness.
+    pub time_ms: u64,
     /// Finding lines.
     pub findings: Vec<Value>,
 }
@@ -195,7 +195,7 @@ pub fn failure(stdout: &str, status: Option<i32>) -> Result<Failure, &'static st
             .filter_map(Value::as_str)
             .map(str::to_owned)
             .collect(),
-        time_ms: end["t"].as_u64(),
+        time_ms: end["t"].as_u64().ok_or("failed plan has no end time")?,
         findings: lines
             .iter()
             .filter(|line| schema(line) == "taskalisk.finding")
@@ -204,28 +204,73 @@ pub fn failure(stdout: &str, status: Option<i32>) -> Result<Failure, &'static st
     })
 }
 
-/// Home open issues named by a capture bundle.
-///
-/// # Errors
-///
-/// The bundle is not a home capture with a recorded open-issue list.
-pub fn home_issues(bundle: &str, repository: &str) -> Result<BTreeSet<String>, &'static str> {
-    let value: Value = serde_json::from_str(bundle).map_err(|_| "invalid capture bundle")?;
-    if value["parameters"]["home"] != repository {
-        return Err("capture bundle repository differs from the plan");
+/// Replay through the planner's trust gate before consulting inventory metadata.
+pub(super) fn home_issues(
+    run: &mut crate::parley::Run<'_>,
+    text: &str,
+    failure: &Failure,
+) -> Result<BTreeSet<String>, &'static str> {
+    let (bundle, outcome, profile) = crate::replay::planned(run, "--bundle", text)
+        .ok_or("invalid or incomplete capture bundle")?;
+    let params = &bundle.parameters;
+    if params.home.to_string() != failure.repository || !params.roots.is_empty() {
+        return Err("capture bundle scope differs from the plan");
     }
-    let issues = value["observations"]["home_open_issues"]["value"]
-        .as_array()
-        .ok_or("capture bundle has no home open-issue list")?;
-    let mut out = BTreeSet::new();
-    for issue in issues {
-        let id = issue
-            .as_str()
-            .filter(|id| reference(id))
-            .ok_or("invalid home issue")?;
-        out.insert(id.to_owned());
+    let observations = &bundle.observations;
+    let Some(Observed::Value(issues)) = &observations.home_open_issues else {
+        return Err("capture bundle has no home open-issue list");
+    };
+    let mut home = BTreeSet::new();
+    for id in issues {
+        let Some(Observed::Value(issue)) = observations.issues.get(id) else {
+            return Err("missing home issue observation");
+        };
+        if Repo::of(id) != params.home
+            || issue.address != *id
+            || issue.pull_request
+            || issue.state != IssueState::Open
+            || !home.insert(id.to_string())
+        {
+            return Err("contradictory home issue observation");
+        }
     }
-    Ok(out)
+    let mut display =
+        crate::cli::display(issue_dag_gh::Shown::default(), observations, params, &[]);
+    display.profile = profile;
+    display.body_findings =
+        crate::task_body::for_plan(observations, &outcome, None, profile.latest_format());
+    let lines = crate::render::lines(params, &outcome, Some(&display))
+        .map_err(|_| "capture bundle could not reproduce the failed plan")?;
+    if lines.first().is_none_or(|plan| {
+        plan["ok"] != false || plan["error_codes"] != serde_json::json!(failure.errors)
+    }) || !evidence(&lines).eq(evidence(&failure.findings))
+    {
+        return Err("capture bundle findings differ from the failed plan");
+    }
+    Ok(home)
+}
+
+// The bundle omits live titles and URLs, including title-only editorial warnings.
+// Compare every reproducible finding without its per-run Parley envelope.
+fn evidence(lines: &[Value]) -> impl Iterator<Item = Value> {
+    lines
+        .iter()
+        .filter(|line| {
+            schema(line) == "taskalisk.finding" && line["code"] != "taskalisk.title-joins"
+        })
+        .cloned()
+        .map(|mut line| {
+            if let Some(fields) = line.as_object_mut() {
+                for key in ["t", "seq", "run"] {
+                    fields.remove(key);
+                }
+            }
+            if let Some(detail) = line.get_mut("detail").and_then(Value::as_object_mut) {
+                detail.remove("title");
+                detail.remove("url");
+            }
+            line
+        })
 }
 
 /// Whether `id` is a qualified issue reference.
