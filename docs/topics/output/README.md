@@ -16,6 +16,7 @@ For the operator procedure and a worked name-reuse example, see [Validate retire
 | Command | Reads | Writes beyond its receipt |
 | --- | --- | --- |
 | [`compat --contract FILE`](#skill-compatibility) | one local skill contract and embedded capability inventory | nothing, including disk receipts |
+| [`--skill-contract FILE graph export --from-bundle FILE --plan FILE --graph FILE --to FILE`](#guarded-skill-operations) | local contract, observation bundle, plan stdout and graph | a new file containing the verified graph |
 | [`--skill-contract FILE templates install --to DIR [--repo OWNER/REPO]`](#guarded-skill-operations) | one local skill contract and embedded templates | a new `DIR/task.md` or the complete set for a repository |
 | [`capabilities --json`](#capability-catalog) | embedded capability revisions, fixtures and SDL sources | nothing |
 | `plan` | the home default-branch commit and published `.taskalisk/scope.toml`, GitHub issues, edit history, pull requests, permissions, CODEOWNERS and local branches, or a saved bundle or evaluation record | the plan's build artifacts when the plan is `ok` (see *Build artifacts*); a bundle and record when capture is requested |
@@ -59,7 +60,7 @@ Run `taskalisk capabilities --json` to discover supported skill operation revisi
 
 If redaction would change the catalog or its description, Taskalisk withholds that output and exits with status 2. This also applies to the catalog description in global help. The error code is the first identifier that redaction leaves intact in this order, `catalog.redaction_required`, `output.masked`, `1.1`, `2.2`, `3.3`, `4.4`. Treat each as a refusal to emit the catalog. Run discovery offline in an environment without GitHub credentials.
 
-The catalog lists [`execute.preflight@1`](#isolated-execution-preflight), `plan.replay@1` and `templates.install@1`. Each entry states deprecation, remediation and the supported operation. A consumer selects a pair using exact equality of `id` and `version`. The runtime lookup returns no match for an absent ID or revision. See [guarded skill operations](#guarded-skill-operations) for each operation’s required arguments and effects.
+The catalog lists [`execute.preflight@1`](#isolated-execution-preflight), `graph.export@1`, `plan.replay@1` and `templates.install@1`. Each entry states deprecation, remediation and the supported operation. A consumer selects a pair using exact equality of `id` and `version`. The runtime lookup returns no match for an absent ID or revision. See [guarded skill operations](#guarded-skill-operations) for each operation’s required arguments and effects.
 
 The catalog carries `catalog_version`, `binary_version` and `binary_schema_digest`. The digest identifies the exact SDL inputs bundled into the binary. Compute the SHA-256 of `taskalisk.graphql` and `capabilities.graphql` separately, render the two lower-case hexadecimal digests as `taskalisk.graphql:DIGEST\ncapabilities.graphql:DIGEST\n` in that order, and hash those UTF-8 bytes. The pair lookup depends only on the explicitly implemented revisions.
 
@@ -111,6 +112,12 @@ The decision establishes only declared compatibility. Operational results have t
 Supply `--skill-contract FILE` or `--skill-contract=FILE` exactly once on the operation itself. Taskalisk resolves the operation and reads the contract once. It checks the binary range, every requested revision and the declaration of the exact pair for this operation before it starts a run. A successful standalone `compat` check cannot substitute for this check. Compatibility grants no additional authority.
 
 For `plan.replay@1`, run `taskalisk --skill-contract contract.json plan --offline --from-bundle bundle.json`. The ordinary parser can also infer `plan` from `--from-bundle`. An empty bundle path exits 5 before the contract check. The operation retains the usual plan results, build artifacts and exit status.
+
+For `graph.export@1`, declare this pair explicitly. The catalog uses the same two-task fixture as replay. Capture the complete JSON Lines stdout of `taskalisk plan --offline --from-bundle bundle.json` as `plan.jsonl` with the same binary. Copy that run’s graph artifact to `dag.json` unchanged. Each input file can hold up to 64 MiB. Use a fresh destination in a writable directory.
+
+Run `taskalisk --skill-contract contract.json graph export --from-bundle bundle.json --plan plan.jsonl --graph dag.json --to verified.json`. The binary replays the bundle offline and checks the result lines, artifact records and successful end of one unredacted run. It compares the exact graph bytes with the replay’s `taskalisk.dag` 1.0.0 projection and the captured graph’s byte count and SHA-256. It never opens a path from stdout or starts a viewer.
+
+After exit 0, use `verified.json`. The receipt step records `source_run`, `artifact_hash`, `sha256` and `bytes` in `detail`. This verifies consistency with the supplied observations. It cannot authenticate their origin. Keep the original plan output intact, including key order and whitespace. Reformatting, extra views and repository alias previews are outside this revision.
 
 When `create` accepts a title such as `--skill-contract=example.json` as the value of `--title`, the title stays literal. A separate contract option still triggers the capability check.
 
@@ -891,6 +898,9 @@ The ordinary run protocol follows this exit table. Standalone `compat` uses [its
 | `frontmatter.invalid` | an issue in the closure has invalid frontmatter | false |
 | `issue.not_found` | a reference resolves to nothing, for the cause the core recorded; `detail.rule` is `D11`, `D12` or `D13` | false |
 | `bundle.capture_failed` | `--capture-bundle` could not write the bundle or its record | false |
+| `plan.unreadable`, `graph.unreadable` | the captured stdout or graph could not be read as UTF-8 within 64 MiB | false |
+| `graph.unverified` | the supplied plan or graph failed verification before export. Capture a fresh replay and retain its own graph. | false |
+| `graph.export_failed` | the new graph could not be created, written or synchronized. Existing files are preserved. Inspect possible partial output before retrying. | false |
 | `templates.install_failed` | a selected template path was occupied or a file could not be checked, created, written or synchronized | false |
 | `artifact.unwritable` | an `ok` plan could not write one of its build artifacts beside its receipt; `detail.kind` and `detail.path` name it, and the run exits 4 (see *Build artifacts*) | false |
 | `bundle.unreadable`, `bundle.invalid` | the `--from-bundle` file cannot be read or is over 64 MiB, or is not a supported observation bundle (`detail.at`, `detail.problem`) | false |

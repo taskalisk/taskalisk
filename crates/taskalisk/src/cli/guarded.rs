@@ -14,6 +14,8 @@ use crate::preflight::portable;
 use crate::replay::Source;
 use crate::templates;
 
+mod export;
+
 const FLAG: &str = "--skill-contract";
 
 fn guard_index(words: &[String]) -> Option<usize> {
@@ -56,6 +58,7 @@ impl Guard {
 
 enum Target {
     Preflight(portable::Request),
+    Export(export::Request),
     Replay(Box<Arguments>),
     Install(templates::Install),
     Unavailable,
@@ -65,6 +68,7 @@ impl Target {
     const fn operation(&self) -> Option<Operation> {
         match self {
             Self::Preflight(_) => Some(Operation::Preflight),
+            Self::Export(_) => Some(Operation::Export),
             Self::Replay(_) => Some(Operation::Replay),
             Self::Install(_) => Some(Operation::Install),
             Self::Unavailable => None,
@@ -75,6 +79,9 @@ impl Target {
         let first = words.first()?;
         if first == "execute" && words.iter().any(|word| word == "--offline") {
             return portable::Request::parse(words).map(Self::Preflight);
+        }
+        if first == "graph" {
+            return export::Request::parse(words).map(Self::Export);
         }
         if first == "templates" {
             return templates::Install::parse(words).map(Self::Install);
@@ -150,6 +157,7 @@ pub(super) fn dispatch(
     };
     match target {
         Target::Preflight(request) => preflight(&request, invocation, guard, stdout, stderr),
+        Target::Export(request) => request.execute(invocation, guard, stdout, stderr),
         Target::Replay(arguments) => {
             super::run_parsed(&arguments, &invocation, Some(guard), stdout, stderr)
         }

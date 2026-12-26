@@ -241,11 +241,14 @@ fn catalog_does_not_advertise_unimplemented_revisions_or_operations() {
     let result = catalog(tmp.path());
     let pairs = result["capabilities"].as_array().expect("pairs");
     // RFC-0021: a new revision never implies support for another revision.
-    assert_eq!(pairs.len(), 3);
-    for (pair, id) in pairs
-        .iter()
-        .zip(["execute.preflight", "plan.replay", "templates.install"])
-    {
+    assert_eq!(pairs.len(), 4);
+    assert_eq!(pairs[1]["fixtures"], pairs[2]["fixtures"]);
+    for (pair, id) in pairs.iter().zip([
+        "execute.preflight",
+        "graph.export",
+        "plan.replay",
+        "templates.install",
+    ]) {
         assert_eq!(pair["id"], id);
         assert_eq!(pair["version"], 1);
     }
@@ -262,7 +265,6 @@ fn catalog_does_not_advertise_unimplemented_revisions_or_operations() {
                 .any(|p| p["id"] == "plan.replay" && p["version"] == version)
         );
     }
-    assert!(!pairs.iter().any(|p| p["id"] == "graph.export"));
 }
 
 #[test]
