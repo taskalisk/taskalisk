@@ -234,6 +234,14 @@ fn direct_commands_and_live_planning_cannot_reuse_replay_permission() {
     let root = fixture(&contract("=0.1.0", &["plan.replay"]));
     for args in [
         &["create", "--help", FLAG][..],
+        &[
+            "explore",
+            "--bundle",
+            "bundle.json",
+            "--out",
+            "viewer.html",
+            FLAG,
+        ],
         &[FLAG, "capabilities", "--json"],
         &["plan", "--from-github", FLAG],
         &[FLAG, "--from-github"],

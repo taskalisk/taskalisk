@@ -1,20 +1,20 @@
 # Skill inventory
 
-The current distribution has two tracked first-party skill roots. RC-3 requires a third, Explorer, through taskalisk/taskalisk#608. Use this inventory to identify the operations and integration requirements that must be accounted for before migrating each skill's domain operations into the executable.
+The distribution tracks three first-party skill roots. Use this inventory to check each skill’s operations, inputs and integration requirements.
 
 ## Distribution roots
 
-The baseline is Taskalisk revision `dccc833bae40b1fd4ef65a362e34faf00e4968c6`. The entries below reconcile the committed `skills/` tree with the `SKILLS` declaration in [the release builder](../../../scripts/build_skill_release.py). A Required root denotes a release obligation with delivery still pending.
+The baseline is Taskalisk revision `dccc833bae40b1fd4ef65a362e34faf00e4968c6`. The entries below reconcile the committed `skills/` tree with the `SKILLS` declaration in [the release builder](../../../scripts/build_skill_release.py). The counts refer to the baseline. Status reflects the current builder inputs.
 
 | Root | Status | Tracked entries at baseline | Resources |
 | --- | --- | ---: | --- |
 | `skills/taskalisk` | Shipped | 89 | Planning SKILL.md, WRITING-TASKS.md, templates, schemas, references, license and notice |
 | `skills/taskalisk-execute` | Shipped | 3 | Execution SKILL.md, license and notice |
-| `skills/taskalisk-explorer` | Required | 0 | Existing separately maintained renderer, graph and backlog modules, viewer template, schema and tests. Delivery owed by taskalisk/taskalisk#608 |
+| `skills/taskalisk-explorer` | Shipped | 0 | Explorer guide, embedded viewer template, rebuild sources, dependency lock, vendored components, tests, license and notice |
 
-_Table 1. Tracked release roots and the pending RC-3 root._
+_Table 1. Current release roots with historical baseline counts._
 
-The builder produces a combined ZIP using Git blobs at a committed revision, resolving tracked links to regular files, and generates a checksum manifest per root. Both shipped roots contain guidance and data. The [separate Explorer snapshot](https://github.com/taskalisk/taskalisk/tree/d862c3b8a23b7177248156c6bc276f88d5802d9f/skills/taskalisk-explorer) has 50 tracked entries outside this baseline. Its current layout and dependencies below are inputs to the port. Reconcile them again against the actual port before certifying the release. The existing builder still declares two roots.
+The builder produces a combined ZIP using Git blobs at a committed revision, resolving tracked links to regular files, and generates a checksum manifest per root. Explorer contributes 45 tracked entries plus its generated checksum manifest. The binary embeds the same template.
 
 ## Planning
 
@@ -67,31 +67,31 @@ _Table 3. Execution workflow operations and external integrations._
 
 The product's preflight has additional prerequisites visible in [preflight.rs](../../../crates/taskalisk/src/preflight.rs) and [runner modules](../../../crates/taskalisk/src/runner/). These include Git, git-locks, `df`, configured agent executable, macOS containment facilities, shell/process inspection utilities, and configured GitHub broker facilities. The latter have platform and operator requirements. Treat execution and ordinary offline planning as distinct operation profiles. Repository-specific build and test tools and human review remain requirements of the execution workflow.
 
-## Explorer (required port)
+## Explorer
 
-The separate Explorer skill requires Node.js 20+, `scripts/explore.mjs`, its sibling modules and `assets/viewer.html`, accessed from the loaded skill directory. Set `SKILL_DIR` to the loaded skill's directory. Line references in Table 4 point to the [Explorer guide at the separate snapshot](https://github.com/taskalisk/taskalisk/blob/d862c3b8a23b7177248156c6bc276f88d5802d9f/skills/taskalisk-explorer/SKILL.md). Rendering writes a new local HTML file, and a browser is needed to view it. A local Node runtime and optional external integrations are current prerequisites to resolve during the required port.
+The [Explorer guide](../../../skills/taskalisk-explorer/SKILL.md) uses `taskalisk explore`. Rendering requires the binary and a writable receipt location. The viewer opens offline. Node.js and npm are maintainer tools for rebuilding the template.
 
-| Operation | Reads, subprocesses and paths | Effects | Existing source |
+| Operation | Reads, subprocesses and paths | Effects | Source |
 | --- | --- | --- | --- |
-| Inspect the renderer contract | Node runs `scripts/explore.mjs` with `--help` or `--schema`. Both read `schemas/explorer.json` relative to the script via `../schemas/explorer.json` | Emit help followed by the schema or just the schema. Return before planning or rendering. Preserve the schema with the port | scripts/explore.mjs 121–126 |
+| Inspect the renderer contract | `taskalisk explore --help` and the embedded [result schema](../../../skills/taskalisk/schemas/taskalisk.explore.schema.json) | Describe the command without rendering a page | `explore.rs` |
 | Open native graph | Run's `dag.html` artifact path, browser | Opens existing standalone graph | SKILL.md 8 |
-| Live render | Project checkout or repo and optional roots/profile, binary on PATH, authenticated live Git/gh access. Node spawns `taskalisk plan` | Validated graph and new HTML output | SKILL.md 12–21 |
+| Live render | Project checkout or repo and optional roots/profile, binary on PATH, authenticated live Git/gh access. The executable invokes its own `taskalisk plan` | Validated graph and new HTML output | SKILL.md 12–21 |
 | Captured plan / graph-only render | Explicit `--dag` and optional matching complete `--plan` stdout file, graph bytes, schema and hashes | Offline viewer, with captured estimates/batch only if plan present | SKILL.md 22–23 |
-| Bundle replay | Explicit `--bundle` file and compatible binary on PATH, Node spawns plan replay | Replayed graph and new HTML | SKILL.md 24 |
+| Bundle replay | Explicit `--bundle` file. The current executable invokes plan replay | Replayed graph and new HTML | SKILL.md 24 |
 | Failed live-plan backlog | Completed eligible full-repo failed plan and authenticated gh subprocess, open issue inventory with pagination | Diagnostic HTML without scheduling views | SKILL.md 28–32 |
-| Offline failed backlog | Matching explicit `--issues` inventory JSON and failed plan stdout | Validated diagnostic page | SKILL.md 34 |
+| Offline failed backlog | Full failed plan stdout, its capture bundle and matching open issue inventory | Diagnostic HTML for the captured home issues, including issues absent from stdout | SKILL.md 33 |
 | Explore / critical path / plan | Local HTML with embedded artifacts, web browser | Local search, grouping, edge inspection, frontier, estimates and batch displays | SKILL.md 36–45 |
 | Agent proposal | Explicit `--guide` JSON, matching snapshot artifact hash, evidence and proposed order | Labeled advice in local viewer, separate from compiler results | SKILL.md 46–65 |
-| Completion preview | `--what-if`, neighborhood-capable binary on PATH, Node temporary directory, graph bytes. Spawns `taskalisk neighborhood` | Private scratch graph and per-task hypothetical results, removes scratch on completion | SKILL.md 66–70 |
+| Completion preview | `--what-if`, graph bytes and a private temporary directory. The binary invokes its own neighborhood command | Per-task hypothetical results in the page | SKILL.md 67 |
 | Delivery and verification | New destination filename, original input and returned artifact hash/SHA-256, optional default browser | Local report, no overwrite, repeat rendering for determinism | SKILL.md 72–74 |
-| Maintainer template and test workflow | Node, npm, the skill's pinned dependencies, vendored viewer components, `viewer/build.cjs` and Ajv 8. Optional `TEST_TASKALISK=1` binary, `TEST_CHROME=1` Chrome and Playwright | Rebuild template or run Node tests during development | SKILL.md 76–78 |
+| Maintainer template and tests | Node.js, npm, pinned dependencies, vendored components and `viewer/build.cjs`. Optional Playwright and Chrome for layout tests | Rebuild the viewer with `npm ci` and `npm run build`. Run `node --test tests/viewer.test.mjs` from the skill root | SKILL.md 75–78 |
 
-_Table 4. Explorer's existing capabilities and their prerequisites, pending delivery in Taskalisk._
+_Table 4. Explorer operations and prerequisites._
 
-Move shared graph semantics into the binary, preserve captured evidence and the browser's view behavior, and reconcile the real port's input and subprocess inventory before declaring portability.
+The Rust CLI tests cover saved graphs, proposal checks, completion previews, backlog inventory matching and output refusals. The maintainer tests cover the bundled viewer separately.
 
 ## Verification and maintenance
 
-From a Taskalisk checkout, run `python3 -m unittest discover -s tests -p test_skill_inventory.py -v`. The TD01 test compares the roots harvested from the actual committed Git tree with the builder's declaration and the Shipped rows of Table 1. It also checks Explorer's required classification and removes the real execution root from an in-memory copy of the document to observe the reconciliation refusal. Update the root table and builder declaration together when adding a root. Once Explorer is delivered, change its row to Shipped and census the real port. The baseline source census and omission control do not establish artifact installation, per-operation compatibility, or runtime success. Those observations belong to the subsequent release obligations.
+From a Taskalisk checkout, run `python3 -m unittest discover -s tests -p test_skill_inventory.py -v`. The TD01 test compares the roots harvested from the actual committed Git tree with the builder's declaration and the Shipped rows of Table 1. It also checks Explorer's classification and removes the real execution root from an in-memory copy of the document to observe the reconciliation refusal. Update the root table and builder declaration together when adding a root. The baseline source census and omission control do not establish artifact installation, per-operation compatibility, or runtime success. Those observations belong to the subsequent release obligations.
 
-Agent-written inventory, dated 2026-12-20, pending human review.
+Agent-updated inventory, dated 2026-12-21, pending human review.

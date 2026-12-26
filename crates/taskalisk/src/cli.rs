@@ -788,6 +788,17 @@ fn declared_secrets() -> (Vec<String>, Vec<String>) {
 
 /// Runs the command line and returns the exit status.
 pub fn main(args: &[OsString], cwd: &Path, stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
+    main_with_inputs(args, cwd, stdout, stderr, &[])
+}
+
+/// A plan nested in Explorer must retain the outer command's inputs too.
+pub(crate) fn main_with_inputs(
+    args: &[OsString],
+    cwd: &Path,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+    protected: &[&Path],
+) -> u8 {
     let raw: Vec<String> = args
         .iter()
         .skip(1)
@@ -822,6 +833,7 @@ pub fn main(args: &[OsString], cwd: &Path, stdout: &mut dyn Write, stderr: &mut 
         &arguments,
         &Invocation {
             cwd,
+            protected,
             secrets,
             secret_names,
         },
@@ -833,6 +845,7 @@ pub fn main(args: &[OsString], cwd: &Path, stdout: &mut dyn Write, stderr: &mut 
 
 struct Invocation<'a> {
     cwd: &'a Path,
+    protected: &'a [&'a Path],
     secrets: Vec<String>,
     secret_names: Vec<String>,
 }
@@ -892,6 +905,7 @@ fn run_parsed(
         .filter(|_| !arguments.writer.help)
         .into_iter()
         .collect();
+    paths.extend_from_slice(invocation.protected);
     if let Some(guard) = &guarded {
         paths.push(guard.bind(&mut start));
     }
@@ -986,6 +1000,7 @@ fn direct_subcommand(name: &str) -> Option<DirectSubcommand> {
         "doctor" => crate::doctor::main,
         "compare-plans" => crate::compare::main,
         crate::neighborhood::COMMAND => crate::neighborhood::main,
+        crate::explore::COMMAND => crate::explore::main,
         crate::repository_moves::COMMAND => crate::repository_moves::main,
         "budget-plan" => crate::budget_plan::main,
         crate::rfc::COMMAND => crate::rfc::main,
@@ -1005,6 +1020,7 @@ fn list_subcommands(run: &mut Run<'_>) {
     crate::doctor::list(run);
     crate::compare::describe(run, false);
     crate::neighborhood::describe(run, false);
+    crate::explore::describe(run, false);
     crate::repository_moves::describe(run, false);
     crate::budget_plan::describe(run, false);
     crate::audit::describe(run, false);

@@ -148,6 +148,7 @@ pub(super) fn dispatch(
     };
     let invocation = Invocation {
         cwd,
+        protected: &[],
         secrets,
         secret_names,
     };
@@ -171,6 +172,7 @@ fn install(
         cwd,
         secrets,
         secret_names,
+        ..
     } = invocation;
     let parent = cwd.join(directory);
     let destination = parent.join("task.md");
