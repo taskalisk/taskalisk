@@ -11,6 +11,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from consumer_environment import subject_environment, verify_missing_executable
 from planning_archive import archive, digest
 from test_explorer_contract import EXPORT, RENDER, SKILL, VIEWER_POLICY, viewer_policy
 from test_taskalisk_skill import ROOT, arguments, resolve
@@ -20,10 +21,16 @@ def launch(
     root: Path, vector: list[str], values: dict[str, str]
 ) -> subprocess.CompletedProcess[bytes]:
     """Only run vectors already compared with the expected argument list."""
+    return launch_command(root, [values.get(arg, arg) for arg in vector])
+
+
+def launch_command(
+    root: Path, command: list[str]
+) -> subprocess.CompletedProcess[bytes]:
     return subprocess.run(
-        [values.get(arg, arg) for arg in vector],
+        command,
         cwd=root,
-        env={"PATH": str(root / "only binary")},
+        env=subject_environment(root / "only binary"),
         timeout=20,
         capture_output=True,
         check=False,
@@ -139,9 +146,13 @@ class ExplorerArchive(unittest.TestCase):
         print("viewer", digest(viewer), "page", digest(page))
         viewer.unlink()
         absent = root / "missing viewer.html"
+        options["HTML"] = str(absent)
+        command = [options.get(arg, arg) for arg in vector]
+        self.assertEqual(command[0], str(viewer))
+        self.assertFalse(viewer.exists())
         with self.assertRaises(FileNotFoundError) as missing:
-            launch(root, vector, dict(options, HTML=str(absent)))
-        self.assertEqual(missing.exception.filename, str(viewer))
+            launch_command(root, command)
+        verify_missing_executable(command, viewer, missing.exception)
         self.assertFalse(absent.exists())
         self.assertEqual(verified.read_bytes(), original)
         print("Observed missing executable, no page, retained", verified.name)

@@ -103,4 +103,14 @@ For TD05, run `python3 tests/skill_candidate.py ABSOLUTE_TASKALISK_BINARY HEAD` 
 
 Each workflow runs twice under fresh Unicode paths with spaces. The test host uses Python and Git to prepare and inspect the scenarios. Only the copied binary is on the operation search path. Explorer also exercises an explicitly selected viewer. The checks remove a capability declaration from each extracted contract and verify refusal. Keep the output with the tested revision, command and exit status. These local observations cover the selected executable and checkout. Transfer checks and cross-platform release validation remain separate.
 
+### Verify isolated consumers
+
+Run [the TD08 consumer check](../../../tests/isolated_consumer.py) from a clean checkout on Linux, macOS or Windows. Use Python 3.13, Git and the pinned Rust toolchain on the test host. Set `CARGO_TARGET_DIR` to a dedicated absolute build directory outside the checkout. For a fresh native rehearsal, run `python3 tests/isolated_consumer.py`. Preparation fetches locked dependencies and builds a single-platform [TD07 candidate](../../../README.md#verify-a-local-release-candidate).
+
+To check an existing candidate, run `python3 tests/isolated_consumer.py --candidate DIR --sha256 DIGEST`. Supply its directory and the independently retained SHA-256 of the top-level checksum file. Use only trusted builds. The harness copies the candidate into a temporary Unicode path with spaces outside the checkout and verifies it before running the selected host binary. On Linux or macOS, add `--install-source` to install the transferred Cargo packages and repeat all three scenarios. Follow the [source verification prerequisites](../source-packages/README.md) for the Cargo cache and concrete toolchain paths.
+
+The host prepares inputs and checks effects. Each operation receives only the isolated executable directory on PATH. The check rejects extra entries there. Explorer also tests a separately named viewer. This tests command lookup and observable effects. It does not sandbox absolute OS paths or trace system calls.
+
+Require exit 0 and retain the log with the candidate identity, platform, executable, archives and scenario revision. Each skill must pass twice per executable. In the planning control, compatibility succeeds before installation and stays true in the conflicting invocation. The second install must fail with status 2 and leave every installed byte unchanged. Compare skill ZIP digests across the native job logs before combining evidence from different hosts.
+
 Inventory updated 2026-12-26, pending human review.

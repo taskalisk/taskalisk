@@ -88,16 +88,14 @@ fn invoke(bin: &Path, timeout: Duration, bundle_path: &Path) -> Evaluation {
     let stdout_rx = match spawn_bounded_reader(child.stdout.take()) {
         Ok(receiver) => receiver,
         Err(err) => {
-            let group = group_of(&child);
-            stop_child(&mut child, group);
+            stop_child(&mut child);
             return wire::unavailable(err);
         }
     };
     let stderr_rx = match spawn_bounded_reader(child.stderr.take()) {
         Ok(receiver) => receiver,
         Err(err) => {
-            let group = group_of(&child);
-            stop_child(&mut child, group);
+            stop_child(&mut child);
             return wire::unavailable(err);
         }
     };
@@ -108,15 +106,13 @@ fn invoke(bin: &Path, timeout: Duration, bundle_path: &Path) -> Evaluation {
             Ok(None) => {
                 let remaining = deadline.saturating_duration_since(Instant::now());
                 if remaining.is_zero() {
-                    let group = group_of(&child);
-                    stop_child(&mut child, group);
+                    stop_child(&mut child);
                     return wire::unavailable("axio evaluate timed out".to_owned());
                 }
                 thread::sleep(remaining.min(Duration::from_millis(POLL_INTERVAL_MS)));
             }
             Err(err) => {
-                let group = group_of(&child);
-                stop_child(&mut child, group);
+                stop_child(&mut child);
                 return wire::unavailable(format!("wait axio failed: {err}"));
             }
         }
@@ -128,13 +124,11 @@ fn invoke(bin: &Path, timeout: Duration, bundle_path: &Path) -> Evaluation {
             .max(Duration::from_millis(STREAM_DRAIN_GRACE_MS))
     };
     let Ok(stdout_res) = stdout_rx.recv_timeout(drain_timeout()) else {
-        let group = group_of(&child);
-        stop_child(&mut child, group);
+        stop_child(&mut child);
         return wire::unavailable("axio evaluate timed out".to_owned());
     };
     let Ok(stderr_res) = stderr_rx.recv_timeout(drain_timeout()) else {
-        let group = group_of(&child);
-        stop_child(&mut child, group);
+        stop_child(&mut child);
         return wire::unavailable("axio evaluate timed out".to_owned());
     };
     #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -143,27 +137,9 @@ fn invoke(bin: &Path, timeout: Duration, bundle_path: &Path) -> Evaluation {
     wire::decode_process_output(status.code(), stdout_res, stderr_res)
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-fn group_of(child: &std::process::Child) -> rustix::process::Pid {
-    rustix::process::Pid::from_child(child)
-}
-
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-fn group_of(child: &std::process::Child) -> Option<rustix::process::Pid> {
-    let _ = child;
-    None
-}
-
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-fn stop_child(child: &mut std::process::Child, group: rustix::process::Pid) {
-    kill_process_group(group);
-    let _ = child.kill();
-    let _ = child.wait();
-}
-
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-fn stop_child(child: &mut std::process::Child, group: Option<rustix::process::Pid>) {
-    let _ = group;
+fn stop_child(child: &mut std::process::Child) {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    kill_process_group(rustix::process::Pid::from_child(child));
     let _ = child.kill();
     let _ = child.wait();
 }
