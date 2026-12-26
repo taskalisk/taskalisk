@@ -19,8 +19,8 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def archive(root: Path, revision: str) -> Path:
-    """Select just the planning root from the release builder's output."""
+def archive(root: Path, revision: str, skill: str = "taskalisk") -> Path:
+    """Select one skill root from the release builder's output."""
     combined = subprocess.run(
         [
             sys.executable,
@@ -37,13 +37,13 @@ def archive(root: Path, revision: str) -> Path:
         text=True,
         timeout=60,
     )
-    path = root / "taskalisk.zip"
+    path = root / f"{skill}.zip"
     with (
         zipfile.ZipFile(combined.stdout.strip()) as source,
         zipfile.ZipFile(path, "x") as single,
     ):
         for entry in source.infolist():
-            if entry.filename.startswith("taskalisk/"):
+            if entry.filename.startswith(f"{skill}/"):
                 single.writestr(entry, source.read(entry))
     return path
 

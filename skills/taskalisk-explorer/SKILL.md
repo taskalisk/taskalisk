@@ -7,7 +7,55 @@ description: Build or open an offline Taskalisk graph or a full issue backlog wh
 
 Use the compiler as the source of truth. A successful `taskalisk plan` already writes a standalone `dag.html`. When the user just wants that page, open the `html` artifact of the requested run. For the card view with a persistent inspector, the Plan tab or a completion preview, run `taskalisk explore`. The binary embeds the bundled [template](assets/viewer.html). Runtime rendering needs no Node.js, package install, web server or browser network access.
 
-## Pick one input
+## Export a verified graph offline
+
+Use this workflow for a portable verified export. It needs a Taskalisk binary,
+the extracted skill and captured inputs. No checkout, interpreter, viewer or
+network access is required. The other workflows below cannot replace it.
+
+Resolve `BIN` once. Use `TASKALISK_BIN` as one absolute executable path when
+set. Only when unset, resolve `taskalisk` on PATH. Stop on an empty, missing
+or unusable override. Set `CONTRACT` to the absolute path of
+[contract.json](contract.json) beside this guide. Stop if it is unavailable.
+Replace each uppercase placeholder in these arrays with one literal value.
+Launch the executable directly without a shell.
+
+Use an observation `BUNDLE`, the complete unmodified JSON Lines stdout
+`PLAN` of `taskalisk plan --offline --from-bundle BUNDLE` from the same binary
+and its original `dag.json` as `DAG`. Use absolute file paths and a fresh
+`VERIFIED` destination. The binary checks `graph.export@1`, replays the
+bundle and verifies the graph before exporting.
+
+```json
+["BIN","--skill-contract","CONTRACT","graph","export","--from-bundle","BUNDLE","--plan","PLAN","--graph","DAG","--to","VERIFIED"]
+```
+
+On refusal, report the exit status, diagnostic and any `parley.compat`
+missing pairs and remediation. Never retry without the contract, execute
+source files or use an unverified graph. Require exit 0, a matching successful
+`parley.end` and the new file. The export receipt records the source run,
+artifact hash, byte count and SHA-256. Treat incomplete output as indeterminate.
+
+### Optional external viewer
+
+Only on a request to render, use `TASKALISK_VIEWER` as `VIEWER`, an explicitly
+configured absolute executable path to a compatible Taskalisk Explorer
+renderer. Use this path independently of `BIN`. If unset, empty or unusable,
+report `TASKALISK_VIEWER unavailable`, give the path to the retained export
+and stop. Never fall back to PATH, the export binary or bundled source.
+
+Use the verified file, the same plan stdout and a new absolute `HTML` path.
+
+```json
+["VIEWER","explore","--dag","VERIFIED","--plan","PLAN","--out","HTML"]
+```
+
+Require a successful process, a `written` result and a successful end
+before opening the local page. Check a known edge and the critical path.
+Preserve the verified graph even if the viewer fails.
+Report the viewer diagnostic if rendering fails.
+
+## Pick one input for other Explorer workflows
 
 Run from the project checkout for a live plan. Choose a new output filename in a location the user controls. The renderer refuses to overwrite files.
 
