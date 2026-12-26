@@ -15,8 +15,21 @@ use crate::templates;
 
 const FLAG: &str = "--skill-contract";
 
+fn guard_index(words: &[String]) -> Option<usize> {
+    let create = words.first().is_some_and(|word| word == "create");
+    let mut tokens = words.iter().enumerate();
+    while let Some((index, token)) = tokens.next() {
+        if create && crate::create::takes_value(token) {
+            tokens.next();
+        } else if super::split(token).0 == FLAG {
+            return Some(index);
+        }
+    }
+    None
+}
+
 pub(super) fn requested(words: &[String]) -> bool {
-    words.iter().any(|arg| super::split(arg).0 == FLAG)
+    guard_index(words).is_some()
 }
 
 pub(super) struct Guard {
@@ -76,10 +89,13 @@ impl Target {
         // The ordinary parser resolves legacy command inference, option order,
         // source flags and contradictions without starting a run.
         let parsed = super::parse(words).ok()?;
+        if matches!(&parsed.replay, Some((_, path)) if path.is_empty()) {
+            return None;
+        }
         if parsed.command == "plan"
             && !parsed.writer.help
             && parsed.offline()
-            && matches!(&parsed.replay, Some((Source::Bundle, path)) if !path.is_empty())
+            && matches!(&parsed.replay, Some((Source::Bundle, _)))
         {
             return Some(Self::Replay(Box::new(parsed)));
         }
@@ -88,34 +104,25 @@ impl Target {
 }
 
 fn parse(words: &[OsString]) -> Option<(String, Target, Vec<String>)> {
-    let mut argv = vec![TOOL.to_owned()];
-    let mut operation = Vec::new();
-    let mut path = None;
-    let mut rest = words.iter().skip(1);
-    while let Some(word) = rest.next() {
-        let token = word.to_str()?;
-        argv.push(token.to_owned());
-        let (name, inline) = super::split(token);
-        if name != FLAG {
-            operation.push(token.to_owned());
-            continue;
-        }
-        if path.is_some() {
-            return None;
-        }
-        let file = if let Some(value) = inline {
-            value
-        } else {
-            let value = rest.next()?.to_str()?;
-            argv.push(value.to_owned());
-            value
-        };
-        if file.is_empty() || file.starts_with('-') {
-            return None;
-        }
-        path = Some(file.to_owned());
+    let mut operation = words
+        .iter()
+        .skip(1)
+        .map(|word| word.to_str().map(str::to_owned))
+        .collect::<Option<Vec<_>>>()?;
+    let index = guard_index(&operation)?;
+    let argv = std::iter::once(TOOL.to_owned())
+        .chain(operation.iter().cloned())
+        .collect();
+    let option = operation.remove(index);
+    let file = match super::split(&option).1 {
+        Some(value) => value.to_owned(),
+        None if index < operation.len() => operation.remove(index),
+        None => return None,
+    };
+    if file.is_empty() || file.starts_with('-') || requested(&operation) {
+        return None;
     }
-    Some((path?, Target::resolve(&operation)?, argv))
+    Some((file, Target::resolve(&operation)?, argv))
 }
 
 pub(super) fn dispatch(
@@ -165,7 +172,8 @@ fn install(
         secrets,
         secret_names,
     } = invocation;
-    let destination = cwd.join(directory).join("task.md");
+    let parent = cwd.join(directory);
+    let destination = parent.join("task.md");
     let mut start = Start {
         tool: TOOL,
         v: VERSION,
@@ -184,7 +192,9 @@ fn install(
         retention: RETENTION,
     };
     let contract = guard.bind(&mut start);
-    let mut run = match Run::start_with_inputs(start, stdout, stderr, &[contract, &destination]) {
+    // Protect the existing directory (including any sidecar it traverses).
+    // The new output leaf cannot be traced before exclusive creation.
+    let mut run = match Run::start_with_inputs(start, stdout, stderr, &[contract, &parent]) {
         Ok(run) => run,
         Err(failure) => {
             return parley::startup_failed(TOOL, VERSION, &failure, false, &secrets, stderr);

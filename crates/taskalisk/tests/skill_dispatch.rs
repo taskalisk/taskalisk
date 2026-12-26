@@ -351,3 +351,105 @@ fn unreadable_contract_prevents_receipt_creation_for_a_direct_command() {
     assert_eq!(result["status"], "indeterminate");
     assert!(result["contract_digest"].is_null());
 }
+
+#[test]
+fn empty_replay_source_is_invalid_before_capability_checks() {
+    let root = fixture(&contract("=0.1.0", &["plan.replay"]));
+    for args in [
+        &[FLAG, "plan", "--offline", "--from-bundle="][..],
+        &[
+            "--skill-contract",
+            "contract.json",
+            "plan",
+            "--offline",
+            "--from-bundle",
+            "",
+        ],
+    ] {
+        let result = refused(root.path(), binary(root.path()).args(args), 5);
+        assert_eq!(result["status"], "invalid_request");
+    }
+}
+
+#[test]
+fn create_treats_guard_shaped_titles_as_values() {
+    let root = fixture(&contract("=0.1.0", &["plan.replay"]));
+    fs::write(
+        root.path().join("draft.md"),
+        "```yaml\n.dag: issue-dag/2\n.kind: task\n.type: feature\n.blocked_by: []\n```\n",
+    )
+    .unwrap();
+    for title in [FLAG, "--skill-contract"] {
+        let output = binary(root.path())
+            .args([
+                "create",
+                "--title",
+                title,
+                "--repo",
+                "a/b",
+                "--body-file",
+                "draft.md",
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{title}");
+        let events = lines(&output.stdout);
+        let preview = events
+            .iter()
+            .find(|event| event["status"] == "approval_required")
+            .unwrap();
+        assert_eq!(preview["title"], title);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn install_prunes_completed_receipts_when_output_does_not_yet_exist() {
+    let input = contract("=0.1.0", &["templates.install"]);
+    let root = fixture(&input);
+    let receipts = root.path().join(".parley/receipts");
+    fs::create_dir_all(&receipts).unwrap();
+    for id in 0..50 {
+        fs::write(
+            receipts.join(format!("{id}.jsonl")),
+            "{\"event\":\"receipt.head\",\"tool\":\"taskalisk\"}\n{\"event\":\"end\"}\n",
+        )
+        .unwrap();
+    }
+    let output = binary(root.path())
+        .arg(FLAG)
+        .args(INSTALL)
+        .output()
+        .unwrap();
+    admitted(&output, &input, 0);
+    let count = fs::read_dir(receipts)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "jsonl"))
+        .count();
+    assert_eq!(count, 50);
+}
+
+#[test]
+fn create_title_does_not_displace_a_separate_guard() {
+    let root = fixture(&contract("=0.1.0", &["plan.replay"]));
+    for args in [
+        [
+            FLAG,
+            "create",
+            "--title",
+            "--skill-contract=literal",
+            "--help",
+        ],
+        [
+            "create",
+            "--title",
+            "--skill-contract=literal",
+            "--help",
+            FLAG,
+        ],
+    ] {
+        let result = refused(root.path(), binary(root.path()).args(args), 3);
+        assert_eq!(result["capabilities_ok"], false);
+    }
+}

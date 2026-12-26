@@ -108,7 +108,9 @@ The decision establishes only declared compatibility. Operational results have t
 
 Supply `--skill-contract FILE` or `--skill-contract=FILE` exactly once on the operation itself. Taskalisk resolves the operation and reads the contract once. It checks the binary range, every requested revision and the declaration of the exact pair for this operation before it starts a run. A successful standalone `compat` check cannot substitute for this check. Compatibility grants no additional authority.
 
-For `plan.replay@1`, run `taskalisk --skill-contract contract.json plan --offline --from-bundle bundle.json`. The ordinary parser can also infer `plan` from `--from-bundle`. The operation retains the usual plan results, build artifacts and exit status.
+For `plan.replay@1`, run `taskalisk --skill-contract contract.json plan --offline --from-bundle bundle.json`. The ordinary parser can also infer `plan` from `--from-bundle`. An empty bundle path exits 5 before the contract check. The operation retains the usual plan results, build artifacts and exit status.
+
+When `create` accepts a title such as `--skill-contract=example.json` as the value of `--title`, the title stays literal. A separate contract option still triggers the capability check.
 
 For `templates.install@1`, choose an existing writable directory and run `taskalisk --skill-contract contract.json templates install --to DIR` with that directory in place of `DIR`. This guarded operation exclusively creates `task.md` from the embedded [canonical template](../../../skills/taskalisk/templates/issue/task.md), leaving `OWNER/REPO#NEW` intact. The catalog’s `canonical-task-template` fixture encodes the destination directory, expected filename and SHA-256 in the `bundle_json` string. Use a fresh working directory for the fixture’s `.` destination. Compare the installed bytes with the fixture digest. The expected frontier and edge lists are empty because installation produces no plan.
 
