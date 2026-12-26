@@ -29,7 +29,7 @@ def snapshot(root: Path) -> dict[Path, str | None]:
 
 
 class ExecutionArchive(unittest.TestCase):
-    def exercise(self, root: Path, package: Path, tool: Path) -> None:
+    def exercise(self, root: Path, package: Path, tool: Path) -> dict[str, object]:
         with zipfile.ZipFile(package) as single:
             self.assertCountEqual(
                 single.namelist(),
@@ -74,6 +74,7 @@ class ExecutionArchive(unittest.TestCase):
                 "APPROVAL",
             ],
         )
+        results = []
         for approval, status in ((APPROVED, 0), ("6" + APPROVED[1:], 2), (APPROVED, 3)):
             if status == 3:
                 spec["requires"]["capabilities"] = [{"id": "plan.replay", "version": 1}]
@@ -87,11 +88,16 @@ class ExecutionArchive(unittest.TestCase):
                 "APPROVAL": f"example/tasks#1={approval}",
             }
             command = [values.get(word, word) for word in vector]
-            self.check_run(root, command, status, approval)
+            results.append(self.check_run(root, command, status, approval))
+        return {
+            "exit": [status for status, _ in results],
+            "dry_run_receipt": results[0][1],
+            "refusal_receipt": results[1][1],
+        }
 
     def check_run(
         self, root: Path, command: list[str], status: int, approval: str
-    ) -> None:
+    ) -> tuple[int, str | None]:
         before = snapshot(root)
         result = subprocess.run(
             command,
@@ -110,7 +116,7 @@ class ExecutionArchive(unittest.TestCase):
             self.assertEqual(refusal["contract_digest"], contract_digest)
             self.assertEqual(before, after)
             print("missing pair", status, contract_digest, "state unchanged")
-            return
+            return result.returncode, None
 
         events = [json.loads(line) for line in result.stdout.splitlines()]
         self.assertEqual(events[-1]["status"], status)
@@ -149,6 +155,7 @@ class ExecutionArchive(unittest.TestCase):
             decision["reason"], None if status == 0 else "needs-reapproval"
         )
         print(run_id, status, contract_digest, decision, "receipt only")
+        return result.returncode, digest(receipt)
 
 
 if __name__ == "__main__":

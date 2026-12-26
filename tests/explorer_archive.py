@@ -46,7 +46,9 @@ def provision(executable: Path, directory: Path) -> Path:
 
 
 class ExplorerArchive(unittest.TestCase):
-    def exercise(self, root: Path, package: Path, executable: Path) -> None:
+    def exercise(
+        self, root: Path, package: Path, executable: Path
+    ) -> dict[str, object]:
         with zipfile.ZipFile(package) as single:
             self.assertEqual(
                 {name.split("/")[0] for name in single.namelist()}, {SKILL.name}
@@ -105,12 +107,21 @@ class ExplorerArchive(unittest.TestCase):
             "export",
             rows[0]["run"],
         )
-        self.view(root, skill, executable, values)
-        self.refusals(root, values, vector)
+        status, page = self.view(root, skill, executable, values)
+        return {
+            "exit": [
+                planned.returncode,
+                result.returncode,
+                status,
+                *self.refusals(root, values, vector),
+            ],
+            "verified_graph": digest(verified),
+            "page": page,
+        }
 
     def view(
         self, root: Path, skill: Path, executable: Path, values: dict[str, str]
-    ) -> None:
+    ) -> tuple[int, str]:
         vector = arguments(skill, "explore")
         self.assertEqual(vector, RENDER)
         verified = Path(values["VERIFIED"])
@@ -160,7 +171,11 @@ class ExplorerArchive(unittest.TestCase):
         self.assertEqual(viewer_policy(guide), VIEWER_POLICY)
         print("Inspected guide instruction:", viewer_policy(guide))
 
-    def refusals(self, root: Path, values: dict[str, str], vector: list[str]) -> None:
+        return rendered.returncode, digest(page)
+
+    def refusals(
+        self, root: Path, values: dict[str, str], vector: list[str]
+    ) -> tuple[int, int]:
         graph = Path(values["DAG"])
         corrupted = root / "changed.json"
         corrupted.write_bytes(graph.read_bytes() + b" ")
@@ -193,6 +208,7 @@ class ExplorerArchive(unittest.TestCase):
         print(
             "corruption", bad.returncode, "missing pair", denied.returncode, "no export"
         )
+        return bad.returncode, denied.returncode
 
 
 if __name__ == "__main__":

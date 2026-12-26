@@ -215,7 +215,13 @@ jobs:
         run: |
           cargo_bin="$(rustup which cargo)"
           export PATH="${cargo_bin%/*}:$PATH"
-          python tests/isolated_consumer.py --install-source
+          python tests/isolated_consumer.py --install-source --export "$RUNNER_TEMP/candidate.json"
+      - name: Retain portable consumer observations
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: candidate-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate.json
+          if-no-files-found: error
 
   rust-native:
     name: Rust native runner (macOS)
@@ -249,7 +255,13 @@ jobs:
           CARGO_TARGET_DIR: ${{ runner.temp }}/td08
           CARGO_PROFILE_DEV_DEBUG: '0'
           CARGO_INCREMENTAL: '0'
-        run: python tests/isolated_consumer.py
+        run: python tests/isolated_consumer.py --export "$RUNNER_TEMP/candidate.json"
+      - name: Retain portable consumer observations
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: candidate-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate.json
+          if-no-files-found: error
 
   windows-consumer:
     name: Windows isolated consumer
@@ -276,7 +288,13 @@ jobs:
         run: |
           rustup show active-toolchain
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python tests/isolated_consumer.py
+          python tests/isolated_consumer.py --export "$env:RUNNER_TEMP/candidate.json"
+      - name: Retain portable consumer observations
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: candidate-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate.json
+          if-no-files-found: error
 
   rust-performance:
     name: Rust planning bounds (release)
