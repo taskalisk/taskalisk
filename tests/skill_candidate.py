@@ -66,7 +66,7 @@ class CandidateChecks(unittest.TestCase):
         ):
             for entry in source.infolist():
                 copy.writestr(entry, source.read(entry))
-            copy.writestr("uncovered/SKILL.md", b"extra skill")
+            copy.writestr(zipfile.ZipInfo("uncovered/SKILL.md"), b"extra skill")
         with self.assertRaisesRegex(ValueError, "no scenario for .*uncovered"):
             select_candidate(workspace, extended)
         print("rejected uncovered root", digest(extended))
