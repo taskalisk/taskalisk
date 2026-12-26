@@ -33,6 +33,7 @@ For the operator procedure and a worked name-reuse example, see [Validate retire
 | `doctor --repository-moves --repo OWNER/NAME` | GitHub repository identities, an optional graph capture, and an optional baseline | nothing |
 | `compare-plans --from-bundle FILE --before PROFILE --after PROFILE` | one saved observation bundle | nothing |
 | [`neighborhood --from-dag FILE --focus OWNER/REPO#N [--limit N]`](#one-hop-from-a-saved-plan) | one saved `dag.json` | nothing |
+| [`explore`](#offline-explorer-page) | a live plan, a saved bundle, a `dag.json`, or a failed-plan capture | one new HTML file |
 | [`compare-repo-moves --baseline FILE --candidate FILE`](repository-move-comparison.md) | two retained alias captures or evaluation records and optional execution scope | nothing |
 | [`compare-repo-moves --rewrite-preflight --baseline FILE --alias-settings FILE`](repository-move-comparison.md#before-a-frontmatter-rewrite) | one retained alias capture or evaluation record and one alias settings file | nothing |
 | `budget-plan --from-bundle FILE --catalog FILE [--order ISSUE,ISSUE]` | one saved observation bundle and one budget catalog | nothing |
@@ -655,6 +656,7 @@ The table gives each one's version. A version is a draft until a release names i
 | `taskalisk.budget_plan` | 1.0.0 | `budget_plan` | budget evaluation on one observation bundle |
 | `taskalisk.explanation` | 1.0.0 | `explanation` | one issue in a live `plan --explain` run |
 | `taskalisk.neighborhood` | 1.0.0 | `neighborhood` | declared dependencies of one open issue and the effect of completing it in a saved graph |
+| `taskalisk.explore` | 1.0.0 | `explore` | one explorer HTML page written from a compiled graph or a failed-plan backlog |
 | `taskalisk.repository_alias_destination` | 1.0.0 | `repository_alias_destination` | live `plan --alias-settings FILE --check-alias-destination ISSUE` run, after the plan's results (see *Check live destination policy*) |
 | `taskalisk.body_preview` | 1.0.0 | `body_preview` | One normalized task body and its execution digest, on stdout only (see *Executor preflight*) |
 | `taskalisk.preflight` | 1.0.0 | `preflight` | `execute --dry-run` run: its candidates and exclusions (see *Executor preflight*) |
@@ -837,6 +839,12 @@ Check `coverage` and `truncated` separately. Successor coverage is `complete` on
 For example, the [offline fixture](../../../crates/taskalisk/tests/neighborhood.rs) gives `"coverage":"unknown","items":[],"observed":0,"truncated":false` for the successors of `o/r#2` when rooted at that issue. With all open home issues captured, the same query gives `"coverage":"complete"` and `"observed":4`. Issue 3 becomes unblocked, issue 4 still needs 7 and 8, issue 5 remains parked and issue 9 still needs 3. Issue 6 depends only on 3 and stays outside the result.
 
 `--limit N` accepts 1 through 50 and defaults to 20. It caps each list independently, including roots and each successor’s blockers. Neighbor and blocker lists use repository and numeric issue order. `observed` counts all captured matches before the cap. Check `truncated` on each list and `source.roots_truncated` for roots. A successful query exits 0 even when coverage is unknown or a list is truncated.
+
+### Offline explorer page
+
+Run `taskalisk explore --dag dag.json --out graph.html` to write the card-view page from a saved `taskalisk.dag` 1.0.0 file. `--repo .` compiles a live plan first. `--bundle bundle.json` replays a saved capture. A failed repository-wide plan with invalid front matter, unresolved prerequisites or a cycle writes a diagnostic backlog. Offline backlog replay needs `--issues`, `--plan` and `--bundle`. The command refuses an existing output path and a non-`.html` name. Opening the written file needs no server.
+
+The [result](../../../skills/taskalisk/schemas/taskalisk.explore.schema.json) is one `taskalisk.explore` 1.0.0 line. `kind` is `written` for a graph page and `backlog` for a failed-plan inventory. A successful write exits 0. The page embeds escaped JSON and does not load a network resource.
 
 ## Errors and exit status
 

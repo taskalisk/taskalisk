@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Build a deterministic release ZIP of the Taskalisk skills and their SHA-256 checksums.
 
-The archive holds one folder per skill, `taskalisk/` and `taskalisk-execute/`:
+The archive holds one folder per skill, `taskalisk/`, `taskalisk-execute/` and
+`taskalisk-explorer/`:
 every file tracked under `skills/<name>/` at a committed revision (`--ref`,
 default HEAD), with each link replaced by the tracked file it names, plus a
 per-file `SHA256SUMS` in each folder. It is
@@ -22,7 +23,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILLS = ("taskalisk", "taskalisk-execute")
+SKILLS = ("taskalisk", "taskalisk-execute", "taskalisk-explorer")
 SKIPPED_PARTS = {"__pycache__", ".DS_Store"}
 VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?")
 LINK_MODE, EXECUTABLE_MODE, FILE_MODE = "120000", "100755", "100644"

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Taskalisk Explorer"
+  short_description: "Explore a task graph or diagnose a failed plan"
+  default_prompt: "Use $taskalisk-explorer to open the full repository graph or, if compilation fails, inspect the open issues and Taskalisk findings."
