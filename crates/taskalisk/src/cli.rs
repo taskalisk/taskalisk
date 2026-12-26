@@ -36,6 +36,8 @@ use std::ffi::OsString;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 
+mod guarded;
+
 use issue_dag_bundle::{Evaluator, unretained_for_profile};
 use issue_dag_core::{
     Cause, Forge, Identity, IssueRef, IssueState, Observations, Observed, Outcome, Parameters,
@@ -802,6 +804,10 @@ pub(crate) fn main_with_inputs(
         .skip(1)
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
+    // Inspect the entire command line before any direct subcommand can start.
+    if guarded::requested(&raw) {
+        return guarded::dispatch(args, cwd, stdout, stderr);
+    }
     let human_asked = raw.iter().any(|a| a == "--human" || a == "--humanize");
     let (secret_names, secrets) = declared_secrets();
     if raw
@@ -823,20 +829,36 @@ pub(crate) fn main_with_inputs(
             return parley::startup_failed(TOOL, VERSION, &failure, human_asked, &secrets, stderr);
         }
     };
-    let repo_dir = repo_display_dir(cwd, arguments.repo.as_deref());
-    let recorded = arguments
-        .replay
-        .as_ref()
-        .map(|(source, file)| (*source, cwd.join(file)));
-    let resolved = resolved_input(&arguments, cwd, &repo_dir, recorded.as_ref());
-    let alias_settings = arguments.alias_settings.as_ref().map(|file| cwd.join(file));
-    let inputs = input_specs(
+    run_parsed(
         &arguments,
-        cwd,
-        recorded.as_ref(),
-        alias_settings.as_deref(),
-    );
-    let start = Start {
+        &Invocation {
+            cwd,
+            protected,
+            secrets,
+            secret_names,
+        },
+        None,
+        stdout,
+        stderr,
+    )
+}
+
+struct Invocation<'a> {
+    cwd: &'a Path,
+    protected: &'a [&'a Path],
+    secrets: Vec<String>,
+    secret_names: Vec<String>,
+}
+
+fn parsed_start<'a>(
+    arguments: &Arguments,
+    invocation: &Invocation<'a>,
+    recorded: Option<&(Source, PathBuf)>,
+    alias_settings: Option<&Path>,
+) -> Start<'a> {
+    let cwd = invocation.cwd;
+    let repo_dir = repo_display_dir(cwd, arguments.repo.as_deref());
+    Start {
         tool: TOOL,
         v: VERSION,
         command: arguments.command,
@@ -844,31 +866,68 @@ pub(crate) fn main_with_inputs(
         argv: std::iter::once(TOOL.to_owned())
             .chain(arguments.argv.iter().cloned())
             .collect(),
-        resolved,
-        inputs,
-        effects: effects(&arguments, cwd),
-        secrets: secrets.clone(),
-        secret_names,
+        resolved: resolved_input(arguments, cwd, &repo_dir, recorded),
+        inputs: input_specs(arguments, cwd, recorded, alias_settings),
+        effects: effects(arguments, cwd),
+        secrets: invocation.secrets.clone(),
+        secret_names: invocation.secret_names.clone(),
         human: arguments
             .writer
             .human
             .then_some(human::render as parley::Human),
         retention: RETENTION,
-    };
-    let mut paths = protected.to_vec();
-    paths.extend(
-        recorded
-            .as_ref()
-            .map(|(_, path)| path.as_path())
-            .or(alias_settings.as_deref())
-            .filter(|_| !arguments.writer.help),
+    }
+}
+
+fn run_parsed(
+    arguments: &Arguments,
+    invocation: &Invocation<'_>,
+    guarded: Option<guarded::Guard>,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> u8 {
+    let cwd = invocation.cwd;
+    let recorded = arguments
+        .replay
+        .as_ref()
+        .map(|(source, file)| (*source, cwd.join(file)));
+    let alias_settings = arguments.alias_settings.as_ref().map(|file| cwd.join(file));
+    let mut start = parsed_start(
+        arguments,
+        invocation,
+        recorded.as_ref(),
+        alias_settings.as_deref(),
     );
+    let mut paths: Vec<&Path> = recorded
+        .as_ref()
+        .map(|(_, path)| path.as_path())
+        .or(alias_settings.as_deref())
+        .filter(|_| !arguments.writer.help)
+        .into_iter()
+        .collect();
+    paths.extend_from_slice(invocation.protected);
+    if let Some(guard) = &guarded {
+        paths.push(guard.bind(&mut start));
+    }
     let mut run = match Run::start_with_inputs(start, stdout, stderr, &paths) {
         Ok(run) => run,
         Err(failure) => {
-            return parley::startup_failed(TOOL, VERSION, &failure, human_asked, &secrets, stderr);
+            return parley::startup_failed(
+                TOOL,
+                VERSION,
+                &failure,
+                arguments.writer.human,
+                &invocation.secrets,
+                stderr,
+            );
         }
     };
+    if let Some(guard) = guarded {
+        guard.record(&mut run);
+        if !run.sinks_ready() {
+            return run.end();
+        }
+    }
     if arguments.writer.help {
         if arguments.unnamed {
             let Some(catalog) = crate::capabilities::descriptions(&mut run, false) else {
@@ -886,7 +945,7 @@ pub(crate) fn main_with_inputs(
     }
     let status = execute(
         &mut run,
-        &arguments,
+        arguments,
         recorded,
         alias_settings.as_deref(),
         cwd,

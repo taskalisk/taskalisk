@@ -241,9 +241,11 @@ fn catalog_does_not_advertise_unimplemented_revisions_or_operations() {
     let result = catalog(tmp.path());
     let pairs = result["capabilities"].as_array().expect("pairs");
     // RFC-0021: a new revision never implies support for another revision.
-    assert_eq!(pairs.len(), 1);
+    assert_eq!(pairs.len(), 2);
     assert_eq!(pairs[0]["id"], "plan.replay");
     assert_eq!(pairs[0]["version"], 1);
+    assert_eq!(pairs[1]["id"], "templates.install");
+    assert_eq!(pairs[1]["version"], 1);
     for version in [0, 2, u32::MAX] {
         assert!(
             !pairs
