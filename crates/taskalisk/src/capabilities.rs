@@ -24,15 +24,17 @@ const BUNDLE: &str = include_str!("../fixtures/capabilities/plan-replay-v1.json"
 
 #[derive(Clone, Copy)]
 pub(crate) enum Operation {
+    Preflight,
     Replay,
     Install,
 }
 
-const INVENTORY: [Operation; 2] = [Operation::Replay, Operation::Install];
+const INVENTORY: [Operation; 3] = [Operation::Preflight, Operation::Replay, Operation::Install];
 
 impl Operation {
     pub(crate) fn pair(self) -> CapabilityPair {
         let (id, version) = match self {
+            Self::Preflight => ("execute.preflight", 1),
             Self::Replay => ("plan.replay", 1),
             Self::Install => ("templates.install", 1),
         };
@@ -45,6 +47,15 @@ impl Operation {
     fn revision(self) -> CapabilityRevision {
         let pair = self.pair();
         match self {
+            Self::Preflight => {
+                let mut check = replay(pair);
+                check.operation =
+                    "execute --dry-run --offline --from-bundle FILE --approved-body ISSUE=SHA256"
+                        .into();
+                check.remediation =
+                    "Use a captured batch member and its reviewed body digest.".into();
+                check
+            }
             Self::Replay => replay(pair),
             Self::Install => install(pair),
         }

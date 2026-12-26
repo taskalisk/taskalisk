@@ -453,3 +453,6 @@ fn create_title_does_not_displace_a_separate_guard() {
         assert_eq!(result["capabilities_ok"], false);
     }
 }
+
+#[path = "skill_dispatch/preflight.rs"]
+mod preflight;
