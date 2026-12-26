@@ -90,6 +90,27 @@ Shadow execution MUST leave existing admission unchanged.
 - **Negative control** — Inject timeout and malformed result and preserve legacy status
 - **Evidence** — Comparison matrix
 
+#### Reproduce the TA02 comparison matrix
+
+The [offline rehearsal](../../tests/shadow_comparison.py) selects the [Linux export](../../tests/fixtures/distribution-shadow/candidate.json) from [run 52006878215](https://github.com/taskalisk/taskalisk/actions/runs/52006878215). The export records 13 artifacts for commit `1b7ece2654fad22ef9d597cfc552d070a33d227b`. Use a trusted local Axio executable built from [the tested revision](https://github.com/flyingrobots/axio/tree/ea7c6c135564f98f80ee8c701c737d2eafaaba59) and supply its independently recorded binary digest. Choose a new output directory for each run.
+
+```sh
+python3 tests/shadow_comparison.py --axio "$AXIO" --axio-sha256 "$AXIO_SHA256" --out "$FRESH"
+cmp "$FRESH/axio/receipt.json" tests/fixtures/distribution-shadow/receipt.json
+```
+
+The script captures two rehearsal controls before invoking `evaluate-release` in a fresh directory with an empty PATH, no inherited credentials and a ten-second deadline. It receives no controller handle. The script exit reports whether the experiment ran. Read `matrix.json` for each evaluator status, diagnostic, control and comparison. The [reference receipt](../../tests/fixtures/distribution-shadow/receipt.json) preserves both eligibility fields and all reasons. Keep the candidate, snapshot, input, matrix and per-case captures together.
+
+The rehearsal uses the seven families in the proposed [portable profile](https://github.com/flyingrobots/axio/blob/ea7c6c135564f98f80ee8c701c737d2eafaaba59/docs/rfc/portable-distribution/eligibility.md) at logical tick 1. It trusts only the rehearsal collector for this exercise. Generation and governance have no observations. Inventory lacks independent payload verification. Linux installation, isolation, refusal and runtime observations cover only part of the requested platform matrix. The expected Axio result is exit 1 with seven unknown obligations. Replaying the decision cannot verify payload bytes from the hashes alone.
+
+| Case | Actual distribution comparison | Rehearsal refusal, status 1 | Rehearsal success, status 0 |
+| --- | --- | --- | --- |
+| Bound Axio receipt | Incomparable | Agreement | Disagreement |
+| Malformed output, exit 0 | Unavailable | Unavailable | Unavailable |
+| Blocked evaluator, 500 ms deadline | Unavailable | Unavailable | Unavailable |
+
+Both rehearsal statuses must survive all cases. No matching authoritative distribution decision was available. A different subject, policy, cut or observation set also makes decisions incomparable. These observations confer no authority to publish.
+
 ### TA03 · Exercise rollback
 
 Promotion MUST remain a separate authorized decision.
