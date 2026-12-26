@@ -19,7 +19,7 @@ const TASK: Failure = Failure::new(
 pub struct Request {
     pub bundle: String,
     pub issue: IssueRef,
-    digest: String,
+    pub digest: String,
 }
 
 impl Request {

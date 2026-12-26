@@ -12,11 +12,15 @@ const FIRST: &str = "example/tasks#1";
 const SECOND: &str = "example/tasks#2";
 
 fn command(dir: &Path, task: &str) -> Command {
-    let mut cmd = binary(dir);
     let captured: Value = serde_json::from_slice(BUNDLE).unwrap();
     let body = captured["observations"]["issues"][task]["value"]["body"]["value"]["text"]
         .as_str()
         .unwrap();
+    command_with_digest(dir, task, &digest(body.as_bytes()))
+}
+
+fn command_with_digest(dir: &Path, task: &str, approved: &str) -> Command {
+    let mut cmd = binary(dir);
     cmd.args([
         FLAG,
         "execute",
@@ -26,7 +30,7 @@ fn command(dir: &Path, task: &str) -> Command {
         "bundle.json",
         "--approved-body",
     ])
-    .arg(format!("{task}={}", digest(body.as_bytes())));
+    .arg(format!("{task}={approved}"));
     cmd
 }
 
@@ -150,4 +154,35 @@ fn a_capture_with_incomplete_observations_has_no_eligibility_decision() {
             .all(|row| row["detail"].get("preflight").is_none())
     );
     assert_eq!(lines(&output.stderr)[0]["code"], "bundle.incomplete");
+}
+
+#[test]
+fn invocation_identity_distinguishes_approval_only_changes() {
+    let input = contract("=0.1.0", &["execute.preflight"]);
+    let root = fixture(&input);
+    let observe = |approved: &str, status: i32, reason: Value| {
+        let output = command_with_digest(root.path(), FIRST, approved)
+            .output()
+            .unwrap();
+        let stdout = admitted(&output, &input, status);
+        let receipt = lines(&fs::read(stdout[0]["paths"]["receipt"].as_str().unwrap()).unwrap());
+        let decision = receipt
+            .iter()
+            .find_map(|row| row["detail"].get("preflight"))
+            .unwrap();
+        assert_eq!(decision["eligible"], status == 0);
+        assert_eq!(decision["reason"], reason);
+        assert_eq!(decision["approved_sha256"], approved);
+        let inputs = receipt
+            .iter()
+            .find(|row| row["event"] == "receipt.inputs")
+            .unwrap();
+        assert_eq!(inputs["inputs"][0]["sha256"], digest(BUNDLE));
+        inputs["inv"].as_str().unwrap().to_owned()
+    };
+    let digest = "560b51b390e766bb5d7238535e272611008955b4fbe684b4e9d626c706c1ba37";
+    let stale = digest.replacen('5', "6", 1);
+    let eligible = observe(digest, 0, Value::Null);
+    assert_eq!(eligible, observe(digest, 0, Value::Null));
+    assert_ne!(eligible, observe(&stale, 2, json!("needs-reapproval")));
 }
