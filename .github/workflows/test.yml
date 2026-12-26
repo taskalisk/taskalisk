@@ -260,8 +260,15 @@ jobs:
             --skip alias_agent_fixture
           cargo test -p taskalisk --locked --test runner_host_broker -- --ignored --skip confined_broker_client
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        if: runner.environment == 'github-hosted'
         with:
           python-version: '3.13.11'
+      - name: Verify preinstalled Python on mac-desk
+        if: runner.environment == 'self-hosted'
+        run: |
+          version="$(python --version)"
+          printf '%s\n' "$version"
+          test "$version" = 'Python 3.13.11'
       - name: Exercise macOS consumer
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/td08
