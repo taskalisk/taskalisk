@@ -302,7 +302,7 @@ fn path_segment(value: &str) -> String {
 
 fn sha(value: Option<&str>) -> Option<String> {
     let value = value?;
-    (value.len() == 40 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
+    (matches!(value.len(), 40 | 64) && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
         .then(|| value.to_ascii_lowercase())
 }
 
@@ -359,5 +359,17 @@ mod tests {
         assert!(!super::branch_name(""));
         assert!(!super::branch_name(".."));
         assert!(!super::branch_name("main\n"));
+    }
+
+    #[test]
+    fn sha_accepts_sha1_and_sha256_hex_oids_only() {
+        let sha1 = "0123456789abcdef0123456789ABCDEF01234567";
+        let sha256 = "5993beddcd610deebf55069dc30794aa89c36eaf7473b2fad0ce36b6cfadb24c";
+        assert_eq!(super::sha(Some(sha1)), Some(sha1.to_ascii_lowercase()));
+        assert_eq!(super::sha(Some(sha256)), Some(sha256.to_owned()));
+        assert_eq!(super::sha(Some("deadbeef")), None);
+        assert_eq!(super::sha(Some(&"g".repeat(40))), None);
+        assert_eq!(super::sha(Some(&"a".repeat(63))), None);
+        assert_eq!(super::sha(Some(&"a".repeat(65))), None);
     }
 }
