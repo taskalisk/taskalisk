@@ -567,3 +567,24 @@ fn repository_install_respects_dangling_symlinks_before_writing() {
     assert_eq!(fs::read_dir(&store).unwrap().count(), 2);
     assert_eq!(fs::read(store.join("other.md")).unwrap(), b"keep");
 }
+
+// Python builds and inspects the archive. The operations inside the extracted
+// skill get only the copied Taskalisk executable on their search path.
+#[test]
+fn planning_archive_uses_the_guarded_binary_without_a_runtime_interpreter() {
+    let output = Command::new("python3")
+        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .args([
+            "tests/planning_archive.py",
+            env!("CARGO_BIN_EXE_taskalisk"),
+            "HEAD",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}

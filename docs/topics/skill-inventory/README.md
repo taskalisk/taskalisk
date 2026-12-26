@@ -8,7 +8,7 @@ The baseline is Taskalisk revision `dccc833bae40b1fd4ef65a362e34faf00e4968c6`. T
 
 | Root | Status | Tracked entries at baseline | Resources |
 | --- | --- | ---: | --- |
-| `skills/taskalisk` | Shipped | 89 | Planning SKILL.md, WRITING-TASKS.md, templates, schemas, references, license and notice |
+| `skills/taskalisk` | Shipped | 89 | Planning SKILL.md, contract.json, WRITING-TASKS.md, templates, schemas, references, license and notice |
 | `skills/taskalisk-execute` | Shipped | 3 | Execution SKILL.md, license and notice |
 | `skills/taskalisk-explorer` | Shipped | 0 | Explorer guide, embedded viewer template, rebuild sources, dependency lock, vendored components, tests, license and notice |
 
@@ -18,14 +18,14 @@ The builder produces a combined ZIP using Git blobs at a committed revision, res
 
 ## Planning
 
-The [planning skill](../../../skills/taskalisk/SKILL.md) uses the binary on PATH. Source installation needs Cargo, Rust and an approved checkout with the workspace dependencies available. Live operations use Git and authenticated GitHub CLI (`gh`), an accessible target repository and enough permission for the required trust lookups. Offline operations use explicit captured inputs. The [output reference](../output/README.md#commands) enumerates the binary's operation-specific reads and effects. Every ordinary run also needs a writable, Git-ignored receipt location in its working directory.
+The [planning skill](../../../skills/taskalisk/SKILL.md) uses one absolute executable from `TASKALISK_BIN` or resolves `taskalisk` on PATH when the override is unset. An invalid override stops dispatch. The [planning contract](../../../skills/taskalisk/contract.json) guards offline bundle replay and template installation. Both run without a shell or interpreter. Source installation needs Cargo, Rust and an approved checkout with the workspace dependencies available. Live operations use Git and authenticated GitHub CLI (`gh`), an accessible target repository and enough permission for the required trust lookups. Offline operations use explicit captured inputs. The [output reference](../output/README.md#commands) enumerates the binary's operation-specific reads and effects. Every ordinary run also needs a writable, Git-ignored receipt location in its working directory.
 
 | Operation | Reads, paths and prerequisites | Effects and migration boundary | Source |
 | --- | --- | --- | --- |
 | Discover output contracts | `taskalisk plan --help`, `taskalisk edit --help` or `taskalisk doctor --help`, embedded schemas and the ordinary receipt location | Emit `parley.command` and `parley.schema` events and finish the run before executing the operation | SKILL.md 345–355, [CLI dispatch](../../../crates/taskalisk/src/cli.rs#L851-L857) |
-| Install templates | Skill-root `templates/issue/`, WRITING-TASKS.md, selected skill directory, target repository argument and working directory. Shell, `mkdir`, `sed`, `basename`, globs and redirection | Creates or replaces target `.github/ISSUE_TEMPLATE/` files after approval. Move installation into a declared product operation | SKILL.md 69–103 |
+| Install templates | `templates.install@1`, bundled contract, approved repository and existing destination directory | Exclusively creates the eleven forms and config.yml from embedded templates after approval | [Issue templates](../../../skills/taskalisk/SKILL.md#issue-templates) |
 | Live `plan`, `--explain`, root filtering, profile, resource capacity, alias destination check | Named checkout or qualified repo, default branch scope, issues, issue history, permissions, CODEOWNERS, PR links and branches via Git/gh | Validation, readiness, metrics, frontier and batch calculated by binary, graph files on success | SKILL.md 328–388, 509–606 |
-| `plan --capture-bundle`, offline `--from-bundle` and `--from-record` replay | Live inputs for capture, then named bundle or evaluation record for replay. Matching profile and committed observations | Bundle, evaluation and graph artifacts in receipt sidecar directory. Preserve distinction between live and replay | SKILL.md 389–456, 678–705, 750–755 |
+| `plan --capture-bundle`, offline `--from-bundle` and `--from-record` replay | Live inputs for capture, then `plan.replay@1` with bundled contract for bundle replay or separate evaluation record replay. Matching profile and committed observations | Bundle, evaluation and graph artifacts in receipt sidecar directory. Preserve distinction between live and replay | SKILL.md 389–456, 678–705, 750–755 |
 | `compare-plans`, `neighborhood` | Captured bundle and two profiles or saved DAG and qualified issue ID | Binary compares profiles or reports dependency neighborhood and coverage | SKILL.md 367–388, 678–705 |
 | `doctor`, `doctor --bundle`, `doctor --issue-transfers`, repository moves | Live scope/identity inputs or saved bundle, target repo, optional graph capture and baseline as applicable | Findings, transfer preview, repository identity evidence. Preflight before live plan and after approved writes | SKILL.md 367–388, 678–705, 798–801 |
 | `compare-repo-moves`, rewrite preflight | Explicit baseline/candidate captures or baseline and alias settings files, optional execution scope | Comparison and rewrite preflight report | SKILL.md 367–388 |
