@@ -24,16 +24,23 @@ const BUNDLE: &str = include_str!("../fixtures/capabilities/plan-replay-v1.json"
 
 #[derive(Clone, Copy)]
 pub(crate) enum Operation {
+    Preflight,
     Export,
     Replay,
     Install,
 }
 
-const INVENTORY: [Operation; 3] = [Operation::Export, Operation::Replay, Operation::Install];
+const INVENTORY: [Operation; 4] = [
+    Operation::Preflight,
+    Operation::Export,
+    Operation::Replay,
+    Operation::Install,
+];
 
 impl Operation {
     pub(crate) fn pair(self) -> CapabilityPair {
         let (id, version) = match self {
+            Self::Preflight => ("execute.preflight", 1),
             Self::Export => ("graph.export", 1),
             Self::Replay => ("plan.replay", 1),
             Self::Install => ("templates.install", 1),
@@ -47,6 +54,15 @@ impl Operation {
     fn revision(self) -> CapabilityRevision {
         let pair = self.pair();
         match self {
+            Self::Preflight => {
+                let mut check = replay(pair);
+                check.operation =
+                    "execute --dry-run --offline --from-bundle FILE --approved-body ISSUE=SHA256"
+                        .into();
+                check.remediation =
+                    "Use a captured batch member and its reviewed body digest.".into();
+                check
+            }
             Self::Export => CapabilityRevision {
                 operation: "graph export --from-bundle FILE --plan FILE --graph FILE --to FILE"
                     .into(),
@@ -85,9 +101,9 @@ fn install(pair: CapabilityPair) -> CapabilityRevision {
     CapabilityRevision {
         id: pair.id,
         version: pair.version,
-        operation: "templates install --to DIR".into(),
+        operation: "templates install --to DIR [--repo OWNER/REPO]".into(),
         deprecated: false,
-        remediation: "Use a writable directory without a task.md file.".into(),
+        remediation: "Use a writable directory without any of the selected filenames.".into(),
         fixtures: vec![ReplayFixture {
             id: "canonical-task-template".into(),
             bundle_json: json!({

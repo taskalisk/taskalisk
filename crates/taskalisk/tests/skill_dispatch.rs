@@ -317,6 +317,10 @@ fn catalog_install_vector_identifies_the_exact_file_to_inspect() {
         .iter()
         .find(|entry| entry["id"] == "templates.install" && entry["version"] == 1)
         .expect("install capability");
+    assert_eq!(
+        operation["operation"],
+        "templates install --to DIR [--repo OWNER/REPO]"
+    );
     let vector = &operation["fixtures"][0];
     let scenario: Value = serde_json::from_str(vector["bundle_json"].as_str().unwrap()).unwrap();
     assert_eq!(scenario["expected_file"], "task.md");
@@ -460,4 +464,109 @@ fn create_title_does_not_displace_a_separate_guard() {
         let result = refused(root.path(), binary(root.path()).args(args), 3);
         assert_eq!(result["capabilities_ok"], false);
     }
+}
+
+#[path = "skill_dispatch/preflight.rs"]
+mod preflight;
+
+// TD05P. Read the tracked canonical inputs independently of the binary's
+// inventory, including config.yml. Exercise the binary from a fresh directory.
+#[test]
+fn repository_install_matches_the_whole_canonical_directory() {
+    let input = contract("=0.1.0", &["templates.install"]);
+    let root = fixture(&input);
+    let store = root.path().join("store 雪");
+    let mut expected = snapshot(&store);
+    let canonical =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/taskalisk/templates/issue");
+    for entry in fs::read_dir(canonical).unwrap() {
+        let entry = entry.unwrap();
+        if !entry.file_name().to_string_lossy().starts_with('.') {
+            let bytes = fs::read_to_string(entry.path())
+                .unwrap()
+                .replace("OWNER/REPO#NEW", "Example/Repo_1.2#NEW")
+                .into_bytes();
+            expected.insert(store.join(entry.file_name()), Some(bytes));
+        }
+    }
+    let output = binary(root.path())
+        .arg(FLAG)
+        .args(INSTALL)
+        .args(["--repo", "Example/Repo_1.2"])
+        .output()
+        .unwrap();
+    admitted(&output, &input, 0);
+    assert_eq!(snapshot(&store), expected);
+}
+
+#[test]
+fn repository_install_checks_even_the_last_name_before_writing() {
+    let input = contract("=0.1.0", &["templates.install"]);
+    let root = fixture(&input);
+    let store = root.path().join("store 雪");
+    fs::write(store.join("workstream.md"), "local copy").unwrap();
+    let before = snapshot(&store);
+    let output = binary(root.path())
+        .arg(FLAG)
+        .args(INSTALL)
+        .args(["--repo", "a/b"])
+        .output()
+        .unwrap();
+    admitted(&output, &input, 2);
+    assert_eq!(snapshot(&store), before);
+}
+
+#[test]
+fn repository_install_requires_the_pair_even_with_a_valid_repository() {
+    let root = fixture(&contract("=0.1.0", &["plan.replay"]));
+    let result = refused(
+        root.path(),
+        binary(root.path())
+            .arg(FLAG)
+            .args(INSTALL)
+            .args(["--repo", "a/b"]),
+        3,
+    );
+    assert_eq!(
+        result["missing"],
+        json!([{"id":"templates.install","version":1}])
+    );
+}
+
+#[test]
+fn repository_install_rejects_invalid_names_before_starting() {
+    let root = fixture(&contract("=0.1.0", &["templates.install"]));
+    for repo in [
+        "", "no-slash", "/repo", "a/b/c", "a/..", "./b", "a/b#1", "a/b\n",
+    ] {
+        let result = refused(
+            root.path(),
+            binary(root.path())
+                .arg(FLAG)
+                .args(INSTALL)
+                .args(["--repo", repo]),
+            5,
+        );
+        assert_eq!(result["status"], "invalid_request");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn repository_install_respects_dangling_symlinks_before_writing() {
+    let input = contract("=0.1.0", &["templates.install"]);
+    let root = fixture(&input);
+    let store = root.path().join("store 雪");
+    let link = store.join("workstream.md");
+    std::os::unix::fs::symlink("missing", &link).unwrap();
+    let output = binary(root.path())
+        .arg(FLAG)
+        .args(INSTALL)
+        .args(["--repo", "a/b"])
+        .output()
+        .unwrap();
+    admitted(&output, &input, 2);
+    assert_eq!(fs::read_link(link).unwrap(), Path::new("missing"));
+    assert_eq!(fs::read_dir(&store).unwrap().count(), 2);
+    assert_eq!(fs::read(store.join("other.md")).unwrap(), b"keep");
 }

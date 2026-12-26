@@ -124,8 +124,13 @@ fn export(run: &mut Run<'_>, sources: &[PathBuf; 3], destination: &Path) {
     let Some((bundle, outcome, profile)) = replay::planned(run, "--from-bundle", &bundle) else {
         return;
     };
-    let display =
-        replay::replay_display(&bundle.parameters, &bundle.observations, &outcome, profile);
+    let display = replay::recorded_display(
+        &bundle.parameters,
+        &bundle.observations,
+        &outcome,
+        profile,
+        None,
+    );
     // Reconstruct the exact graph with the plan writer's schema projection.
     // A replacement artifact and a matching replacement digest cannot suffice.
     let verified = render::built(&bundle.parameters, &outcome, Some(&display))

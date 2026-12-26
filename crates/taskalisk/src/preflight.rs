@@ -1,5 +1,6 @@
-//! Read-only executor preflight for a live plan.
+//! Read-only executor preflight for live and captured plans.
 
+pub mod portable;
 mod preview;
 
 use std::borrow::Cow;
@@ -43,6 +44,15 @@ struct Options {
     approval_requests: BTreeSet<IssueRef>,
     acknowledged: BTreeSet<IssueRef>,
     trust: Vec<String>,
+}
+
+fn approval(value: &str) -> Option<(&str, &str)> {
+    value.split_once('=').filter(|(_, digest)| {
+        digest.len() == 64
+            && digest
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
 }
 
 fn parse(args: &[String]) -> Result<Option<Options>, StartupFailure> {
@@ -92,14 +102,7 @@ fn parse(args: &[String]) -> Result<Option<Options>, StartupFailure> {
                 }
             }
             "--approved-body" => {
-                let (reference, digest) = value
-                    .split_once('=')
-                    .filter(|(_, digest)| {
-                        digest.len() == 64
-                            && digest
-                                .bytes()
-                                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-                    })
+                let (reference, digest) = approval(value)
                     .ok_or_else(|| cli::usage("--approved-body needs owner/repo#N=SHA256"))?;
                 if options
                     .approvals
@@ -329,23 +332,7 @@ fn preflight(run: &mut Run<'_>, cwd: &Path, options: &Options) -> Result<Value, 
     let Outcome::Planned { graph, .. } = outcome else {
         return Err(PLAN);
     };
-    let unnamed = graph.nodes.iter().filter_map(|(issue, node)| {
-        (!node.complete && node.opaque && !node.untrusted).then_some(issue)
-    });
-    let unmodeled: BTreeSet<_> = graph
-        .unmodeled
-        .iter()
-        .chain(unnamed)
-        .filter(|issue| Repo::of(issue) == home && !options.acknowledged.contains(issue))
-        .map(ToString::to_string)
-        .collect();
-    if !unmodeled.is_empty() {
-        return Err(Failure::new(
-            "preflight.unmodeled",
-            "home issues need frontmatter or explicit acknowledgement",
-        )
-        .with(json!({"issues": unmodeled, "artifact_hash": artifact})));
-    }
+    check_unmodeled(&graph, &home, &options.acknowledged, artifact)?;
     run.step(
         "check main and task leases",
         "observe check runs and combined status for the current main commit and read the lease inventory",
@@ -619,6 +606,32 @@ fn file_identity(_: &std::fs::Metadata, path: &Path) -> (u64, u64, PathBuf) {
     (0, 0, path.to_path_buf())
 }
 
+fn check_unmodeled(
+    graph: &Graph,
+    home: &Repo,
+    acknowledged: &BTreeSet<IssueRef>,
+    artifact: &str,
+) -> Result<(), Failure> {
+    let unnamed = graph.nodes.iter().filter_map(|(issue, node)| {
+        (!node.complete && node.opaque && !node.untrusted).then_some(issue)
+    });
+    let unmodeled: BTreeSet<_> = graph
+        .unmodeled
+        .iter()
+        .chain(unnamed)
+        .filter(|issue| Repo::of(issue) == *home && !acknowledged.contains(issue))
+        .map(ToString::to_string)
+        .collect();
+    if !unmodeled.is_empty() {
+        return Err(Failure::new(
+            "preflight.unmodeled",
+            "home issues need frontmatter or explicit acknowledgement",
+        )
+        .with(json!({"issues": unmodeled, "artifact_hash": artifact})));
+    }
+    Ok(())
+}
+
 struct Selection {
     selected: Vec<Value>,
     excluded: Vec<Value>,
@@ -643,15 +656,13 @@ fn select_candidates(
         let key = issue.to_string();
         let hash = task_body::approval_digest(&body.text);
         let node = graph.nodes.get(&issue).ok_or(PLAN)?;
-        let reason = unavailable_for_start(node, leases.contains(&issue)).or_else(|| match options
-            .approvals
-            .get(&issue)
-        {
-            None if options.approval_requests.contains(&issue) => Some("approval-digest-required"),
-            None => Some("approval-required"),
-            Some(prior) if *prior != hash => Some("needs-reapproval"),
-            Some(_) => None,
-        });
+        let reason = batch_exclusion(
+            node,
+            leases.contains(&issue),
+            &hash,
+            options.approvals.get(&issue).map(String::as_str),
+            options.approval_requests.contains(&issue),
+        );
         if let Some(reason) = reason {
             let mut excluded = json!({"issue": key, "reason": reason});
             if matches!(
@@ -670,13 +681,7 @@ fn select_candidates(
         if selected_issues.contains(issue) {
             continue;
         }
-        let reason = unavailable_for_start(node, leases.contains(issue)).unwrap_or_else(|| {
-            if graph.ready.contains(issue) {
-                "outside-batch"
-            } else {
-                "waiting-on-prerequisite"
-            }
-        });
+        let reason = nonbatch_exclusion(node, leases.contains(issue), graph.ready.contains(issue));
         exclusions
             .entry(issue.clone())
             .or_insert_with(|| json!({"issue": issue.to_string(), "reason": reason}));
@@ -704,6 +709,29 @@ fn select_candidates(
         selected,
         excluded,
         rejected_pull_requests,
+    })
+}
+
+fn nonbatch_exclusion(node: &Node, leased: bool, ready: bool) -> &'static str {
+    unavailable_for_start(node, leased).unwrap_or(if ready {
+        "outside-batch"
+    } else {
+        "waiting-on-prerequisite"
+    })
+}
+
+fn batch_exclusion(
+    node: &Node,
+    leased: bool,
+    hash: &str,
+    approved: Option<&str>,
+    requested: bool,
+) -> Option<&'static str> {
+    unavailable_for_start(node, leased).or_else(|| match approved {
+        None if requested => Some("approval-digest-required"),
+        None => Some("approval-required"),
+        Some(prior) if prior != hash => Some("needs-reapproval"),
+        Some(_) => None,
     })
 }
 

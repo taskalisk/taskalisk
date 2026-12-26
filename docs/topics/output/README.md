@@ -17,7 +17,7 @@ For the operator procedure and a worked name-reuse example, see [Validate retire
 | --- | --- | --- |
 | [`compat --contract FILE`](#skill-compatibility) | one local skill contract and embedded capability inventory | nothing, including disk receipts |
 | [`--skill-contract FILE graph export --from-bundle FILE --plan FILE --graph FILE --to FILE`](#guarded-skill-operations) | local contract, observation bundle, plan stdout and graph | a new file containing the verified graph |
-| [`--skill-contract FILE templates install --to DIR`](#guarded-skill-operations) | one local skill contract and the embedded task template | a new `DIR/task.md` |
+| [`--skill-contract FILE templates install --to DIR [--repo OWNER/REPO]`](#guarded-skill-operations) | one local skill contract and embedded templates | a new `DIR/task.md` or the complete set for a repository |
 | [`capabilities --json`](#capability-catalog) | embedded capability revisions, fixtures and SDL sources | nothing |
 | `plan` | the home default-branch commit and published `.taskalisk/scope.toml`, GitHub issues, edit history, pull requests, permissions, CODEOWNERS and local branches, or a saved bundle or evaluation record | the plan's build artifacts when the plan is `ok` (see *Build artifacts*); a bundle and record when capture is requested |
 | `edit` | the live inputs to `plan` | one child issue's `.blocked_by` |
@@ -38,6 +38,7 @@ For the operator procedure and a worked name-reuse example, see [Validate retire
 | [`compare-repo-moves --rewrite-preflight --baseline FILE --alias-settings FILE`](repository-move-comparison.md#before-a-frontmatter-rewrite) | one retained alias capture or evaluation record and one alias settings file | nothing |
 | `budget-plan --from-bundle FILE --catalog FILE [--order ISSUE,ISSUE]` | one saved observation bundle and one budget catalog | nothing |
 | [`execute --preview-body OWNER/REPO#N`](#executor-preflight) | the published default-branch scope, one task and its edit history, the checkout's repository, permissions and optional operator settings | nothing |
+| [`--skill-contract FILE execute --dry-run --offline --from-bundle FILE --approved-body ISSUE=SHA256`](#isolated-execution-preflight) | one local skill contract and a captured observation bundle | nothing |
 | `execute --dry-run --config-dir DIR` | the published default-branch scope, a live plan, current main check runs, git-locks inventory and operator settings | nothing |
 | [`gate OWNER/REPO#N [--trust LOGIN]`](#merge-gate-report) | one pull request's head, threads, review requests, comments and head checks, its base branch's required checks, and the permission of each review receipt's author | nothing |
 | [`admit OWNER/REPO#N --head SHA [--require-reviewer LOGIN] [--check NAME] [--trust LOGIN]`](#merge-admission) | what `gate` reads, and the head once more | nothing |
@@ -59,7 +60,7 @@ Run `taskalisk capabilities --json` to discover supported skill operation revisi
 
 If redaction would change the catalog or its description, Taskalisk withholds that output and exits with status 2. This also applies to the catalog description in global help. The error code is the first identifier that redaction leaves intact in this order, `catalog.redaction_required`, `output.masked`, `1.1`, `2.2`, `3.3`, `4.4`. Treat each as a refusal to emit the catalog. Run discovery offline in an environment without GitHub credentials.
 
-The catalog lists `graph.export@1`, `plan.replay@1` and `templates.install@1`. Each entry states deprecation, remediation and the supported operation. A consumer selects a pair using exact equality of `id` and `version`. The runtime lookup returns no match for an absent ID or revision. See [guarded skill operations](#guarded-skill-operations) for each operation’s required arguments and effects.
+The catalog lists [`execute.preflight@1`](#isolated-execution-preflight), `graph.export@1`, `plan.replay@1` and `templates.install@1`. Each entry states deprecation, remediation and the supported operation. A consumer selects a pair using exact equality of `id` and `version`. The runtime lookup returns no match for an absent ID or revision. See [guarded skill operations](#guarded-skill-operations) for each operation’s required arguments and effects.
 
 The catalog carries `catalog_version`, `binary_version` and `binary_schema_digest`. The digest identifies the exact SDL inputs bundled into the binary. Compute the SHA-256 of `taskalisk.graphql` and `capabilities.graphql` separately, render the two lower-case hexadecimal digests as `taskalisk.graphql:DIGEST\ncapabilities.graphql:DIGEST\n` in that order, and hash those UTF-8 bytes. The pair lookup depends only on the explicitly implemented revisions.
 
@@ -122,9 +123,39 @@ When `create` accepts a title such as `--skill-contract=example.json` as the val
 
 For `templates.install@1`, choose an existing writable directory and run `taskalisk --skill-contract contract.json templates install --to DIR` with that directory in place of `DIR`. This guarded operation exclusively creates `task.md` from the embedded [canonical template](../../../skills/taskalisk/templates/issue/task.md), leaving `OWNER/REPO#NEW` intact. The catalog’s `canonical-task-template` fixture encodes the destination directory, expected filename and SHA-256 in the `bundle_json` string. Use a fresh working directory for the fixture’s `.` destination. Compare the installed bytes with the fixture digest. The expected frontier and edge lists are empty because installation produces no plan.
 
+To install the [complete set](../../../skills/taskalisk/templates/issue/) for a repository, use the same capability and append `--repo OWNER/REPO`. For example, with an existing writable `.github/ISSUE_TEMPLATE` directory and a compatible contract, run
+
+```sh
+taskalisk --skill-contract contract.json templates install --to .github/ISSUE_TEMPLATE --repo Example/Repo_1.2
+```
+
+The binary creates seven task templates, four container templates and `config.yml`. Each form uses `.id: Example/Repo_1.2#NEW`. The two name components accept ASCII letters, digits, dots, hyphens and underscores. Neither may be empty, `.` or `..`. Taskalisk checks the spelling offline and preserves case. It does not check whether the repository exists.
+
 On refusal, read the single `parley.compat` result with the [compatibility exit table](#skill-compatibility). No operation starts and no disk receipt is created. The `missing` list includes any required pair the contract omitted, as well as unsupported declarations. An operation outside this catalog fails the capability check even when all declared pairs exist. Its `missing` list can be empty. Invalid guarded arguments exit 5. Treat absent or incomplete output as indeterminate.
 
-On admission, read the ordinary bootstrap and `parley.end` status. In the named disk receipt, find the `receipt.step` containing `detail.operation` and `detail.compat`. The latter has the `parley.compat` 1.0.0 shape, the operation’s run ID and the digest of the exact contract bytes. This decision remains compatible if a later domain failure exits 2, for example an invalid replay bundle. A successful install records a second step with the installed byte count and digest. A failed install reports `templates.install_failed`. An existing file is preserved. If a write failed after creation, inspect the possibly partial file before retrying in a fresh directory.
+On admission, read the ordinary bootstrap and `parley.end` status. In the named disk receipt, find the `receipt.step` containing `detail.operation` and `detail.compat`. The latter has the `parley.compat` 1.0.0 shape, the operation’s run ID and the digest of the exact contract bytes. This decision remains compatible if a later domain failure exits 2, for example an invalid replay bundle.
+
+An install records one step per installed file with its byte count and digest. Taskalisk checks all selected names before writing. An existing entry, including a dangling symlink, stops installation with `templates.install_failed` and leaves the destination unchanged. Each file uses exclusive creation. A concurrent change or I/O failure during writing can leave partial output. Inspect the destination before retrying in a fresh directory.
+
+### Isolated execution preflight
+
+Use `execute.preflight@1` to check whether one reviewed task was eligible in a captured batch. This check grants no launch authority. It uses only the recorded planning inputs and the supplied approval digest. It skips live main checks, lease inventory, operator settings, disk and sandbox checks. It acquires no claim and starts no broker or worker.
+
+Save the [catalog fixture](#capability-catalog) `two-tasks-one-edge` as `bundle.json` in a fresh directory. For binary 0.1.0, save this example as `contract.json`.
+
+```json
+{"contract_version":1,"skill":"taskalisk-execute","skill_version":"1.0.0","requires":{"taskalisk":"=0.1.0","capabilities":[{"id":"execute.preflight","version":1}]}}
+```
+
+Keep the operation arguments in the order shown. Use exactly one fully qualified issue and its reviewed SHA-256 in lowercase hexadecimal. Normalize CRLF and CR to LF before hashing the UTF-8 body.
+
+```sh
+taskalisk --skill-contract contract.json execute --dry-run --offline --from-bundle bundle.json --approved-body example/tasks#1=560b51b390e766bb5d7238535e272611008955b4fbe684b4e9d626c706c1ba37
+```
+
+Expect exit 0 and a bootstrap and end line on stdout. Open the receipt named in `paths.receipt`. Check the [operation admission](#guarded-skill-operations) and the `receipt.inputs` digest of the exact bundle. The invocation identity (`receipt.inputs.inv`) includes the supplied digest through `receipt.head.resolved.approved_sha256`. The `receipt.step` with `detail.preflight` identifies the `issue`, `planning_profile`, replayed `artifact_hash`, observed `body_sha256` and supplied `approved_sha256`. The fixture gives `eligible: true`, `reason: null` and `authorizes_launch: false`.
+
+Change the task prose in the bundle and keep the original digest. The command exits 2 with `preflight.ineligible`, `eligible: false` and `reason: "needs-reapproval"`. A matching digest cannot override a status or a prerequisite. Tasks outside the batch use the [executor exclusions](#executor-preflight). A missing or invalid observation, an unsuccessful plan, an unmodeled home issue, an absent or untrusted open task, or a decision requiring redaction also fails the check. Treat an incomplete receipt as indeterminate.
 
 ### Executor preflight
 
@@ -867,10 +898,10 @@ The ordinary run protocol follows this exit table. Standalone `compat` uses [its
 | `frontmatter.invalid` | an issue in the closure has invalid frontmatter | false |
 | `issue.not_found` | a reference resolves to nothing, for the cause the core recorded; `detail.rule` is `D11`, `D12` or `D13` | false |
 | `bundle.capture_failed` | `--capture-bundle` could not write the bundle or its record | false |
-| `templates.install_failed` | the new `task.md` file could not be created, written or synchronized | false |
 | `plan.unreadable`, `graph.unreadable` | the captured stdout or graph could not be read as UTF-8 within 64 MiB | false |
 | `graph.unverified` | the supplied plan or graph failed verification before export. Capture a fresh replay and retain its own graph. | false |
 | `graph.export_failed` | the new graph could not be created, written or synchronized. Existing files are preserved. Inspect possible partial output before retrying. | false |
+| `templates.install_failed` | a selected template path was occupied or a file could not be checked, created, written or synchronized | false |
 | `artifact.unwritable` | an `ok` plan could not write one of its build artifacts beside its receipt; `detail.kind` and `detail.path` name it, and the run exits 4 (see *Build artifacts*) | false |
 | `bundle.unreadable`, `bundle.invalid` | the `--from-bundle` file cannot be read or is over 64 MiB, or is not a supported observation bundle (`detail.at`, `detail.problem`) | false |
 | `dag.unreadable`, `dag.invalid` | the graph cannot be read, exceeds 64 MiB, or has unsupported or inconsistent graph data. Use `taskalisk.dag` 1.0.0 with references of at most 256 bytes | false |
