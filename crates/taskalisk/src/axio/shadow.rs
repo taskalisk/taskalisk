@@ -83,9 +83,11 @@ fn build_bundle(input: &ShadowInput<'_>) -> MergeBundle {
         .integration_sha
         .clone()
         .unwrap_or_else(|| "unknown".to_owned());
+    // Axio echoes only the subject ID in its receipt. A retarget or base
+    // update must invalidate a receipt even when the candidate is unchanged.
     let subject_id = format!(
-        "taskalisk:{repo}#{pr_number}@{}:{integration}",
-        observed.head
+        "taskalisk:{repo}#{pr_number}@{}:{integration}:{base}:{}",
+        observed.head, observed.base
     );
     let coords_complete = observed.base_sha.is_some() && observed.integration_sha.is_some();
     let base_complete =
