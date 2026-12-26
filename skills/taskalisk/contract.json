@@ -1,0 +1,12 @@
+{
+  "contract_version": 1,
+  "skill": "taskalisk",
+  "skill_version": "0.1.0",
+  "requires": {
+    "taskalisk": "=0.1.0",
+    "capabilities": [
+      {"id": "plan.replay", "version": 1},
+      {"id": "templates.install", "version": 1}
+    ]
+  }
+}
