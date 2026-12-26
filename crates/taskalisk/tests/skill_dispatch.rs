@@ -575,13 +575,18 @@ fn repository_install_respects_dangling_symlinks_before_writing() {
 // skill get only the copied Taskalisk executable on their search path.
 #[test]
 fn planning_archive_uses_the_guarded_binary_without_a_runtime_interpreter() {
+    check_archive("tests/planning_archive.py");
+}
+
+#[test]
+fn skill_claim_execution_preflight() {
+    check_archive("tests/execution_archive.py");
+}
+
+fn check_archive(script: &str) {
     let output = Command::new("python3")
         .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
-        .args([
-            "tests/planning_archive.py",
-            env!("CARGO_BIN_EXE_taskalisk"),
-            "HEAD",
-        ])
+        .args([script, env!("CARGO_BIN_EXE_taskalisk"), "HEAD"])
         .output()
         .unwrap();
     assert!(
