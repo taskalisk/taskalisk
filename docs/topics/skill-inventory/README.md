@@ -99,4 +99,8 @@ The Rust CLI tests cover saved graphs, proposal checks, completion previews, bac
 
 From a Taskalisk checkout, run `python3 -m unittest discover -s tests -p test_skill_inventory.py -v`. The TD01 test compares the roots harvested from the actual committed Git tree with the builder's declaration and the Shipped rows of Table 1. It also checks Explorer's classification and removes the real execution root from an in-memory copy of the document to observe the reconciliation refusal. Update the root table and builder declaration together when adding a root. The baseline source census and omission control do not establish artifact installation, per-operation compatibility, or runtime success. Those observations belong to the subsequent release obligations.
 
-Agent-updated inventory, dated 2026-12-21, pending human review.
+For TD05, run `python3 tests/skill_candidate.py ABSOLUTE_TASKALISK_BINARY HEAD` from a clean checkout. Supply the absolute path of the executable built from that revision. The [candidate check](../../../tests/skill_candidate.py) builds one combined ZIP. It checks every required guide and contract against the checkout before selecting any skill. It rejects a copy missing each required root in turn and another containing a root with no scenario.
+
+Each workflow runs twice under fresh Unicode paths with spaces. The test host uses Python and Git to prepare and inspect the scenarios. Only the copied binary is on the operation search path. Explorer also exercises an explicitly selected viewer. The checks remove a capability declaration from each extracted contract and verify refusal. Keep the output with the tested revision, command and exit status. These local observations cover the selected executable and checkout. Transfer checks and cross-platform release validation remain separate.
+
+Inventory updated 2026-12-26, pending human review.

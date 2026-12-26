@@ -19,8 +19,8 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def archive(root: Path, revision: str, skill: str = "taskalisk") -> Path:
-    """Select one skill root from the release builder's output."""
+def combined_archive(root: Path, revision: str) -> Path:
+    """Build the complete candidate once at the requested revision."""
     combined = subprocess.run(
         [
             sys.executable,
@@ -37,9 +37,18 @@ def archive(root: Path, revision: str, skill: str = "taskalisk") -> Path:
         text=True,
         timeout=60,
     )
+    return Path(combined.stdout.strip())
+
+
+def archive(root: Path, revision: str, skill: str = "taskalisk") -> Path:
+    """Select one skill root from the release builder's output."""
+    return select_skill(root, combined_archive(root, revision), skill)
+
+
+def select_skill(root: Path, combined: Path, skill: str) -> Path:
     path = root / f"{skill}.zip"
     with (
-        zipfile.ZipFile(combined.stdout.strip()) as source,
+        zipfile.ZipFile(combined) as source,
         zipfile.ZipFile(path, "x") as single,
     ):
         for entry in source.infolist():
@@ -140,6 +149,18 @@ class PlanningArchive(unittest.TestCase):
         )
         print("contract", digest(contract), "files", len(expected))
         reduced = json.loads(contract.read_bytes())
+        reduced["requires"]["capabilities"] = [
+            {"id": "templates.install", "version": 1}
+        ]
+        contract.write_text(json.dumps(reduced), encoding="utf-8")
+        before = sorted(root.rglob("*"))
+        replay = invoke("plan", None, destination)
+        self.assertEqual(replay.returncode, 3, replay.stderr)
+        self.assertEqual(
+            json.loads(replay.stdout)["missing"], [{"id": "plan.replay", "version": 1}]
+        )
+        self.assertEqual(sorted(root.rglob("*")), before)
+        print("missing replay", replay.returncode, digest(contract), "no new files")
         reduced["requires"]["capabilities"] = [{"id": "plan.replay", "version": 1}]
         contract.write_text(json.dumps(reduced), encoding="utf-8")
         absent = root / "refused"
@@ -154,6 +175,7 @@ class PlanningArchive(unittest.TestCase):
         refused = invoke("templates", None, absent)
         self.assertEqual(refused.returncode, 3)
         self.assertEqual(list(absent.iterdir()), [])
+        print("missing install", refused.returncode, digest(contract), "no templates")
 
 
 if __name__ == "__main__":

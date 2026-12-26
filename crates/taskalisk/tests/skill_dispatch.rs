@@ -596,3 +596,8 @@ fn check_archive(script: &str) {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+#[test]
+fn combined_candidate_requires_all_three_guarded_skill_workflows() {
+    check_archive("tests/skill_candidate.py");
+}
