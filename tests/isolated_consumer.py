@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import platform
@@ -10,8 +11,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
+from candidate_record import SCHEMA, canonical, subject_id
+from consumer_environment import subject_environment
 from planning_archive import ROOT, digest
 from skill_candidate import WORKFLOWS
 
@@ -81,20 +85,85 @@ def build(root: Path, target: str) -> tuple[Path, str]:
     return destination, identity
 
 
-def exercise(directory: Path, candidate: Path, binary: Path, kind: str) -> None:
+def exercise(directory: Path, candidate: Path, binary: Path, kind: str) -> dict:
     """The scenario classes check effects, not just successful process exits."""
-    print("subject", kind, digest(binary), flush=True)
+    executable = digest(binary)
+    print("subject", kind, executable, flush=True)
+    skills = {}
     for name, scenario in WORKFLOWS.items():
         package = candidate / f"{name}.zip"
         print("archive", name, digest(package))
+        with zipfile.ZipFile(package) as archive:
+            contract = archive.read(f"{name}/contract.json")
+        trials = []
+        skills[name] = {
+            "archive": digest(package),
+            "contract": hashlib.sha256(contract).hexdigest(),
+            "trials": trials,
+        }
         for trial in ("first run", "second run"):
             scratch = directory / kind / name / trial
-            scenario().exercise(scratch, package, binary)
+            observed = scenario().exercise(scratch, package, binary)
+            runtime = scratch / "only binary"
+            subject_environment(runtime)
+            observed["path"] = [digest(entry) for entry in runtime.iterdir()]
+            if observed["path"] != [executable]:
+                raise ValueError("unexpected executable in runtime PATH")
+            trials.append(observed)
             print("passed", kind, name, trial, flush=True)
+
+    return {"executable": executable, "skills": skills}
+
+
+def freeze(root: Path, inventory: dict, identity: str) -> dict:
+    artifacts = []
+    for name in sorted([*inventory["artifacts"], "inventory.json"]):
+        path = root / name
+        artifacts.append(
+            {"name": name, "size_bytes": path.stat().st_size, "sha256": digest(path)}
+        )
+    return {
+        "repository": "taskalisk/taskalisk",
+        "source_commit": inventory["revision"],
+        "version": inventory["version"],
+        "package": "taskalisk",
+        "target_registry": "rehearsal.invalid",
+        "build": identity,
+        "artifacts": artifacts,
+    }
+
+
+def export(record: dict, destination: Path, root: Path) -> None:
+    data = canonical(record)
+    identity = hashlib.sha256(data).hexdigest()
+    with destination.open("xb") as stream:
+        stream.write(data)
+    # Reopen outside the checkout with neither site packages nor a command search path.
+    subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-S",
+            ROOT / "tests/candidate_record.py",
+            destination.resolve(),
+            "--sha256",
+            identity,
+        ],
+        cwd=root,
+        env={"PATH": ""},
+        check=True,
+        timeout=20,
+    )
+    print("TA01 record sha256", identity, flush=True)
 
 
 def consume(
-    root: Path, candidate: Path, identity: str, target: str, install: bool
+    root: Path,
+    candidate: Path,
+    identity: str,
+    target: str,
+    install: bool,
+    destination: Path | None,
 ) -> None:
     moved = root / "received 雪"
     shutil.copytree(candidate, moved, symlinks=True)
@@ -112,11 +181,26 @@ def consume(
     print(
         "TD08", platform.system(), target, "candidate", inventory["revision"], identity
     )
-    print("scenarios", tool("git", "rev-parse", "HEAD"))
+    revision = tool("git", "rev-parse", "HEAD")
+    print("scenarios", revision)
+    frozen = freeze(moved, inventory, identity)
+    observations = {}
+    record = {
+        "schema": SCHEMA,
+        "candidate": frozen,
+        "subject_id": subject_id(frozen),
+        "target": target,
+        "scenarios": revision,
+        "bundle": digest(
+            ROOT / "crates/taskalisk/fixtures/capabilities/plan-replay-v1.json"
+        ),
+        "mode": "with-source" if install else "native",
+        "observations": observations,
+    }
     native = (
         moved / "bin" / target / ("taskalisk.exe" if os.name == "nt" else "taskalisk")
     )
-    exercise(root, moved, native, "native")
+    observations["native"] = exercise(root, moved, native, "native")
     if install:
         output = root / "consumer"
         subprocess.run(
@@ -131,11 +215,18 @@ def consume(
             cwd=ROOT,
             check=True,
         )
-        exercise(root, moved, output / "installed/bin/taskalisk", "source-installed")
+        observations["source-installed"] = exercise(
+            root, moved, output / "installed/bin/taskalisk", "source-installed"
+        )
+    if destination is not None:
+        if freeze(moved, inventory, identity) != frozen:
+            raise ValueError("candidate changed during rehearsal")
+        export(record, destination, root)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--export", type=Path)
     parser.add_argument("--candidate", type=Path)
     parser.add_argument("--sha256")
     parser.add_argument("--install-source", action="store_true")
@@ -151,7 +242,7 @@ def main() -> None:
             candidate, identity = build(root, target)
         else:
             candidate, identity = args.candidate, args.sha256
-        consume(root, candidate, identity, target, args.install_source)
+        consume(root, candidate, identity, target, args.install_source, args.export)
 
 
 if __name__ == "__main__":

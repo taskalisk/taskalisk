@@ -59,7 +59,9 @@ def select_skill(root: Path, combined: Path, skill: str) -> Path:
 
 
 class PlanningArchive(unittest.TestCase):
-    def exercise(self, root: Path, package: Path, executable: Path) -> None:
+    def exercise(
+        self, root: Path, package: Path, executable: Path
+    ) -> dict[str, object]:
         with zipfile.ZipFile(package) as single:
             single.extractall(root)
         skill = root / "taskalisk"
@@ -122,9 +124,11 @@ class PlanningArchive(unittest.TestCase):
         compatible = json.loads(check.stdout)
         self.assertIs(compatible["compatible"], True)
         self.assertEqual(compatible["contract_digest"], digest(contract))
+        statuses = [check.returncode]
         for operation, override in [("plan", None), ("templates", str(binary))]:
             result = invoke(operation, override, destination)
             self.assertEqual(result.returncode, 0, result.stderr)
+            statuses.append(result.returncode)
             events = [json.loads(line) for line in result.stdout.splitlines()]
             self.assertEqual(events[-1]["status"], 0)
             receipt = Path(events[0]["paths"]["receipt"])
@@ -213,6 +217,17 @@ class PlanningArchive(unittest.TestCase):
         self.assertEqual(refused.returncode, 3)
         self.assertEqual(list(absent.iterdir()), [])
         print("missing install", refused.returncode, digest(contract), "no templates")
+        return {
+            "exit": statuses
+            + [
+                conflict.returncode,
+                replay.returncode,
+                refusal.returncode,
+                refused.returncode,
+            ],
+            "dag": digest(graph),
+            "conflict_receipt": digest(receipt),
+        }
 
 
 if __name__ == "__main__":
