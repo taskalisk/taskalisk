@@ -16,7 +16,7 @@ For the operator procedure and a worked name-reuse example, see [Validate retire
 | Command | Reads | Writes beyond its receipt |
 | --- | --- | --- |
 | [`compat --contract FILE`](#skill-compatibility) | one local skill contract and embedded capability inventory | nothing, including disk receipts |
-| [`--skill-contract FILE templates install --to DIR`](#guarded-skill-operations) | one local skill contract and the embedded task template | a new `DIR/task.md` |
+| [`--skill-contract FILE templates install --to DIR [--repo OWNER/REPO]`](#guarded-skill-operations) | one local skill contract and embedded templates | a new `DIR/task.md` or the complete set for a repository |
 | [`capabilities --json`](#capability-catalog) | embedded capability revisions, fixtures and SDL sources | nothing |
 | `plan` | the home default-branch commit and published `.taskalisk/scope.toml`, GitHub issues, edit history, pull requests, permissions, CODEOWNERS and local branches, or a saved bundle or evaluation record | the plan's build artifacts when the plan is `ok` (see *Build artifacts*); a bundle and record when capture is requested |
 | `edit` | the live inputs to `plan` | one child issue's `.blocked_by` |
@@ -114,9 +114,19 @@ When `create` accepts a title such as `--skill-contract=example.json` as the val
 
 For `templates.install@1`, choose an existing writable directory and run `taskalisk --skill-contract contract.json templates install --to DIR` with that directory in place of `DIR`. This guarded operation exclusively creates `task.md` from the embedded [canonical template](../../../skills/taskalisk/templates/issue/task.md), leaving `OWNER/REPO#NEW` intact. The catalog’s `canonical-task-template` fixture encodes the destination directory, expected filename and SHA-256 in the `bundle_json` string. Use a fresh working directory for the fixture’s `.` destination. Compare the installed bytes with the fixture digest. The expected frontier and edge lists are empty because installation produces no plan.
 
+To install the [complete set](../../../skills/taskalisk/templates/issue/) for a repository, use the same capability and append `--repo OWNER/REPO`. For example, with an existing writable `.github/ISSUE_TEMPLATE` directory and a compatible contract, run
+
+```sh
+taskalisk --skill-contract contract.json templates install --to .github/ISSUE_TEMPLATE --repo Example/Repo_1.2
+```
+
+The binary creates seven task templates, four container templates and `config.yml`. Each form uses `.id: Example/Repo_1.2#NEW`. The two name components accept ASCII letters, digits, dots, hyphens and underscores. Neither may be empty, `.` or `..`. Taskalisk checks the spelling offline and preserves case. It does not check whether the repository exists.
+
 On refusal, read the single `parley.compat` result with the [compatibility exit table](#skill-compatibility). No operation starts and no disk receipt is created. The `missing` list includes any required pair the contract omitted, as well as unsupported declarations. An operation outside this catalog fails the capability check even when all declared pairs exist. Its `missing` list can be empty. Invalid guarded arguments exit 5. Treat absent or incomplete output as indeterminate.
 
-On admission, read the ordinary bootstrap and `parley.end` status. In the named disk receipt, find the `receipt.step` containing `detail.operation` and `detail.compat`. The latter has the `parley.compat` 1.0.0 shape, the operation’s run ID and the digest of the exact contract bytes. This decision remains compatible if a later domain failure exits 2, for example an invalid replay bundle. A successful install records a second step with the installed byte count and digest. A failed install reports `templates.install_failed`. An existing file is preserved. If a write failed after creation, inspect the possibly partial file before retrying in a fresh directory.
+On admission, read the ordinary bootstrap and `parley.end` status. In the named disk receipt, find the `receipt.step` containing `detail.operation` and `detail.compat`. The latter has the `parley.compat` 1.0.0 shape, the operation’s run ID and the digest of the exact contract bytes. This decision remains compatible if a later domain failure exits 2, for example an invalid replay bundle.
+
+An install records one step per installed file with its byte count and digest. Taskalisk checks all selected names before writing. An existing entry, including a dangling symlink, stops installation with `templates.install_failed` and leaves the destination unchanged. Each file uses exclusive creation. A concurrent change or I/O failure during writing can leave partial output. Inspect the destination before retrying in a fresh directory.
 
 ### Executor preflight
 
@@ -852,7 +862,7 @@ The ordinary run protocol follows this exit table. Standalone `compat` uses [its
 | `frontmatter.invalid` | an issue in the closure has invalid frontmatter | false |
 | `issue.not_found` | a reference resolves to nothing, for the cause the core recorded; `detail.rule` is `D11`, `D12` or `D13` | false |
 | `bundle.capture_failed` | `--capture-bundle` could not write the bundle or its record | false |
-| `templates.install_failed` | the new `task.md` file could not be created, written or synchronized | false |
+| `templates.install_failed` | a selected template path was occupied or a file could not be checked, created, written or synchronized | false |
 | `artifact.unwritable` | an `ok` plan could not write one of its build artifacts beside its receipt; `detail.kind` and `detail.path` name it, and the run exits 4 (see *Build artifacts*) | false |
 | `bundle.unreadable`, `bundle.invalid` | the `--from-bundle` file cannot be read or is over 64 MiB, or is not a supported observation bundle (`detail.at`, `detail.problem`) | false |
 | `dag.unreadable`, `dag.invalid` | the graph cannot be read, exceeds 64 MiB, or has unsupported or inconsistent graph data. Use `taskalisk.dag` 1.0.0 with references of at most 256 bytes | false |
