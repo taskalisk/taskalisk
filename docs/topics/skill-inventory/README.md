@@ -9,7 +9,7 @@ The baseline is Taskalisk revision `dccc833bae40b1fd4ef65a362e34faf00e4968c6`. T
 | Root | Status | Tracked entries at baseline | Resources |
 | --- | --- | ---: | --- |
 | `skills/taskalisk` | Shipped | 89 | Planning SKILL.md, contract.json, WRITING-TASKS.md, templates, schemas, references, license and notice |
-| `skills/taskalisk-execute` | Shipped | 3 | Execution SKILL.md, license and notice |
+| `skills/taskalisk-execute` | Shipped | 3 | Execution SKILL.md, contract.json, license and notice |
 | `skills/taskalisk-explorer` | Shipped | 0 | Explorer guide, contract.json, embedded viewer template, rebuild sources, dependency lock, vendored components, tests, license and notice |
 
 _Table 1. Current release roots with historical baseline counts._
@@ -50,22 +50,23 @@ Bundled schemas and references resolve relative to the loaded skill. Receipts an
 
 ## Execution
 
-The [execution skill](../../../skills/taskalisk-execute/SKILL.md) currently describes a human and agent coordination workflow. It expects the sibling planning skill and inherits its trust and approval policy. Its task-specific toolchain, repository gates and agent host vary with the assigned repository.
+The [execution skill](../../../skills/taskalisk-execute/SKILL.md) ships an [isolated preflight contract](../../../skills/taskalisk-execute/contract.json). Live coordination additionally requires the planning skill and its trust and approval policy. Its task-specific toolchain, repository gates and agent host vary with the assigned repository.
 
 | Operation | Reads and prerequisites | Effects and migration boundary | Source |
 | --- | --- | --- | --- |
-| Dispatch and duplicate-claim check | Live plan, target open PRs and branches via gh/Git, coordinator ledger (session or approved comment), trusted task | Coordinator assigns worker, workspace and constraints. Ledger is manually maintained | SKILL.md 20–49 |
-| Worker lifecycle | Full issue, dedicated branch/worktree off default branch, repository AGENTS.md, CI config, contributing guide, test plan. Git, gh, repo-specific development tools and gates | Draft PR, implementation and test runs, commits, pushes, comments from body files | SKILL.md 51–75 |
-| Read/display evidence | Current run bootstrap and exact receipt, possible sidecars, human projection or captured bundle | Copy evidence to durable ignored/external location and redact public excerpts. Shared planning operation | SKILL.md 77–110 |
-| Independent review and handoff | Exact PR head, review case, author identity, tests/checks and review state | Fresh-context reviewer verdict, handoff with head and wait reason, coordinator decision | SKILL.md 112–138 |
-| Wait for CI and bot review | `command -v gh-wait`, GitHub CLI review query, exact head, named checks, bot login, timeout | Bounded `gh-wait checks` or `gh-wait review` with outcome. Optional installation requires Git, Bun, sibling parley-vous and gh-wait checkouts and their install script after approval | SKILL.md 140–154 |
-| Alternate event wait | `gh event listen --help`, authenticated event subscription, `gh pr checks` and reviews on attach/reconnect/event, timeout | Bounded event-driven coordination and handoff | SKILL.md 155–170 |
-| Merge-gate snapshot and admission | `taskalisk gate` / `admit`, authenticated gh, PR head, base requirements, review receipts, thread and request states, CI and trust evidence | Structured report. Coordinator posts exact-head review receipt, handles reviews, then approved GitHub merge where authorized | SKILL.md 172–220 |
-| Post-merge coordination | Task, merged PR, fresh plan, branch and ledger state | Proposes issue closures and dependency changes, synchronizes base state and dispatches eligible work under existing policy | SKILL.md 231–261 |
+| `execute.preflight@1` | Executable from TASKALISK_BIN or PATH, skill-relative contract, recorded bundle and explicit task approval | Check status and digest in the [isolated preflight receipt](../output/README.md#isolated-execution-preflight). No launch or claim | [Execution archive scenario](../../../tests/execution_archive.py) |
+| Dispatch and duplicate-claim check | Live plan, target open PRs and branches via gh/Git, coordinator ledger (session or approved comment), trusted task | Coordinator assigns worker, workspace and constraints. Ledger is manually maintained | SKILL.md 40–47 |
+| Worker lifecycle | Full issue, dedicated branch/worktree off default branch, repository AGENTS.md, CI config, contributing guide, test plan. Git, gh, repo-specific development tools and gates | Draft PR, implementation and test runs, commits, pushes, comments from body files | SKILL.md 48–58 |
+| Read/display evidence | Current run bootstrap and exact receipt, possible sidecars, human projection or captured bundle | Copy evidence to durable ignored/external location and redact public excerpts. Shared planning operation | SKILL.md 59–69 |
+| Independent review and handoff | Exact PR head, review case, author identity, tests/checks and review state | Fresh-context reviewer verdict, handoff with head and wait reason, coordinator decision | SKILL.md 70–77 |
+| Wait for CI and bot review | `command -v gh-wait`, GitHub CLI review query, exact head, named checks, bot login, timeout | Bounded `gh-wait checks` or `gh-wait review` with outcome. Optional installation requires Git, Bun, sibling parley-vous and gh-wait checkouts and their install script after approval | SKILL.md 78–81 |
+| Alternate event wait | `gh event listen --help`, authenticated event subscription, `gh pr checks` and reviews on attach/reconnect/event, timeout | Bounded event-driven coordination and handoff | SKILL.md 82–87 |
+| Merge-gate snapshot and admission | `taskalisk gate` / `admit`, authenticated gh, PR head, base requirements, review receipts, thread and request states, CI and trust evidence | Structured report. Coordinator posts exact-head review receipt, handles reviews, then approved GitHub merge where authorized | SKILL.md 88 |
+| Post-merge coordination | Task, merged PR, fresh plan, branch and ledger state | Proposes issue closures and dependency changes, synchronizes base state and dispatches eligible work under existing policy | SKILL.md 99 onward |
 
 _Table 3. Execution workflow operations and external integrations._
 
-The product's preflight has additional prerequisites visible in [preflight.rs](../../../crates/taskalisk/src/preflight.rs) and [runner modules](../../../crates/taskalisk/src/runner/). These include Git, git-locks, `df`, configured agent executable, macOS containment facilities, shell/process inspection utilities, and configured GitHub broker facilities. The latter have platform and operator requirements. Treat execution and ordinary offline planning as distinct operation profiles. Repository-specific build and test tools and human review remain requirements of the execution workflow.
+The live executor preflight has additional prerequisites visible in [preflight.rs](../../../crates/taskalisk/src/preflight.rs) and [runner modules](../../../crates/taskalisk/src/runner/). These include Git, git-locks, `df`, configured agent executable, macOS containment facilities, shell/process inspection utilities, and configured GitHub broker facilities. The latter have platform and operator requirements. Treat execution and ordinary offline planning as distinct operation profiles. Repository-specific build and test tools and human review remain requirements of the execution workflow.
 
 ## Explorer
 
