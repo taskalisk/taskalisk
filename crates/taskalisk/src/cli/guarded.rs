@@ -10,6 +10,7 @@ use super::{Arguments, Invocation, RETENTION, TOOL, VERSION};
 use crate::capabilities::Operation;
 use crate::compatibility::{self, Admission};
 use crate::parley::{self, Run, Start};
+use crate::preflight::portable;
 use crate::replay::Source;
 use crate::templates;
 
@@ -54,6 +55,7 @@ impl Guard {
 }
 
 enum Target {
+    Preflight(portable::Request),
     Replay(Box<Arguments>),
     Install(templates::Install),
     Unavailable,
@@ -62,6 +64,7 @@ enum Target {
 impl Target {
     const fn operation(&self) -> Option<Operation> {
         match self {
+            Self::Preflight(_) => Some(Operation::Preflight),
             Self::Replay(_) => Some(Operation::Replay),
             Self::Install(_) => Some(Operation::Install),
             Self::Unavailable => None,
@@ -70,6 +73,9 @@ impl Target {
 
     fn resolve(words: &[String]) -> Option<Self> {
         let first = words.first()?;
+        if first == "execute" && words.iter().any(|word| word == "--offline") {
+            return portable::Request::parse(words).map(Self::Preflight);
+        }
         if first == "templates" {
             return templates::Install::parse(words).map(Self::Install);
         }
@@ -143,6 +149,7 @@ pub(super) fn dispatch(
         secret_names,
     };
     match target {
+        Target::Preflight(request) => preflight(&request, invocation, guard, stdout, stderr),
         Target::Replay(arguments) => {
             super::run_parsed(&arguments, &invocation, Some(guard), stdout, stderr)
         }
@@ -204,6 +211,57 @@ fn install(
     guard.record(&mut run);
     if run.sinks_ready() {
         templates::install(&mut run, &parent, &files);
+    }
+    run.end()
+}
+
+fn preflight(
+    request: &portable::Request,
+    invocation: Invocation<'_>,
+    guard: Guard,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> u8 {
+    let cwd = invocation.cwd;
+    let path = cwd.join(&request.bundle);
+    let file = super::relative(&path, cwd);
+    let mut start = Start {
+        tool: TOOL,
+        v: VERSION,
+        command: "execute",
+        cwd,
+        argv: vec![],
+        resolved: json!({
+            "command": "execute",
+            "dry_run": true,
+            "offline": true,
+            "issue": request.issue.to_string(),
+            "approved_sha256": request.digest,
+        }),
+        inputs: vec![json!({"path":file,"role":"observations"})],
+        effects: json!({"reads":[file], "writes":[], "network":false,"idempotent":true}),
+        secrets: invocation.secrets.clone(),
+        secret_names: invocation.secret_names,
+        human: None,
+        retention: RETENTION,
+    };
+    let contract = guard.bind(&mut start);
+    let mut run = match Run::start_with_inputs(start, stdout, stderr, &[contract, &path]) {
+        Ok(run) => run,
+        Err(failure) => {
+            return parley::startup_failed(
+                TOOL,
+                VERSION,
+                &failure,
+                false,
+                &invocation.secrets,
+                stderr,
+            );
+        }
+    };
+    guard.record(&mut run);
+    if run.sinks_ready() {
+        request.evaluate(&mut run, &path);
     }
     run.end()
 }

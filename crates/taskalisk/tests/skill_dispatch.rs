@@ -466,6 +466,9 @@ fn create_title_does_not_displace_a_separate_guard() {
     }
 }
 
+#[path = "skill_dispatch/preflight.rs"]
+mod preflight;
+
 // TD05P. Read the tracked canonical inputs independently of the binary's
 // inventory, including config.yml. Exercise the binary from a fresh directory.
 #[test]
