@@ -61,6 +61,14 @@ class TaskaliskExecuteSkillTest(unittest.TestCase):
                        "before implementation", "RED", "GREEN", "--body-file", "Test Plan"]:
             self.assertIn(phrase, s)
 
+    def test_worker_publishes_the_plan_before_opening_the_draft(self) -> None:
+        lifecycle = section(text(), "Worker lifecycle")
+        self.assertRegex(
+            lifecycle,
+            r"dedicated worktree.*planning commit.*Push the task branch.*"
+            r"Open a draft pull request before implementation.*Write the Test Plan",
+        )
+
     def test_fresh_context_review_gate(self):
         s = section(text(), "Review and merge gate")
         self.assertRegex(s, r"fresh[- ]context")
