@@ -180,7 +180,7 @@ Compatibility is preserved for repositories that publish no file. CLI flags rema
 
 The residual risk is that a default-branch merger can add a repository or owner to the list. That is the same class of authority that can change the planner or the skill. This repository currently publishes no CODEOWNERS file, so CODEOWNERS does not protect the unpublished path. Mitigations: review on the file, a receipt that names the commit and list, and CLI flags for one-run exceptions. A malicious published list can cause the planner to read issues in a repository the maintainers named. C2 still refuses every repository the list does not name. C1 still drops authors and editors who fail C1. An `OWNER` of an admitted repository is trusted under current C1. That is threat T06. Admitting a repository does not contain T06.
 
-Performance cost is one default-branch commit lookup and one contents read per live run. Failure modes remain fail-closed.
+The loader makes up to five GitHub reads per live run for the repository metadata, the default-branch commit, the root tree, the `.taskalisk` tree and the `scope.toml` blob, stopping at the first missing entry. Failure modes remain fail-closed.
 
 ## Validation strategy
 
