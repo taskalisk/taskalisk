@@ -2,6 +2,7 @@
 import hashlib
 import json
 import pathlib
+import tempfile
 import unittest
 
 import parley_lines as pl
@@ -167,7 +168,22 @@ class BinarySchemas(unittest.TestCase):
             "parley.startup.failed.schema.json",
         ])
         for name in names:
-            self.assertEqual((COPIES / name).read_text(encoding="utf-8"), pe._SCHEMA_TEXT[name], name)
+            self.assert_writer_copy(COPIES / name)
+
+    def assert_writer_copy(self, path: pathlib.Path) -> None:
+        self.assertEqual(path.read_bytes(), pe._SCHEMA_TEXT[path.name].encode("utf-8"), path.name)
+
+    def test_writer_copy_rejects_a_line_ending_change(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            copy = pathlib.Path(directory) / "parley.error.schema.json"
+            original = pe._SCHEMA_TEXT[copy.name].encode("utf-8")
+            copy.write_bytes(original)
+            self.assert_writer_copy(copy)
+            changed = original.replace(b"\n", b"\r\n", 1)
+            self.assertNotEqual(changed, original)
+            copy.write_bytes(changed)
+            with self.assertRaises(AssertionError):
+                self.assert_writer_copy(copy)
 
     def test_task_writing_warning_schema_rejects_other_findings(self):
         warning = {
