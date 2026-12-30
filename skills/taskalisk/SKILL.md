@@ -836,6 +836,29 @@ The user's approval can cover that specified insertion together with creation.
 Rerun with `--approve DIGEST` alone from the preview. Any other change needs its
 own approval. If the write result is uncertain, inspect GitHub before retrying.
 
+**Auditing prerequisite capabilities.** Run `taskalisk audit --capabilities --repo . --human`
+(or replay a saved `taskalisk-create-inventory/1` capture offline without network or
+model calls via `taskalisk audit --capabilities --from-inventory FILE [--max-comparisons N]`)
+to detect unsupported prerequisite capabilities across existing open tasks, apparent
+frontier nodes, and active pull requests without modifying recorded `issue-dag/2`
+frontmatter. Under rule set `taskalisk/capability-audit/1`, the run emits canonically
+ordered `taskalisk.capability_finding` `1.0.0` lines (`CA-CAP-SATISFIED/1` for
+`satisfied`, `CA-CAP-MISSING-EDGE/1` for `missing_edge`, `CA-CAP-NO-PROVIDER/1` for
+`no_known_provider` with `candidate_provider: null` and near-miss issues in
+`rejected_candidates`, `CA-CAP-CONFLICT/1` for `conflicting_evidence`, and
+`CA-CAP-INSUFFICIENT/1` for `insufficient_information` with an actionable
+`verification_question`) followed by one `taskalisk.capability_audit` `1.0.0` summary
+line that keeps `observed_edges` separate from `proposed_edges`, bounds comparisons,
+reports incomplete coverage in `coverage.complete` and `coverage.reasons`, sets
+`forge_writes` to `0`, and exits `0` when complete and all findings are `satisfied`
+or `1` when findings or incomplete coverage need attention
+(schemas [schemas/taskalisk.capability_finding.schema.json](schemas/taskalisk.capability_finding.schema.json)
+and [schemas/taskalisk.capability_audit.schema.json](schemas/taskalisk.capability_audit.schema.json)). <!-- claim: capability-audit-lines -->
+Shared files, shared vocabulary, ownership, low edge density, and silence alone never
+justify an edge or prove a capability missing or present; propose any accepted
+`DEPENDENT.blocked_by += BLOCKER` repair through `taskalisk edit --add-edge` under
+*Propose, then apply*.
+
 **Drafting tasks from an RFC.** `taskalisk rfc --rfc FILE --repo OWNER/REPO`
 drafts one task per row of the RFC's task table (Task, Depends on, Done when),
 in filing order. It writes nothing. File the drafts one at a time with

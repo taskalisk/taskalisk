@@ -12,6 +12,7 @@ mod baseline;
 mod corpus;
 mod corpus_decode;
 mod decode_error;
+mod jim_capability_eval;
 mod leakage;
 mod scoring;
 mod timestamp;
@@ -33,6 +34,11 @@ pub use corpus::{
     ObservationGap, SourceKind, SourceObservation,
 };
 pub use decode_error::CorpusDecodeError;
+pub use jim_capability_eval::{
+    AuditWorkCounters, JimPrestartAuditReport, JimPrestartComparisonReport,
+    JimTargetQuestionOutcome, PreStartEvidenceClass, compare_jim_prestart_against_baseline,
+    evaluate_jim_prestart_capabilities,
+};
 pub use leakage::{LeakageError, validate_no_leakage};
 pub use scoring::{
     DependencyDirection, ItemEvaluation, ItemVerdict, Prediction, PredictionDecision, ScoreCard,

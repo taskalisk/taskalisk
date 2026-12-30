@@ -96,6 +96,8 @@ const COMMANDS: [&str; 7] = [
 ];
 /// The flags only `views render` takes, each with a value.
 const VIEW_VALUE_FLAGS: [&str; 1] = ["--roadmap"];
+/// The flags only `audit --capabilities` takes, each with a value.
+const AUDIT_VALUE_FLAGS: [&str; 3] = ["--from-inventory", "--max-pages", "--max-comparisons"];
 /// The Python's flags that take a value.
 const VALUE_FLAGS: [&str; 15] = [
     "--profile",
@@ -265,6 +267,12 @@ pub(crate) struct Arguments {
     /// `--emit-roadmap` or `--emit-mermaid`: the view written after the
     /// plan's other result lines (flyingrobots/taskalisk#68).
     emit: Option<View>,
+    /// `audit --capabilities --from-inventory FILE`: replay a captured issue inventory offline.
+    pub(crate) from_inventory: Option<String>,
+    /// `audit --capabilities --max-pages N`: bounded live issue pagination limit.
+    pub(crate) max_pages: Option<usize>,
+    /// `audit --capabilities --max-comparisons N`: bounded pairwise comparison limit.
+    pub(crate) max_comparisons: Option<usize>,
     /// The flags given, by name: `--capture-bundle` and `--offline` are read
     /// from here, and a replay refuses those its bundle answers.
     given: BTreeSet<String>,
@@ -284,6 +292,17 @@ impl Arguments {
     /// `views publish --reviewed`: an explicit reviewed renderer or profile change.
     pub(crate) fn reviewed(&self) -> bool {
         self.given.contains("--reviewed")
+    }
+
+    /// `audit --capabilities`: run the read-only prerequisite capability audit.
+    pub(crate) fn capabilities(&self) -> bool {
+        self.given.contains("--capabilities")
+    }
+
+    /// Effective pairwise comparison bound for `audit --capabilities`.
+    pub(crate) fn max_comparisons_or_default(&self) -> usize {
+        self.max_comparisons
+            .unwrap_or(issue_dag_core::capability_audit::DEFAULT_MAX_PAIR_COMPARISONS)
     }
 }
 
@@ -323,7 +342,8 @@ fn command(args: &[String]) -> (Option<String>, Vec<String>, bool) {
         if flag.starts_with('-') {
             let takes_value = VALUE_FLAGS.contains(&flag)
                 || OWN_VALUE_FLAGS.contains(&flag)
-                || VIEW_VALUE_FLAGS.contains(&flag);
+                || VIEW_VALUE_FLAGS.contains(&flag)
+                || AUDIT_VALUE_FLAGS.contains(&flag);
             i += if takes_value && value.is_none() { 2 } else { 1 };
             continue;
         }
@@ -396,10 +416,25 @@ fn first_positional(args: &[String]) -> Option<usize> {
         }
         let takes_value = VALUE_FLAGS.contains(&flag)
             || OWN_VALUE_FLAGS.contains(&flag)
-            || VIEW_VALUE_FLAGS.contains(&flag);
+            || VIEW_VALUE_FLAGS.contains(&flag)
+            || AUDIT_VALUE_FLAGS.contains(&flag);
         i += if takes_value && value.is_none() { 2 } else { 1 };
     }
     None
+}
+
+fn is_single_use_flag(flag: &str) -> bool {
+    matches!(
+        flag,
+        "--profile"
+            | "--explain"
+            | "--alias-settings"
+            | "--check-alias-destination"
+            | "--capabilities"
+            | "--from-inventory"
+            | "--max-pages"
+            | "--max-comparisons"
+    )
 }
 
 fn parse(raw: &[String]) -> Result<Arguments, StartupFailure> {
@@ -448,12 +483,7 @@ fn parse(raw: &[String]) -> Result<Arguments, StartupFailure> {
         if REFUSED.contains(&flag) {
             return Err(unsupported(flag));
         }
-        if !parsed.given.insert(flag.to_owned())
-            && matches!(
-                flag,
-                "--profile" | "--explain" | "--alias-settings" | "--check-alias-destination"
-            )
-        {
+        if !parsed.given.insert(flag.to_owned()) && is_single_use_flag(flag) {
             return Err(usage(format!("give {flag} once")));
         }
         if switch(&mut parsed, flag, inline)? {
@@ -462,6 +492,7 @@ fn parse(raw: &[String]) -> Result<Arguments, StartupFailure> {
         if !VALUE_FLAGS.contains(&flag)
             && !OWN_VALUE_FLAGS.contains(&flag)
             && !VIEW_VALUE_FLAGS.contains(&flag)
+            && !AUDIT_VALUE_FLAGS.contains(&flag)
         {
             return Err(usage(if flag.starts_with('-') {
                 format!("unrecognized argument {flag}; every flag is spelled in full")
@@ -554,6 +585,40 @@ fn value_flag(
         }
         "--from-bundle" => parsed.replay = Some((Source::Bundle, value)),
         "--from-record" => parsed.replay = Some((Source::Record, value)),
+        "--from-inventory" => {
+            if value.trim().is_empty() {
+                return Err(usage("--from-inventory expects a non-empty file path"));
+            }
+            parsed.from_inventory = Some(value);
+        }
+        "--max-pages" => {
+            let pages = value
+                .parse::<usize>()
+                .ok()
+                .filter(|n| (1..=issue_dag_core::MAX_INVENTORY_PAGES).contains(n))
+                .ok_or_else(|| {
+                    usage(format!(
+                        "--max-pages expects a whole number from 1 to {}",
+                        issue_dag_core::MAX_INVENTORY_PAGES
+                    ))
+                })?;
+            parsed.max_pages = Some(pages);
+        }
+        "--max-comparisons" => {
+            let max_comp = value
+                .parse::<usize>()
+                .ok()
+                .filter(|n| {
+                    (1..=issue_dag_core::capability_audit::MAX_PAIR_COMPARISONS).contains(n)
+                })
+                .ok_or_else(|| {
+                    usage(format!(
+                        "--max-comparisons expects a whole number from 1 to {}",
+                        issue_dag_core::capability_audit::MAX_PAIR_COMPARISONS
+                    ))
+                })?;
+            parsed.max_comparisons = Some(max_comp);
+        }
         _ => parsed.trust_repos.push(value),
     }
     Ok(())
@@ -572,7 +637,7 @@ fn switch(
         // node coloured by its state, posted with its legend.
         "--emit-mermaid" => Some(View::StatusMermaid),
         "--from-github" | "--trust-codeowners" | "--capture-bundle" | "--offline"
-        | "--reviewed" => None,
+        | "--reviewed" | "--capabilities" => None,
         _ => return Ok(false),
     };
     if inline.is_some() {
@@ -626,11 +691,32 @@ fn view_contradictions(parsed: &Arguments) -> Result<(), StartupFailure> {
 }
 
 fn observation_command_flags(parsed: &Arguments) -> Result<(), StartupFailure> {
+    if parsed.capabilities() && parsed.command != crate::audit::COMMAND {
+        return Err(usage("--capabilities belongs to audit"));
+    }
+    if (parsed.from_inventory.is_some()
+        || parsed.max_pages.is_some()
+        || parsed.max_comparisons.is_some())
+        && (parsed.command != crate::audit::COMMAND || !parsed.capabilities())
+    {
+        return Err(usage(
+            "--from-inventory, --max-pages and --max-comparisons require audit --capabilities",
+        ));
+    }
+    if parsed.max_pages.is_some() && parsed.from_inventory.is_some() {
+        return Err(usage(
+            "--max-pages cannot be combined with --from-inventory",
+        ));
+    }
+    let audit_offline_replay = parsed.command == crate::audit::COMMAND
+        && parsed.capabilities()
+        && parsed.from_inventory.is_some();
     if matches!(
         parsed.command,
         crate::parked::COMMAND | crate::audit::COMMAND
     ) && let Some(flag) = crate::parked::REFUSED
         .into_iter()
+        .filter(|flag| !(audit_offline_replay && *flag == "--offline"))
         .find(|flag| parsed.given.contains(*flag))
     {
         return Err(usage(format!(
@@ -892,6 +978,9 @@ fn run_parsed(
         .as_ref()
         .map(|(source, file)| (*source, cwd.join(file)));
     let alias_settings = arguments.alias_settings.as_ref().map(|file| cwd.join(file));
+    let audit_inventory = (arguments.command == crate::audit::COMMAND && arguments.capabilities())
+        .then(|| arguments.from_inventory.as_ref().map(|file| cwd.join(file)))
+        .flatten();
     let mut start = parsed_start(
         arguments,
         invocation,
@@ -902,6 +991,7 @@ fn run_parsed(
         .as_ref()
         .map(|(_, path)| path.as_path())
         .or(alias_settings.as_deref())
+        .or(audit_inventory.as_deref())
         .filter(|_| !arguments.writer.help)
         .into_iter()
         .collect();
@@ -959,6 +1049,23 @@ fn resolved_input(
     repo_dir: &Path,
     recorded: Option<&(Source, PathBuf)>,
 ) -> Value {
+    if !arguments.writer.help
+        && arguments.command == crate::audit::COMMAND
+        && arguments.capabilities()
+        && let Some(file) = &arguments.from_inventory
+    {
+        return json!({
+            "command": crate::audit::COMMAND,
+            "question": {
+                "from_inventory": relative(&cwd.join(file), cwd),
+                "repo": arguments.repo,
+            },
+            "options": {
+                "capabilities": true,
+                "max_comparisons": arguments.max_comparisons_or_default(),
+            }
+        });
+    }
     match recorded {
         _ if arguments.writer.help => {
             json!({"discovery": "help", "command": arguments.command})
@@ -977,6 +1084,13 @@ fn input_specs(
     recorded: Option<&(Source, PathBuf)>,
     alias_settings: Option<&Path>,
 ) -> Vec<Value> {
+    if !arguments.writer.help
+        && arguments.command == crate::audit::COMMAND
+        && arguments.capabilities()
+        && let Some(file) = &arguments.from_inventory
+    {
+        return vec![json!({"path": relative(&cwd.join(file), cwd), "role": "inventory"})];
+    }
     match recorded {
         _ if arguments.writer.help => Vec::new(),
         Some((_, file)) => vec![json!({"path": relative(file, cwd), "role": "observations"})],
@@ -1064,6 +1178,9 @@ fn execute(
             arguments.capture_bundle(),
         );
         return 0;
+    }
+    if arguments.command == crate::audit::COMMAND && arguments.capabilities() {
+        return crate::capability_audit::execute(run, arguments, cwd);
     }
     match recorded {
         Some((source, file)) => replay::replay(run, source, &file, arguments.emit),
@@ -1225,6 +1342,17 @@ fn effects(arguments: &Arguments, cwd: &Path) -> Value {
         return edit::effects(&READS);
     }
     if arguments.command == crate::audit::COMMAND {
+        if arguments.capabilities() {
+            if let Some(file) = &arguments.from_inventory {
+                return json!({
+                    "reads": [relative(&cwd.join(file), cwd)],
+                    "writes": [],
+                    "network": false,
+                    "idempotent": true,
+                });
+            }
+            return crate::capability_audit::live_effects();
+        }
         return crate::audit::effects();
     }
     if arguments.command == crate::parked::COMMAND {
@@ -1287,6 +1415,15 @@ fn resolved(arguments: &Arguments, cwd: &Path, repo_dir: &Path) -> Value {
     let mut capacities = arguments.capacities.clone();
     capacities.sort();
     let mut options = json!({"emit": arguments.emit.map(View::format), "compare_relationships": false, "since_last": false, "sem_capacity": capacities});
+    if arguments.command == crate::audit::COMMAND && arguments.capabilities() {
+        options["capabilities"] = json!(true);
+        options["max_pages"] = json!(
+            arguments
+                .max_pages
+                .unwrap_or(issue_dag_core::DEFAULT_INVENTORY_MAX_PAGES)
+        );
+        options["max_comparisons"] = json!(arguments.max_comparisons_or_default());
+    }
     if arguments.command == crate::views_command::COMMAND {
         options["roadmap"] = json!(arguments.roadmaps);
     }

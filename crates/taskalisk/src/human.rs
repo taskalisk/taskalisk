@@ -102,6 +102,7 @@ pub fn render(line: &Value) -> Option<String> {
             hs(&line["subject"]),
             hs(&line["classification"])
         )),
+        "capability_finding" | "capability_audit" => Some(crate::capability_audit::prose(line)),
         "mission_pin" | "mission" => Some(crate::mission::prose(line)),
         "parked" => Some(crate::parked::prose(line)),
         "view" => Some(crate::views_command::prose(line)),

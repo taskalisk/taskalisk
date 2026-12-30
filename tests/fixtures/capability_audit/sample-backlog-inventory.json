@@ -1,0 +1,82 @@
+{
+  "bundle": "taskalisk-create-inventory/1",
+  "repository": {
+    "requested": "example/tasks",
+    "canonical": "example/tasks",
+    "database_id": 4242
+  },
+  "post_scan_repository": null,
+  "limits": {
+    "page_size": 100,
+    "max_pages": 50
+  },
+  "scan": {
+    "pages_read": 1,
+    "total_reported": 4,
+    "excluded_pull_requests": 0,
+    "truncated_by_limit": false,
+    "transport_reasons": []
+  },
+  "issues": [
+    {
+      "number": 1,
+      "repository": "example/tasks",
+      "database_id": 10001,
+      "title": "Supply Ed25519 signature verifier v1",
+      "body": "```yaml\n.dag: issue-dag/2\n.id: example/tasks#1\n.kind: task\n.type: feature\n.blocked_by: []\n.size_hours: 4\n```\n\n## Outcome\nSupply Ed25519 signature verifier v1 for plugin bundles.\n\n## Scope\nSignature verification module.\n\n## Out of scope\nNone.\n\n## Prerequisites\nNone.\n\n## Safe intermediate state\nExisting unsigned path stays gated.\n\n## Acceptance\n- [ ] Ed25519 signature verifier v1 rejects tampered bundles.\n",
+      "state": "closed",
+      "state_reason": "completed",
+      "reopened": false,
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T01:00:00Z",
+      "closed_at": "2026-12-01T02:00:00Z",
+      "author": {"login": "alice", "type": "User"},
+      "author_association": "OWNER"
+    },
+    {
+      "number": 2,
+      "repository": "example/tasks",
+      "database_id": 10002,
+      "title": "Supply detached attestation manifest builder",
+      "body": "```yaml\n.dag: issue-dag/2\n.id: example/tasks#2\n.kind: task\n.type: feature\n.blocked_by: []\n.size_hours: 4\n```\n\n## Outcome\nSupply detached attestation manifest builder for release artifacts.\n\n## Scope\nAttestation manifest serializer.\n\n## Out of scope\nNone.\n\n## Prerequisites\nNone.\n\n## Safe intermediate state\nExisting build outputs remain unchanged.\n\n## Acceptance\n- [ ] Builder emits deterministic detached attestation manifests.\n",
+      "state": "open",
+      "state_reason": null,
+      "reopened": false,
+      "created_at": "2026-12-02T00:00:00Z",
+      "updated_at": "2026-12-02T01:00:00Z",
+      "closed_at": null,
+      "author": {"login": "alice", "type": "User"},
+      "author_association": "OWNER"
+    },
+    {
+      "number": 3,
+      "repository": "example/tasks",
+      "database_id": 10003,
+      "title": "Prove hardware enclave unsealing in staging demo",
+      "body": "```yaml\n.dag: issue-dag/2\n.id: example/tasks#3\n.kind: task\n.type: spike\n.blocked_by: []\n.size_hours: 2\n```\n\n## Outcome\nSupply hardware enclave unsealing proof for internal staging demo.\n\n## Scope\nDemo harness only.\n\n## Out of scope\nNone.\n\n## Prerequisites\nNone.\n\n## Safe intermediate state\nDemo stays isolated.\n\n## Acceptance\n- [ ] Staging demo unseals one mock secret.\n",
+      "state": "closed",
+      "state_reason": "completed",
+      "reopened": false,
+      "created_at": "2026-12-03T00:00:00Z",
+      "updated_at": "2026-12-03T01:00:00Z",
+      "closed_at": "2026-12-03T02:00:00Z",
+      "author": {"login": "alice", "type": "User"},
+      "author_association": "OWNER"
+    },
+    {
+      "number": 4,
+      "repository": "example/tasks",
+      "database_id": 10004,
+      "title": "Enforce attested plugin verification in production client",
+      "body": "```yaml\n.dag: issue-dag/2\n.id: example/tasks#4\n.kind: task\n.type: feature\n.blocked_by: [example/tasks#1]\n.size_hours: 6\n```\n\n## Outcome\nEnforce attested plugin bundle verification in the production client installer.\n\n## Scope\nProduction client installer verification.\n\n## Out of scope\nNone.\n\n## Prerequisites\n- Requires Ed25519 signature verifier v1.\n- Requires detached attestation manifest builder.\n- Requires hardware enclave unsealing for production client release.\n\n## Safe intermediate state\nUnverified plugins stay disabled.\n\n## Acceptance\n- [ ] Production client verifies signature, detached attestation manifest, and hardware enclave unsealing.\n",
+      "state": "open",
+      "state_reason": null,
+      "reopened": false,
+      "created_at": "2026-12-04T00:00:00Z",
+      "updated_at": "2026-12-04T01:00:00Z",
+      "closed_at": null,
+      "author": {"login": "alice", "type": "User"},
+      "author_association": "OWNER"
+    }
+  ]
+}

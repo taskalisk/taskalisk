@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flyingrobots.dev/taskalisk/schemas/taskalisk.capability_audit/1.0.0",
+  "title": "Taskalisk backlog prerequisite capability audit summary",
+  "description": "Read-only summary of a backlog prerequisite capability audit run, separating recorded observed .blocked_by edges from proposed edges and reporting bounded comparison coverage and disposition counts without mutating issue-dag/2 frontmatter (taskalisk/taskalisk#667).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "_schema",
+    "event",
+    "t",
+    "seq",
+    "run",
+    "source",
+    "repository",
+    "rule_set",
+    "inventory_fingerprint",
+    "coverage",
+    "observed_edges",
+    "proposed_edges",
+    "observed_edge_count",
+    "proposed_edge_count",
+    "counts",
+    "forge_writes"
+  ],
+  "properties": {
+    "_schema": {
+      "type": "object",
+      "required": ["id", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"const": "taskalisk.capability_audit"},
+        "version": {"const": "1.0.0"}
+      }
+    },
+    "event": {"const": "capability_audit"},
+    "t": {"type": "integer", "minimum": 0},
+    "seq": {"type": "integer", "minimum": 1},
+    "run": {"type": "string", "minLength": 1},
+    "source": {
+      "enum": ["github", "inventory"]
+    },
+    "repository": {
+      "type": "string",
+      "pattern": "^[^/#\\s]+/[^/#\\s]+$"
+    },
+    "rule_set": {
+      "const": "taskalisk/capability-audit/1"
+    },
+    "inventory_fingerprint": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "complete",
+        "reasons",
+        "issues_audited",
+        "max_issues",
+        "comparisons_run",
+        "max_comparisons"
+      ],
+      "properties": {
+        "complete": {"type": "boolean"},
+        "reasons": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "ambiguous_redirect",
+              "page_failure",
+              "permission_denied",
+              "rate_limited",
+              "repeated_page",
+              "stale_observation",
+              "truncated",
+              "issue_limit_reached",
+              "comparison_limit_reached",
+              "pull_request_inventory_unavailable",
+              "external_observation_gap"
+            ]
+          }
+        },
+        "issues_audited": {"type": "integer", "minimum": 0},
+        "max_issues": {"type": "integer", "minimum": 1},
+        "comparisons_run": {"type": "integer", "minimum": 0},
+        "max_comparisons": {"type": "integer", "minimum": 1}
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "complete": {"const": true},
+            "reasons": {"maxItems": 0}
+          }
+        },
+        {
+          "properties": {
+            "complete": {"const": false},
+            "reasons": {"minItems": 1}
+          }
+        }
+      ]
+    },
+    "observed_edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["blocker", "dependent"],
+        "properties": {
+          "blocker": {
+            "type": "string",
+            "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"
+          },
+          "dependent": {
+            "type": "string",
+            "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"
+          }
+        }
+      }
+    },
+    "proposed_edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["blocker", "dependent", "edit", "rule_id"],
+        "properties": {
+          "blocker": {
+            "type": "string",
+            "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"
+          },
+          "dependent": {
+            "type": "string",
+            "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"
+          },
+          "edit": {
+            "type": "string",
+            "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*\\.blocked_by \\+= [^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"
+          },
+          "rule_id": {
+            "type": "string",
+            "pattern": "^CA-[A-Z0-9-]+/[1-9][0-9]*$"
+          }
+        }
+      }
+    },
+    "observed_edge_count": {"type": "integer", "minimum": 0},
+    "proposed_edge_count": {"type": "integer", "minimum": 0},
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "total",
+        "satisfied",
+        "missing_edge",
+        "no_known_provider",
+        "conflicting_evidence",
+        "insufficient_information"
+      ],
+      "properties": {
+        "total": {"type": "integer", "minimum": 0},
+        "satisfied": {"type": "integer", "minimum": 0},
+        "missing_edge": {"type": "integer", "minimum": 0},
+        "no_known_provider": {"type": "integer", "minimum": 0},
+        "conflicting_evidence": {"type": "integer", "minimum": 0},
+        "insufficient_information": {"type": "integer", "minimum": 0}
+      }
+    },
+    "forge_writes": {"const": 0}
+  }
+}

@@ -16,6 +16,7 @@
 mod admission;
 mod batch;
 mod body;
+pub mod capability_audit;
 mod carrier;
 mod create;
 pub mod create_inventory;

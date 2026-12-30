@@ -1,0 +1,283 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flyingrobots.dev/taskalisk/schemas/taskalisk.capability_finding/1.0.0",
+  "title": "Taskalisk backlog prerequisite capability finding",
+  "description": "One deterministic prerequisite capability finding evaluated across an existing repository backlog without modifying recorded issue-dag/2 frontmatter (taskalisk/taskalisk#667).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "_schema",
+    "event",
+    "t",
+    "seq",
+    "run",
+    "repository",
+    "rule_set",
+    "rule_id",
+    "consumer",
+    "consumer_work_state",
+    "consumer_in_apparent_frontier",
+    "consumer_active_prs",
+    "required_capability",
+    "condition",
+    "consumer_location",
+    "candidate_provider",
+    "provider_location",
+    "rejected_candidates",
+    "disposition",
+    "observed_reachability",
+    "proposed_edge",
+    "reason",
+    "verification_question",
+    "details"
+  ],
+  "properties": {
+    "_schema": {
+      "type": "object",
+      "required": ["id", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"const": "taskalisk.capability_finding"},
+        "version": {"const": "1.0.0"}
+      }
+    },
+    "event": {"const": "capability_finding"},
+    "t": {"type": "integer", "minimum": 0},
+    "seq": {"type": "integer", "minimum": 1},
+    "run": {"type": "string", "minLength": 1},
+    "repository": {
+      "type": "string",
+      "pattern": "^[^/#\\s]+/[^/#\\s]+$"
+    },
+    "rule_set": {
+      "const": "taskalisk/capability-audit/1"
+    },
+    "rule_id": {
+      "type": "string",
+      "pattern": "^CA-[A-Z0-9-]+/[1-9][0-9]*$"
+    },
+    "consumer": {
+      "type": "string",
+      "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"
+    },
+    "consumer_work_state": {
+      "enum": [
+        "open",
+        "active",
+        "parked",
+        "blocked",
+        "reopened",
+        "unmodeled",
+        "completed",
+        "declined",
+        "closed"
+      ]
+    },
+    "consumer_in_apparent_frontier": {"type": "boolean"},
+    "consumer_active_prs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"
+      }
+    },
+    "required_capability": {
+      "type": "string",
+      "minLength": 1
+    },
+    "condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scope", "target", "version", "availability"],
+      "properties": {
+        "scope": {"type": "string", "minLength": 1},
+        "target": {"type": "string", "minLength": 1},
+        "version": {"type": ["string", "null"], "minLength": 1},
+        "availability": {
+          "enum": [
+            "available",
+            "planned_open",
+            "declined",
+            "unavailable",
+            "unverified"
+          ]
+        }
+      }
+    },
+    "consumer_location": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "section", "line", "excerpt"],
+      "properties": {
+        "source": {"type": "string", "minLength": 1},
+        "section": {"type": "string", "minLength": 1},
+        "line": {"type": ["integer", "null"], "minimum": 1},
+        "excerpt": {"type": "string"}
+      }
+    },
+    "candidate_provider": {
+      "type": ["string", "null"],
+      "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"
+    },
+    "provider_location": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["source", "section", "line", "excerpt"],
+      "properties": {
+        "source": {"type": "string", "minLength": 1},
+        "section": {"type": "string", "minLength": 1},
+        "line": {"type": ["integer", "null"], "minimum": 1},
+        "excerpt": {"type": "string"}
+      }
+    },
+    "rejected_candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "issue",
+          "work_state",
+          "rejection_kind",
+          "reason",
+          "location"
+        ],
+        "properties": {
+          "issue": {
+            "type": "string",
+            "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"
+          },
+          "work_state": {
+            "enum": [
+              "open",
+              "active",
+              "parked",
+              "blocked",
+              "reopened",
+              "unmodeled",
+              "completed",
+              "declined",
+              "closed"
+            ]
+          },
+          "rejection_kind": {
+            "enum": [
+              "runtime_profile_mismatch",
+              "demo_only",
+              "version_mismatch",
+              "provider_declined",
+              "provider_unavailable"
+            ]
+          },
+          "reason": {"type": "string", "minLength": 1},
+          "location": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["source", "section", "line", "excerpt"],
+            "properties": {
+              "source": {"type": "string", "minLength": 1},
+              "section": {"type": "string", "minLength": 1},
+              "line": {"type": ["integer", "null"], "minimum": 1},
+              "excerpt": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
+    "disposition": {
+      "enum": [
+        "satisfied",
+        "missing_edge",
+        "no_known_provider",
+        "conflicting_evidence",
+        "insufficient_information"
+      ]
+    },
+    "observed_reachability": {
+      "enum": ["direct", "transitive", "none", "reverse"]
+    },
+    "proposed_edge": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["blocker", "dependent", "edit"],
+      "properties": {
+        "blocker": {
+          "type": "string",
+          "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"
+        },
+        "dependent": {
+          "type": "string",
+          "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"
+        },
+        "edit": {
+          "type": "string",
+          "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*\\.blocked_by \\+= [^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"
+        }
+      }
+    },
+    "reason": {"type": "string", "minLength": 1},
+    "verification_question": {
+      "type": ["string", "null"],
+      "minLength": 1
+    },
+    "details": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {"disposition": {"const": "missing_edge"}}
+      },
+      "then": {
+        "properties": {
+          "candidate_provider": {"type": "string"},
+          "provider_location": {"type": "object"},
+          "observed_reachability": {"const": "none"}
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {"disposition": {"const": "no_known_provider"}}
+      },
+      "then": {
+        "properties": {
+          "candidate_provider": {"type": "null"},
+          "proposed_edge": {"type": "null"}
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {"disposition": {"const": "conflicting_evidence"}}
+      },
+      "then": {
+        "properties": {
+          "proposed_edge": {"type": "null"}
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {"disposition": {"const": "satisfied"}}
+      },
+      "then": {
+        "properties": {
+          "proposed_edge": {"type": "null"}
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {"disposition": {"const": "insufficient_information"}}
+      },
+      "then": {
+        "properties": {
+          "proposed_edge": {"type": "null"},
+          "verification_question": {"type": "string", "minLength": 1}
+        }
+      }
+    }
+  ]
+}

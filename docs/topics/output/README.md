@@ -45,6 +45,8 @@ For the operator procedure and a worked name-reuse example, see [Validate retire
 | [`gate OWNER/REPO#N [--trust LOGIN]`](#merge-gate-report) | one pull request's head, threads, review requests, comments and head checks, its base branch's required checks, and the permission of each review receipt's author | nothing |
 | [`admit OWNER/REPO#N --head SHA [--require-reviewer LOGIN] [--check NAME] [--trust LOGIN]`](#merge-admission) | what `gate` reads, and the head once more | nothing |
 | [`audit --repo PATH`](#lifecycle-audit) | GitHub issue history, trusted closing PRs, branch ancestry and worktree inventory | nothing |
+| [`audit --capabilities [--repo PATH\|OWNER/REPO] [--max-pages N] [--max-comparisons N]`](#backlog-capability-audit) | target repository metadata, paginated GitHub issues (open and closed, pull requests excluded), and open pull requests | nothing |
+| [`audit --capabilities --from-inventory FILE [--repo OWNER/REPO] [--max-comparisons N]`](#backlog-capability-audit) | one captured `taskalisk-create-inventory/1` JSON file | nothing |
 | [`review-audit OWNER/REPO [--observations FILE] [--limit N] [--trust LOGIN]`](#review-audit-of-closed-pull-requests) | the closed pull requests of one repository with their reviews, threads and comments, and the permission of each disposition or receipt author; or recorded pages of them | nothing |
 | [`mission pin --file FILE --approve sha256:DIGEST --store DIR --scope OWNER/REPO --trust-owner LOGIN`](../missions.md) | one local manifest, the pin store and the GitHub account (`gh api user`) | one commit on `refs/taskalisk/missions/<mission>` in the pin store |
 | [`mission show --store DIR --mission ID [--digest sha256:DIGEST]`](../missions.md#amending) | the pin store | nothing |
@@ -328,6 +330,53 @@ Run `taskalisk audit --repo .` from a checkout that has the default branch's cur
 Each `taskalisk.lifecycle_finding` identifies its rule, subject and evidence. L1 reports unrepresented current work. L1h reports merged PRs with missing associations. L2 reports committed task work lacking an open PR. L3 checks code-delivery merges, closing relationships, closure attribution and the need for a durable record for other task types. L4 describes leftover worktrees and branches. Only L2 carries a dispatch hold. Exit 1 means one or more findings need attention. Exit 2 means the audit could not validate a required observation or document. Valid findings can accompany an error for a different issue.
 
 To apply L2 during dispatch, select `taskalisk plan --repo . --profile taskalisk/lifecycle-audit/1 --capture-bundle`. It keeps a dependency-ready task on the frontier when its local task branch has commits beyond the observed default branch. With no admitted open PR, the task stays out of the batch. An unavailable PR inventory on such a branch produces an unavailable L2 finding and the same hold. The receipt records the compared tips and counts. `plan --from-record ... --offline` reproduces the frontier and batch from those captured inputs.
+
+### Backlog capability audit
+
+Run `taskalisk audit --capabilities --repo .` (or `--repo OWNER/REPO`) to audit required prerequisite capabilities across an existing repository backlog without modifying `issue-dag/2` frontmatter or scheduling (`taskalisk/taskalisk#667`). For offline replay without `gh`, Git, or a model call, supply a `taskalisk-create-inventory/1` capture with `--from-inventory FILE`:
+
+```sh
+taskalisk audit --capabilities \
+  --from-inventory tests/fixtures/capability_audit/sample-backlog-inventory.json \
+  --human
+```
+
+Observed output (`<receipt-path>` varies per working directory):
+
+```text
+CA-CAP-SATISFIED/1  example/tasks#4 [apparent-frontier]  [satisfied]  Requires Ed25519 signature verifier v1. provider=example/tasks#1
+  condition: scope=example/tasks target=client version=v1 availability=available
+  consumer_location: issue:example/tasks#4 [Prerequisites]:20 Requires Ed25519 signature verifier v1.
+  provider_location: issue:example/tasks#1 [Title]:1 Supply Ed25519 signature verifier v1
+  reason: Completed provider example/tasks#1 supplies the required capability with matching target and version.
+CA-CAP-MISSING-EDGE/1  example/tasks#4 [apparent-frontier]  [missing_edge]  Requires detached attestation manifest builder. provider=example/tasks#2
+  condition: scope=example/tasks target=client version=any availability=planned_open
+  consumer_location: issue:example/tasks#4 [Prerequisites]:21 Requires detached attestation manifest builder.
+  provider_location: issue:example/tasks#2 [Title]:1 Supply detached attestation manifest builder
+  proposed_edge: example/tasks#4.blocked_by += example/tasks#2
+  reason: Existing open issue example/tasks#2 supplies the required capability with compatible target and version, and is not reachable from example/tasks#4 in recorded .blocked_by edges.
+CA-CAP-NO-PROVIDER/1  example/tasks#4 [apparent-frontier]  [no_known_provider]  Requires hardware enclave unsealing for production client release. provider=none
+  condition: scope=example/tasks target=client version=any availability=unavailable
+  consumer_location: issue:example/tasks#4 [Prerequisites]:22 Requires hardware enclave unsealing for production client release.
+  provider_location: issue:example/tasks#3 [Title]:1 Prove hardware enclave unsealing in staging demo
+  reason: No admissible provider satisfies 'Requires hardware enclave unsealing for production client release.': example/tasks#3 covers only a demo/prototype target, while example/tasks#4 requires client/production delivery.
+Capability audit for example/tasks (taskalisk/capability-audit/1): complete (4/2000 issue(s), 9/50000 comparison(s))
+Edges: 1 observed (unchanged), 1 proposed
+Findings: 3 total (1 satisfied, 1 missing_edge, 1 no_known_provider, 0 conflicting_evidence, 0 insufficient_information)
+end: status 1; receipt at <receipt-path>
+```
+
+Under rule set `taskalisk/capability-audit/1`, Taskalisk indexes explicit requirement clauses (`Prerequisites`, ordering/dependency clauses, and declared `.blocked_by` edges) across open tasks, including apparent frontier nodes and tasks linked to active pull requests (`consumer_active_prs`). Each requirement is compared against pinned baseline contract observations and existing backlog issues using `scope`, `target` (separating runtime profiles such as `linux` versus `macos` or `browser` versus `native`, and separating `demo` prototypes from `client` or `production` delivery), `version`, and `availability`:
+
+| Rule ID | Disposition | Meaning |
+| --- | --- | --- |
+| `CA-CAP-SATISFIED/1` | `satisfied` | A verified baseline capability or a compatible completed or already-reachable provider satisfies the requirement. |
+| `CA-CAP-MISSING-EDGE/1` | `missing_edge` | An existing open compatible provider supplies the capability without a recorded `.blocked_by` path (`proposed_edge` names `DEPENDENT.blocked_by += BLOCKER`). |
+| `CA-CAP-NO-PROVIDER/1` | `no_known_provider` | Observation coverage is complete and explicit requirement evidence exists, yet no baseline capability or admissible backlog issue provides it (including missing tickets, wrong runtime profiles, `demo`-only proofs for `client` requirements, and `not_planned` or unavailable closed issues). `candidate_provider` is always `null`, never a fabricated issue ID; near-miss issues appear in `rejected_candidates`. |
+| `CA-CAP-CONFLICT/1` | `conflicting_evidence` | Requirement evidence contradicts recorded reverse `.blocked_by` reachability (`observed_reachability: "reverse"`) or forms a mutual prerequisite cycle; `proposed_edge` is `null`. |
+| `CA-CAP-INSUFFICIENT/1` | `insufficient_information` | Incomplete inventory scan, comparison budget exhaustion, unverified close reason, or an unarchived upstream observation gap prevents proving or refuting satisfaction; always includes an actionable `verification_question`. |
+
+Shared file paths, shared domain vocabulary, common authors, and low graph edge density never create an edge on their own, and silence in `Prerequisites: None` never proves a capability missing or present. Each run bounds work to 2,000 issues and `--max-comparisons N` pairwise comparisons (default 50,000, maximum 500,000; live pagination bounded by `--max-pages N`, default 50, maximum 1,000). Permuting issue or page arrival order reproduces the exact same canonically sorted [`taskalisk.capability_finding` 1.0.0](../../../skills/taskalisk/schemas/taskalisk.capability_finding.schema.json) lines followed by one [`taskalisk.capability_audit` 1.0.0](../../../skills/taskalisk/schemas/taskalisk.capability_audit.schema.json) summary record, keeping `observed_edges` separate from `proposed_edges` and `forge_writes` at `0`. Exit `0` means coverage is complete and every finding is `satisfied`; exit `1` means one or more findings or incomplete coverage reasons need attention; exit `2` reports an unreadable, invalid, or repository-mismatched input on stderr.
 
 ## Review audit of closed pull requests
 
@@ -841,6 +890,8 @@ The table gives each one's version. A version is a draft until a release names i
 | `taskalisk.merge_gate` | 1.0.0 | `merge_gate` | `gate` run: one pull request's merge-gate inputs at its exact head (see *Merge gate report*) |
 | `taskalisk.merge_admission` | 1.0.0 | `merge_admission` | `admit` run: whether the review evidence, the roster and CI cover the complete candidate at the expected head (see *Merge admission*) |
 | `taskalisk.lifecycle_finding` | 1.0.0 | `lifecycle_finding` | Lifecycle rule, subject, evidence and dispatch consequence |
+| `taskalisk.capability_finding` | 1.0.0 | `capability_finding` | `audit --capabilities` run: one prerequisite capability finding with rule ID, condition, locations, disposition, and optional proposed `.blocked_by +=` edge (see *Backlog capability audit*) |
+| `taskalisk.capability_audit` | 1.0.0 | `capability_audit` | `audit --capabilities` run (last): coverage completeness, comparison counts, separated `observed_edges` and `proposed_edges`, and counts by disposition (see *Backlog capability audit*) |
 | `taskalisk.review_audit_pull_request` | 1.0.0 | `review_audit_pull_request` | `review-audit` run: one closed pull request, before its findings (see *Review audit of closed pull requests*) |
 | `taskalisk.review_finding` | 1.0.0 | `review_finding` | `review-audit` run: one review finding with its timing, resolution and adjudication |
 | `taskalisk.review_audit` | 1.0.0 | `review_audit` | `review-audit` run (last): the totals and whether every list was read |

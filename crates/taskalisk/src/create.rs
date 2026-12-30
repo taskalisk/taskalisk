@@ -19,7 +19,7 @@ use crate::cli::{TOOL, VERSION, usage};
 use crate::parley::{self, Run, Start, StartupFailure, schemas};
 use crate::{human, render, sha256};
 
-mod inventory;
+pub mod inventory;
 mod suggestions;
 
 const COMMAND: &str = "create";

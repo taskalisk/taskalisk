@@ -264,6 +264,16 @@ pub fn load_capture_file(
     path: &Path,
     expected_repo: &Repo,
 ) -> Result<(String, RawInventoryObservation), ReplayLoadError> {
+    let (raw_text, _root, observation) = load_capture_value(path, Some(expected_repo))?;
+    Ok((raw_text, observation))
+}
+
+/// Read and decode a captured [`RawInventoryObservation`] and its raw JSON
+/// document from `path`, optionally checking `expected_repo`.
+pub fn load_capture_value(
+    path: &Path,
+    expected_repo: Option<&Repo>,
+) -> Result<(String, Value, RawInventoryObservation), ReplayLoadError> {
     let mut raw_text = String::new();
     let file = std::fs::File::open(path).map_err(|err| {
         ReplayLoadError::Unreadable(format!("could not open inventory file: {err}"))
@@ -289,13 +299,15 @@ pub fn load_capture_file(
         )));
     }
     let observation = decode_observation(root)?;
-    if observation.repository.requested != *expected_repo {
+    if let Some(expected) = expected_repo
+        && observation.repository.requested != *expected
+    {
         return Err(ReplayLoadError::RepositoryMismatch {
             captured: observation.repository.requested,
-            requested: expected_repo.clone(),
+            requested: expected.clone(),
         });
     }
-    Ok((raw_text, observation))
+    Ok((raw_text, value, observation))
 }
 
 fn decode_observation(
