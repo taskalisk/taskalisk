@@ -1,0 +1,9 @@
+Candidate suggestions for example/tasks#DRAFT (coverage complete): 0 duplicate(s), 0 blocked_by, 0 blocks, 1 abstained
+Possible duplicates: none
+Suggested blocked_by (prerequisites): none
+Suggested blocks (dependents): none
+Abstained (ambiguous direction) (1):
+  example/tasks#7  [open]  uncertainty=high  rev=b7e0f947669f  Negotiate lease-frame-v2 handshake messages in broker
+    edit: none (abstained: direction ambiguous)
+    matched: draft [Acceptance, Contracts touched] <-> existing [Acceptance, Contracts touched]
+    reason: Both tasks couple on shared contract terms without unambiguous producer-consumer direction; abstaining from proposing an edge (rule coupled_contract_ambiguous).

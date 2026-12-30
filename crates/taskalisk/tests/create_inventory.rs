@@ -524,7 +524,11 @@ fn collect_inventory_finds_last_page_unmodeled_issue_excludes_prs_and_distinguis
         .collect();
     assert_eq!(
         taskalisk_schemas,
-        vec!["taskalisk.create_inventory", "taskalisk.create"]
+        vec![
+            "taskalisk.create_inventory",
+            "taskalisk.create_suggestions",
+            "taskalisk.create"
+        ]
     );
     let calls = fixture.gh_calls();
     assert!(!calls.is_empty(), "expected live gh read calls");
@@ -1298,7 +1302,11 @@ fn skill_claim_create_inventory_lines() {
         .collect();
     assert_eq!(
         results,
-        vec!["taskalisk.create_inventory", "taskalisk.create"]
+        vec![
+            "taskalisk.create_inventory",
+            "taskalisk.create_suggestions",
+            "taskalisk.create"
+        ]
     );
     assert_eq!(
         lines_of(&out, "taskalisk.create_inventory")[0]["coverage"]["complete"],
@@ -1337,7 +1345,10 @@ fn skill_claim_create_inventory_lines() {
         .map(schema_id)
         .filter(|id| id.starts_with("taskalisk."))
         .collect();
-    assert_eq!(inc_results, vec!["taskalisk.create_inventory"]);
+    assert_eq!(
+        inc_results,
+        vec!["taskalisk.create_inventory", "taskalisk.create_suggestions"]
+    );
     assert_eq!(
         lines_of(&inc_out, "taskalisk.create_inventory")[0]["coverage"]["complete"],
         false

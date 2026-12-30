@@ -19,6 +19,7 @@ mod body;
 mod carrier;
 mod create;
 pub mod create_inventory;
+pub mod create_suggestions;
 mod edit;
 mod finding;
 mod forge;
@@ -57,6 +58,16 @@ pub use create_inventory::{
     InventoryLimitError, InventoryLimits, InventoryRepository, InventoryRevision,
     InventoryWorkState, MAX_INVENTORY_PAGE_SIZE, MAX_INVENTORY_PAGES, RawInventoryIssue,
     RawInventoryObservation, compile_inventory,
+};
+pub use create_suggestions::{
+    AbstainedCandidate, ActionPolarity, AmbiguousMatch, CandidateRevision, CapabilityClause,
+    ClauseTokens, CorpusFrequency, CreateSuggestionsReport, DeliveryTarget, DependencyCandidate,
+    DirectionalMatch, DraftSuggestionInput, DuplicateCandidate, DuplicateMatch, ExplicitReference,
+    FieldEvidence, GraphStatus, InventoryPrecedenceGraph, IssueEvidenceProfile, KnownIssueIds,
+    MatchRuleId, MatchedFields, OrderedClausePair, PairRelation, ReferenceRole, SectionField,
+    SuggestionCounts, SuggestionDirection, UncertaintyLevel, UncoveredItem, VerbStage,
+    analyze_clause_tokens, compare_pair_direction, extract_issue_evidence, normalize_content_word,
+    suggest_for_draft,
 };
 pub use edit::{
     AliasEditRefusal, Checked, Conflict, EditRefusal, ForgeWrite, Proposed, check_alias_edit,

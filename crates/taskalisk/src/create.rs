@@ -7,9 +7,10 @@ use std::io::{Read as _, Write};
 use std::path::{Path, PathBuf};
 
 use issue_dag_core::{
-    CreateFailure, DEFAULT_INVENTORY_MAX_PAGES, DEFAULT_INVENTORY_PAGE_SIZE, ForgeWrite,
-    InventoryLimits, IssueRef, MAX_INVENTORY_PAGES, Observed, Parameters, ReadScope, Repo,
-    TRUST_POLICY, TaskDraft, TrustParameters, compile_inventory, writer_admitted_in,
+    CreateFailure, DEFAULT_INVENTORY_MAX_PAGES, DEFAULT_INVENTORY_PAGE_SIZE, DraftSuggestionInput,
+    ForgeWrite, InventoryLimits, IssueRef, MAX_INVENTORY_PAGES, Observed, Parameters, ReadScope,
+    Repo, TRUST_POLICY, TaskDraft, TrustParameters, compile_inventory, suggest_for_draft,
+    writer_admitted_in,
 };
 use issue_dag_gh::GhForge;
 use serde_json::{Value, json};
@@ -19,10 +20,11 @@ use crate::parley::{self, Run, Start, StartupFailure, schemas};
 use crate::{human, render, sha256};
 
 mod inventory;
+mod suggestions;
 
 const COMMAND: &str = "create";
 const GITHUB_HOST: &str = "github.com";
-const DESCRIBED: [((&str, &str), &str); 4] = [
+const DESCRIBED: [((&str, &str), &str); 5] = [
     (
         ("taskalisk.create", "1.0.0"),
         include_str!("../../../skills/taskalisk/schemas/taskalisk.create.schema.json"),
@@ -30,6 +32,10 @@ const DESCRIBED: [((&str, &str), &str); 4] = [
     (
         ("taskalisk.create_inventory", "1.0.0"),
         include_str!("../../../skills/taskalisk/schemas/taskalisk.create_inventory.schema.json"),
+    ),
+    (
+        ("taskalisk.create_suggestions", "1.0.0"),
+        include_str!("../../../skills/taskalisk/schemas/taskalisk.create_suggestions.schema.json"),
     ),
     (
         schemas::ERROR,
@@ -561,6 +567,15 @@ fn finish_inventory_preflight(
     source: &str,
 ) {
     run.result(inventory::render_inventory_message(compiled, source));
+    let suggestion_report = suggest_for_draft(
+        &DraftSuggestionInput {
+            repo: &request.repo,
+            title: &request.title,
+            body,
+        },
+        compiled,
+    );
+    run.result(suggestions::render_suggestions_message(&suggestion_report));
     if !compiled.coverage.complete {
         let reasons: Vec<&str> = compiled
             .coverage

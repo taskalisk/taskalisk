@@ -127,6 +127,7 @@ pub fn render(line: &Value) -> Option<String> {
         "neighborhood" => Some(neighborhood(line)),
         "capabilities" => Some(crate::capabilities::prose(line)),
         "create_inventory" => Some(create_inventory(line)),
+        "create_suggestions" => Some(create_suggestions(line)),
         "explore" => Some(explore(line)),
         "batch" => Some(batch(line)),
         "node" | "wave" | "edge" => Some(String::new()),
@@ -600,6 +601,135 @@ fn create_inventory(line: &Value) -> String {
         }
     }
     lines.join("\n")
+}
+
+fn create_suggestions(line: &Value) -> String {
+    let coverage = if line["coverage_complete"] == true {
+        "complete"
+    } else {
+        "incomplete"
+    };
+    let counts = &line["counts"];
+    let mut lines = vec![format!(
+        "Candidate suggestions for {} (coverage {coverage}): {} duplicate(s), {} blocked_by, {} blocks, {} abstained",
+        hs(&line["draft_reference"]),
+        counts["duplicates"],
+        counts["blocked_by"],
+        counts["blocks"],
+        counts["abstained"],
+    )];
+
+    let duplicates: Vec<_> = line["duplicates"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .collect();
+    if duplicates.is_empty() {
+        lines.push("Possible duplicates: none".to_owned());
+    } else {
+        lines.push(format!("Possible duplicates ({}):", duplicates.len()));
+        for item in duplicates {
+            lines.push(format!(
+                "  {}  [{}]  uncertainty={}  rev={}  {}",
+                hs(&item["issue"]),
+                suggestion_state_badge(item),
+                hs(&item["uncertainty"]),
+                short_revision_sha(&item["revision"]["body_sha256"]),
+                hs(&item["title"]),
+            ));
+            lines.push(format_matched_line(&item["matched_fields"]));
+            lines.push(format!("    reason: {}", hs(&item["reason"])));
+            let uncovered: Vec<_> = item["uncovered"].as_array().into_iter().flatten().collect();
+            if uncovered.is_empty() {
+                lines.push("    uncovered: none".to_owned());
+            } else {
+                for rem in uncovered {
+                    lines.push(format!(
+                        "    uncovered: [{}] {}",
+                        hs(&rem["field"]),
+                        hs(&rem["text"])
+                    ));
+                }
+            }
+        }
+    }
+
+    append_dependency_group(
+        &mut lines,
+        "Suggested blocked_by (prerequisites)",
+        &line["blocked_by"],
+    );
+    append_dependency_group(&mut lines, "Suggested blocks (dependents)", &line["blocks"]);
+
+    let abstained: Vec<_> = line["abstained"].as_array().into_iter().flatten().collect();
+    if !abstained.is_empty() {
+        lines.push(format!(
+            "Abstained (ambiguous direction) ({}):",
+            abstained.len()
+        ));
+        for item in abstained {
+            lines.push(format!(
+                "  {}  [{}]  uncertainty={}  rev={}  {}",
+                hs(&item["issue"]),
+                suggestion_state_badge(item),
+                hs(&item["uncertainty"]),
+                short_revision_sha(&item["revision"]["body_sha256"]),
+                hs(&item["title"]),
+            ));
+            lines.push("    edit: none (abstained: direction ambiguous)".to_owned());
+            lines.push(format_matched_line(&item["matched_fields"]));
+            lines.push(format!("    reason: {}", hs(&item["reason"])));
+        }
+    }
+
+    lines.join("\n")
+}
+
+fn append_dependency_group(lines: &mut Vec<String>, heading: &str, group_val: &Value) {
+    let items: Vec<_> = group_val.as_array().into_iter().flatten().collect();
+    if items.is_empty() {
+        lines.push(format!("{heading}: none"));
+        return;
+    }
+    lines.push(format!("{heading} ({}):", items.len()));
+    for item in items {
+        lines.push(format!(
+            "  {}  [{}]  graph={}  uncertainty={}  rev={}  {}",
+            hs(&item["issue"]),
+            suggestion_state_badge(item),
+            hs(&item["graph_status"]),
+            hs(&item["uncertainty"]),
+            short_revision_sha(&item["revision"]["body_sha256"]),
+            hs(&item["title"]),
+        ));
+        if item["proposed_edit"].is_string() {
+            lines.push(format!("    edit: {}", hs(&item["proposed_edit"])));
+        } else {
+            lines.push(format!("    edit: none ({})", hs(&item["graph_status"])));
+        }
+        lines.push(format_matched_line(&item["matched_fields"]));
+        lines.push(format!("    reason: {}", hs(&item["reason"])));
+    }
+}
+
+fn suggestion_state_badge(item: &Value) -> String {
+    let state = hs(&item["work_state"]);
+    if item["frontmatter"] == "stale_id" && item["authored_id"].is_string() {
+        format!("{state}, stale_id={}", hs(&item["authored_id"]))
+    } else {
+        state
+    }
+}
+
+fn short_revision_sha(sha_val: &Value) -> String {
+    let escaped = hs(sha_val);
+    escaped.chars().take(12).collect()
+}
+
+fn format_matched_line(matched: &Value) -> String {
+    let draft = texts(&matched["draft"]).join(", ");
+    let existing = texts(&matched["existing"]).join(", ");
+    format!("    matched: draft [{draft}] <-> existing [{existing}]")
 }
 
 fn neighborhood(line: &Value) -> String {
