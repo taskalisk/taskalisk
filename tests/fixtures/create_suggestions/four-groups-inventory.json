@@ -1,0 +1,97 @@
+{
+  "bundle": "taskalisk-create-inventory/1",
+  "issues": [
+    {
+      "author": {
+        "login": "maintainer",
+        "type": "User"
+      },
+      "author_association": "OWNER",
+      "body": "```yaml\n.dag: issue-dag/2\n.id: example/tasks#1\n.kind: task\n.type: feature\n.blocked_by: []\n.size_hours: 3\n```\n\n## Outcome\nThe binary supplies the pinned Ed25519 trust root bundle for release verification.\n\n## Scope\nEmbed the offline Ed25519 trust root public keys in the release verifier crate.\n\n## Out of scope\nArchive signature checks belong to downstream installer work.\n\n## Prerequisites\nnone\n\n## Safe intermediate state\nPinned keys are compiled in without altering existing commands.\n\n## Acceptance\n- [ ] Pinned Ed25519 trust root public keys load deterministically offline.\n",
+      "closed_at": null,
+      "created_at": "2026-11-01T09:00:00Z",
+      "database_id": 2001,
+      "number": 1,
+      "reopened": false,
+      "repository": "example/tasks",
+      "state": "open",
+      "state_reason": null,
+      "title": "Supply pinned Ed25519 trust root bundle",
+      "updated_at": "2026-11-01T09:30:00Z"
+    },
+    {
+      "author": {
+        "login": "maintainer",
+        "type": "User"
+      },
+      "author_association": "OWNER",
+      "body": "```yaml\n.dag: issue-dag/2\n.id: example/tasks#2\n.kind: task\n.type: feature\n.blocked_by: [example/tasks#1]\n.size_hours: 4\n```\n\n## Outcome\nThe installer checks cryptographic Ed25519 signatures on release manifests prior to archive extraction.\n\n## Scope\nVerify release manifest Ed25519 signatures against the pinned trust root and reject modified archives.\n\n## Out of scope\nAutomatic self-update scheduling.\n\n## Prerequisites\nPinned Ed25519 trust root bundle exists.\n\n## Safe intermediate state\nUnsigned archives fail closed before extraction.\n\n## Acceptance\n- [ ] Valid Ed25519 manifest signature allows archive extraction and installation.\n- [ ] Unsigned or modified release manifest exits non-zero prior to unpacking.\n",
+      "closed_at": null,
+      "created_at": "2026-11-02T10:00:00Z",
+      "database_id": 2002,
+      "number": 2,
+      "reopened": false,
+      "repository": "example/tasks",
+      "state": "open",
+      "state_reason": null,
+      "title": "Verify release manifest signatures prior to archive extraction",
+      "updated_at": "2026-11-02T11:00:00Z"
+    },
+    {
+      "author": {
+        "login": "maintainer",
+        "type": "User"
+      },
+      "author_association": "OWNER",
+      "body": "```yaml\n.dag: issue-dag/2\n.id: example/tasks#3\n.kind: task\n.type: feature\n.blocked_by: []\n.size_hours: 4\n```\n\n## Outcome\nEnd-to-end upgrade rollback tests exercise signed release manifest verification.\n\n## Scope\nRun offline upgrade rollback scenarios once the installer verifies cryptographic signatures on release manifests before unpacking.\n\n## Out of scope\nNetwork mirror failover.\n\n## Prerequisites\nThe installer verifies cryptographic signatures on release manifests before unpacking archives.\n\n## Safe intermediate state\nRollback suite runs hermetically in CI.\n\n## Acceptance\n- [ ] Upgrade rollback suite confirms tampered release manifests fail signature verification before unpacking.\n",
+      "closed_at": null,
+      "created_at": "2026-11-03T12:00:00Z",
+      "database_id": 2003,
+      "number": 3,
+      "reopened": false,
+      "repository": "example/tasks",
+      "state": "open",
+      "state_reason": null,
+      "title": "Test upgrade rollback after signed release manifest verification",
+      "updated_at": "2026-11-03T12:30:00Z"
+    },
+    {
+      "author": {
+        "login": "maintainer",
+        "type": "User"
+      },
+      "author_association": "OWNER",
+      "body": "```yaml\n.dag: issue-dag/2\n.id: example/tasks#4\n.kind: task\n.type: feature\n.blocked_by: []\n.size_hours: 2\n```\n\n## Outcome\nThe release changelog generator formats contributor attribution tables in markdown.\n\n## Scope\nRender release manifest contributor attribution tables for the public release notes archive.\n\n## Out of scope\nInstaller archive handling.\n\n## Prerequisites\nnone\n\n## Safe intermediate state\nExisting release notes remain valid markdown.\n\n## Acceptance\n- [ ] Release notes markdown includes sorted contributor handles.\n",
+      "closed_at": null,
+      "created_at": "2026-11-04T08:00:00Z",
+      "database_id": 2004,
+      "number": 4,
+      "reopened": false,
+      "repository": "example/tasks",
+      "state": "open",
+      "state_reason": null,
+      "title": "Format release notes contributor attribution tables",
+      "updated_at": "2026-11-04T08:15:00Z"
+    }
+  ],
+  "limits": {
+    "max_pages": 50,
+    "page_size": 100
+  },
+  "post_scan_repository": {
+    "canonical": "example/tasks",
+    "database_id": 424200
+  },
+  "repository": {
+    "canonical": "example/tasks",
+    "database_id": 424200,
+    "requested": "example/tasks"
+  },
+  "scan": {
+    "excluded_pull_requests": 0,
+    "pages_read": 1,
+    "total_reported": 4,
+    "transport_reasons": [],
+    "truncated_by_limit": false
+  }
+}

@@ -1,0 +1,273 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flyingrobots.dev/taskalisk/schemas/taskalisk.create_inventory/1.0.0",
+  "title": "Taskalisk task creation issue inventory",
+  "description": "Read-only repository issue evidence collected or replayed before creating a task issue (taskalisk/taskalisk#663). Records repository identity, pagination limits, coverage completeness, an inventory fingerprint, and deterministic per-issue state, revision, and frontmatter graph context without writing to GitHub.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "_schema",
+    "event",
+    "t",
+    "seq",
+    "run",
+    "source",
+    "repository",
+    "limits",
+    "coverage",
+    "inventory_fingerprint",
+    "counts",
+    "issues",
+    "forge_writes"
+  ],
+  "properties": {
+    "_schema": {
+      "type": "object",
+      "required": ["id", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"const": "taskalisk.create_inventory"},
+        "version": {"const": "1.0.0"}
+      }
+    },
+    "event": {"const": "create_inventory"},
+    "t": {"type": "integer", "minimum": 0},
+    "seq": {"type": "integer", "minimum": 1},
+    "run": {"type": "string", "minLength": 1},
+    "source": {
+      "enum": ["github", "inventory"],
+      "description": "github for live --collect-inventory; inventory for offline --from-inventory replay."
+    },
+    "repository": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requested", "canonical", "database_id"],
+      "properties": {
+        "requested": {"type": "string", "pattern": "^[^/#\\s]+/[^/#\\s]+$"},
+        "canonical": {"type": ["string", "null"], "pattern": "^[^/#\\s]+/[^/#\\s]+$"},
+        "database_id": {"type": ["integer", "null"], "minimum": 1}
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["page_size", "max_pages"],
+      "properties": {
+        "page_size": {"type": "integer", "minimum": 1, "maximum": 100},
+        "max_pages": {"type": "integer", "minimum": 1, "maximum": 1000}
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "complete",
+        "status",
+        "pages_read",
+        "max_pages",
+        "total_reported",
+        "issues_collected",
+        "excluded_pull_requests",
+        "reasons"
+      ],
+      "properties": {
+        "complete": {"type": "boolean"},
+        "status": {"enum": ["complete", "incomplete"]},
+        "pages_read": {"type": "integer", "minimum": 0, "maximum": 1000},
+        "max_pages": {"type": "integer", "minimum": 1, "maximum": 1000},
+        "total_reported": {"type": ["integer", "null"], "minimum": 0},
+        "issues_collected": {"type": "integer", "minimum": 0},
+        "excluded_pull_requests": {"type": "integer", "minimum": 0},
+        "reasons": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "ambiguous_redirect",
+              "page_failure",
+              "permission_denied",
+              "rate_limited",
+              "repeated_page",
+              "stale_observation",
+              "truncated"
+            ]
+          }
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "complete": {"const": true},
+            "status": {"const": "complete"},
+            "reasons": {"maxItems": 0}
+          }
+        },
+        {
+          "properties": {
+            "complete": {"const": false},
+            "status": {"const": "incomplete"},
+            "reasons": {"minItems": 1}
+          }
+        }
+      ]
+    },
+    "inventory_fingerprint": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "total",
+        "open",
+        "closed",
+        "modeled",
+        "unmodeled",
+        "parked",
+        "completed",
+        "declined",
+        "reopened"
+      ],
+      "properties": {
+        "total": {"type": "integer", "minimum": 0},
+        "open": {"type": "integer", "minimum": 0},
+        "closed": {"type": "integer", "minimum": 0},
+        "modeled": {"type": "integer", "minimum": 0},
+        "unmodeled": {"type": "integer", "minimum": 0},
+        "parked": {"type": "integer", "minimum": 0},
+        "completed": {"type": "integer", "minimum": 0},
+        "declined": {"type": "integer", "minimum": 0},
+        "reopened": {"type": "integer", "minimum": 0}
+      }
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "number",
+          "title",
+          "state",
+          "state_reason",
+          "reopened",
+          "modeled",
+          "work_state",
+          "revision",
+          "graph"
+        ],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"},
+          "number": {"type": "integer", "minimum": 1},
+          "title": {"type": "string"},
+          "state": {"enum": ["open", "closed"]},
+          "state_reason": {"type": ["string", "null"]},
+          "reopened": {"type": "boolean"},
+          "modeled": {"type": "boolean"},
+          "work_state": {
+            "enum": [
+              "open",
+              "active",
+              "parked",
+              "blocked",
+              "reopened",
+              "unmodeled",
+              "completed",
+              "declined",
+              "closed"
+            ]
+          },
+          "revision": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "database_id",
+              "body_sha256",
+              "created_at",
+              "updated_at",
+              "closed_at",
+              "author",
+              "author_association"
+            ],
+            "properties": {
+              "database_id": {"type": ["integer", "null"], "minimum": 1},
+              "body_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "created_at": {"type": ["string", "null"]},
+              "updated_at": {"type": ["string", "null"]},
+              "closed_at": {"type": ["string", "null"]},
+              "author": {
+                "type": ["object", "null"],
+                "additionalProperties": false,
+                "required": ["login", "type"],
+                "properties": {
+                  "login": {"type": "string", "minLength": 1},
+                  "type": {"type": "string", "minLength": 1}
+                }
+              },
+              "author_association": {"type": ["string", "null"]}
+            }
+          },
+          "graph": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "frontmatter",
+              "format",
+              "authored_id",
+              "id_matches_canonical",
+              "kind",
+              "task_type",
+              "declared_status",
+              "deferred",
+              "size_hours",
+              "blocked_by",
+              "children",
+              "blocks_in_inventory",
+              "violations"
+            ],
+            "properties": {
+              "frontmatter": {"enum": ["valid", "stale_id", "invalid", "unmodeled"]},
+              "format": {"type": ["string", "null"]},
+              "authored_id": {"type": ["string", "null"], "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"},
+              "id_matches_canonical": {"type": ["boolean", "null"]},
+              "kind": {"enum": ["task", "container", null]},
+              "task_type": {
+                "enum": [
+                  "feature",
+                  "bug",
+                  "decision",
+                  "research",
+                  "investigation",
+                  "spike",
+                  "task",
+                  null
+                ]
+              },
+              "declared_status": {"enum": ["active", "parked", "blocked", null]},
+              "deferred": {"type": "boolean"},
+              "size_hours": {"type": ["integer", "null"], "minimum": 1},
+              "blocked_by": {
+                "type": "array",
+                "items": {"type": "string", "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"}
+              },
+              "children": {
+                "type": "array",
+                "items": {"type": "string", "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"}
+              },
+              "blocks_in_inventory": {
+                "type": "array",
+                "items": {"type": "string", "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"}
+              },
+              "violations": {
+                "type": "array",
+                "items": {"type": "string", "minLength": 1}
+              }
+            }
+          }
+        }
+      }
+    },
+    "forge_writes": {"const": 0}
+  }
+}

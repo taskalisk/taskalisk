@@ -1,0 +1,438 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flyingrobots.dev/taskalisk/schemas/taskalisk.jim_prestart.observations/1.0.0",
+  "title": "Taskalisk Jim pre-start dependency observations v1",
+  "description": "Time-bounded pre-start observations for replaying historical Jim dependency misses without post-cutoff leakage.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "cases"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "taskalisk.jim_prestart.observations/1"
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "case_id",
+          "repository",
+          "stalled_pull_request",
+          "primary_issue_id",
+          "cutoff_at",
+          "work_started_at",
+          "work_start_commit",
+          "pr_created_at",
+          "base_commit",
+          "base_committed_at",
+          "issues",
+          "source_observations",
+          "evaluation_targets",
+          "observation_gaps"
+        ],
+        "properties": {
+          "case_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "repository": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+          },
+          "stalled_pull_request": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*$"
+          },
+          "primary_issue_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*$"
+          },
+          "cutoff_at": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+          },
+          "work_started_at": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+          },
+          "work_start_commit": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "pr_created_at": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+          },
+          "base_commit": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "base_committed_at": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+          },
+          "issues": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "issue_id",
+                "observed_slug_at_cutoff",
+                "evidence_origin",
+                "history_status",
+                "state_at_cutoff",
+                "revision_source",
+                "declared_blocked_by"
+              ],
+              "properties": {
+                "issue_id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*$"
+                },
+                "observed_slug_at_cutoff": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*$"
+                },
+                "evidence_origin": {
+                  "enum": [
+                    "historical_archive",
+                    "synthetic_mechanic_control"
+                  ]
+                },
+                "history_status": {
+                  "enum": [
+                    "verified_pre_cutoff",
+                    "missing_pre_cutoff_history"
+                  ]
+                },
+                "state_at_cutoff": {
+                  "enum": [
+                    "open",
+                    "closed",
+                    "unknown"
+                  ]
+                },
+                "closed_at": {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+                },
+                "revision_source": {
+                  "enum": [
+                    "github_user_content_edits",
+                    "git_commit_or_design_doc",
+                    "synthetic_control",
+                    "unarchived_referenced_issue"
+                  ]
+                },
+                "created_at": {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+                },
+                "revision_observed_at": {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+                },
+                "first_referenced_at": {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+                },
+                "first_referenced_by": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "revision_sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "declared_blocked_by": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*$"
+                  }
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "body_markdown": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "type": "object",
+                    "required": [
+                      "history_status"
+                    ],
+                    "properties": {
+                      "history_status": {
+                        "const": "verified_pre_cutoff"
+                      }
+                    }
+                  },
+                  "then": {
+                    "type": "object",
+                    "required": [
+                      "created_at",
+                      "revision_observed_at",
+                      "revision_sha256",
+                      "title",
+                      "body_markdown"
+                    ],
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "first_referenced_at"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "first_referenced_by"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "else": {
+                    "type": "object",
+                    "required": [
+                      "first_referenced_at",
+                      "first_referenced_by"
+                    ],
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "created_at"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "revision_observed_at"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "revision_sha256"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "title"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "body_markdown"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "type": "object",
+                    "required": [
+                      "state_at_cutoff"
+                    ],
+                    "properties": {
+                      "state_at_cutoff": {
+                        "const": "closed"
+                      }
+                    }
+                  },
+                  "then": {
+                    "type": "object",
+                    "required": [
+                      "closed_at"
+                    ]
+                  },
+                  "else": {
+                    "type": "object",
+                    "not": {
+                      "required": [
+                        "closed_at"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "source_observations": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "observation_id",
+                "evidence_origin",
+                "source_kind",
+                "repository",
+                "commit",
+                "path",
+                "observed_at",
+                "blob_sha256",
+                "excerpt",
+                "excerpt_sha256"
+              ],
+              "properties": {
+                "observation_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "evidence_origin": {
+                  "enum": [
+                    "historical_archive",
+                    "synthetic_mechanic_control"
+                  ]
+                },
+                "source_kind": {
+                  "enum": [
+                    "git_blob",
+                    "dependency_manifest",
+                    "design_doc"
+                  ]
+                },
+                "repository": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+                },
+                "commit": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{40}$"
+                },
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "observed_at": {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+                },
+                "blob_sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "excerpt": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "excerpt_sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              }
+            }
+          },
+          "evaluation_targets": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "target_id",
+                "consumer_issue_id",
+                "provider_or_peer_scope",
+                "capability_question",
+                "shared_vocabulary",
+                "evidence_origin",
+                "history_status"
+              ],
+              "properties": {
+                "target_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "consumer_issue_id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*$"
+                },
+                "candidate_existing_issue_id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*$"
+                },
+                "provider_or_peer_scope": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "capability_question": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "shared_vocabulary": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "evidence_origin": {
+                  "enum": [
+                    "historical_archive",
+                    "synthetic_mechanic_control"
+                  ]
+                },
+                "history_status": {
+                  "enum": [
+                    "verified_pre_cutoff",
+                    "missing_pre_cutoff_history"
+                  ]
+                }
+              }
+            }
+          },
+          "observation_gaps": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "gap_id",
+                "subject",
+                "reason",
+                "scoring_impact"
+              ],
+              "properties": {
+                "gap_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "scoring_impact": {
+                  "enum": [
+                    "excluded_unscorable",
+                    "abstention_permitted"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

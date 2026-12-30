@@ -16,8 +16,11 @@
 mod admission;
 mod batch;
 mod body;
+pub mod capability_audit;
 mod carrier;
 mod create;
+pub mod create_inventory;
+pub mod create_suggestions;
 mod edit;
 mod finding;
 mod forge;
@@ -50,6 +53,23 @@ pub use batch::{
 pub use body::{BODY_WARNINGS, BodyWarning, body_warnings, body_warnings_through};
 pub use carrier::{Block, Entry, Integer, Parse, Slot, Value, parse, trim};
 pub use create::{CreateFailure, ForgeCreate, TaskDraft};
+pub use create_inventory::{
+    CreateInventory, DEFAULT_INVENTORY_MAX_PAGES, DEFAULT_INVENTORY_PAGE_SIZE, FrontmatterState,
+    IncompleteReason, InventoryCounts, InventoryCoverage, InventoryGraphContext, InventoryIssue,
+    InventoryLimitError, InventoryLimits, InventoryRepository, InventoryRevision,
+    InventoryWorkState, MAX_INVENTORY_PAGE_SIZE, MAX_INVENTORY_PAGES, RawInventoryIssue,
+    RawInventoryObservation, compile_inventory,
+};
+pub use create_suggestions::{
+    AbstainedCandidate, ActionPolarity, AmbiguousMatch, CandidateRevision, CapabilityClause,
+    ClauseTokens, CorpusFrequency, CreateSuggestionsReport, DeliveryTarget, DependencyCandidate,
+    DirectionalMatch, DraftSuggestionInput, DuplicateCandidate, DuplicateMatch, ExplicitReference,
+    FieldEvidence, GraphStatus, InventoryPrecedenceGraph, IssueEvidenceProfile, KnownIssueIds,
+    MatchRuleId, MatchedFields, OrderedClausePair, PairRelation, ReferenceRole, SectionField,
+    SuggestionCounts, SuggestionDirection, UncertaintyLevel, UncoveredItem, VerbStage,
+    analyze_clause_tokens, compare_pair_direction, extract_issue_evidence, normalize_content_word,
+    suggest_for_draft,
+};
 pub use edit::{
     AliasEditRefusal, Checked, Conflict, EditRefusal, ForgeWrite, Proposed, check_alias_edit,
     check_edit, check_edit_with_profile, recheck, reread_edit_body, writer_admitted,

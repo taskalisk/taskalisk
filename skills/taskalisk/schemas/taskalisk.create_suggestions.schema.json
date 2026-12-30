@@ -1,0 +1,709 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flyingrobots.dev/taskalisk/schemas/taskalisk.create_suggestions/1.0.0",
+  "title": "Taskalisk task creation duplicate and dependency suggestions",
+  "description": "Deterministic, offline-replayable candidate duplicates, prerequisites (blocked_by), downstream dependents (blocks), and directional abstentions evaluated for a task draft against a compiled repository issue inventory (taskalisk/taskalisk#664). Suggestions are read-only and express actionable dependency edits exclusively in the dependent issue's .blocked_by list.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "_schema",
+    "event",
+    "t",
+    "seq",
+    "run",
+    "repository",
+    "draft_reference",
+    "inventory_fingerprint",
+    "coverage_complete",
+    "counts",
+    "duplicates",
+    "blocked_by",
+    "blocks",
+    "abstained",
+    "forge_writes"
+  ],
+  "properties": {
+    "_schema": {
+      "type": "object",
+      "required": ["id", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"const": "taskalisk.create_suggestions"},
+        "version": {"const": "1.0.0"}
+      }
+    },
+    "event": {"const": "create_suggestions"},
+    "t": {"type": "integer", "minimum": 0},
+    "seq": {"type": "integer", "minimum": 1},
+    "run": {"type": "string", "minLength": 1},
+    "repository": {
+      "type": "string",
+      "pattern": "^[^/#\\s]+/[^/#\\s]+$"
+    },
+    "draft_reference": {
+      "type": "string",
+      "pattern": "^[^/#\\s]+/[^/#\\s]+#DRAFT$"
+    },
+    "inventory_fingerprint": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "coverage_complete": {"type": "boolean"},
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["duplicates", "blocked_by", "blocks", "abstained"],
+      "properties": {
+        "duplicates": {"type": "integer", "minimum": 0},
+        "blocked_by": {"type": "integer", "minimum": 0},
+        "blocks": {"type": "integer", "minimum": 0},
+        "abstained": {"type": "integer", "minimum": 0}
+      }
+    },
+    "duplicates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "issue",
+          "authored_id",
+          "frontmatter",
+          "title",
+          "work_state",
+          "rule_id",
+          "score",
+          "uncertainty",
+          "reason",
+          "matched_fields",
+          "uncovered",
+          "revision"
+        ],
+        "properties": {
+          "issue": {"type": "string", "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"},
+          "authored_id": {
+            "type": ["string", "null"],
+            "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"
+          },
+          "frontmatter": {"enum": ["valid", "stale_id", "invalid", "unmodeled"]},
+          "title": {"type": "string"},
+          "work_state": {
+            "enum": [
+              "open",
+              "active",
+              "parked",
+              "blocked",
+              "reopened",
+              "unmodeled",
+              "completed",
+              "declined",
+              "closed"
+            ]
+          },
+          "rule_id": {"const": "duplicate_outcome"},
+          "score": {"type": "integer", "minimum": 0, "maximum": 10000},
+          "uncertainty": {"enum": ["low", "medium", "high"]},
+          "reason": {"type": "string", "minLength": 1},
+          "matched_fields": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["draft", "existing", "evidence"],
+            "properties": {
+              "draft": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "enum": [
+                    "Title",
+                    "Outcome",
+                    "Scope",
+                    "Out of scope",
+                    "Prerequisites",
+                    "Safe intermediate state",
+                    "Acceptance",
+                    "Background",
+                    "Approach",
+                    "Test plan",
+                    "Contracts touched",
+                    "Body",
+                    "Frontmatter .blocked_by"
+                  ]
+                }
+              },
+              "existing": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "enum": [
+                    "Title",
+                    "Outcome",
+                    "Scope",
+                    "Out of scope",
+                    "Prerequisites",
+                    "Safe intermediate state",
+                    "Acceptance",
+                    "Background",
+                    "Approach",
+                    "Test plan",
+                    "Contracts touched",
+                    "Body",
+                    "Frontmatter .blocked_by"
+                  ]
+                }
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "draft_field",
+                    "draft_snippet",
+                    "existing_field",
+                    "existing_snippet"
+                  ],
+                  "properties": {
+                    "draft_field": {"type": "string", "minLength": 1},
+                    "draft_snippet": {"type": "string"},
+                    "existing_field": {"type": "string", "minLength": 1},
+                    "existing_snippet": {"type": "string"}
+                  }
+                }
+              }
+            }
+          },
+          "uncovered": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["field", "text"],
+              "properties": {
+                "field": {"enum": ["Acceptance", "Scope"]},
+                "text": {"type": "string", "minLength": 1}
+              }
+            }
+          },
+          "revision": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["database_id", "body_sha256", "updated_at"],
+            "properties": {
+              "database_id": {"type": ["integer", "null"], "minimum": 1},
+              "body_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "updated_at": {"type": ["string", "null"]}
+            }
+          }
+        }
+      }
+    },
+    "blocked_by": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "issue",
+          "authored_id",
+          "frontmatter",
+          "title",
+          "work_state",
+          "direction",
+          "rule_id",
+          "score",
+          "uncertainty",
+          "reason",
+          "graph_status",
+          "actionable",
+          "proposed_edit",
+          "matched_fields",
+          "revision"
+        ],
+        "properties": {
+          "issue": {"type": "string", "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"},
+          "authored_id": {
+            "type": ["string", "null"],
+            "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"
+          },
+          "frontmatter": {"enum": ["valid", "stale_id", "invalid", "unmodeled"]},
+          "title": {"type": "string"},
+          "work_state": {
+            "enum": [
+              "open",
+              "active",
+              "parked",
+              "blocked",
+              "reopened",
+              "unmodeled",
+              "completed",
+              "declined",
+              "closed"
+            ]
+          },
+          "direction": {"const": "blocked_by"},
+          "rule_id": {
+            "enum": [
+              "explicit_blocked_by",
+              "explicit_prerequisite_ref",
+              "explicit_dependent_ref",
+              "prerequisite_matches_outcome",
+              "reversed_order_clause",
+              "consumer_clause_matches_supply",
+              "stage_hierarchy"
+            ]
+          },
+          "score": {"type": "integer", "minimum": 0, "maximum": 10000},
+          "uncertainty": {"enum": ["low", "medium", "high"]},
+          "reason": {"type": "string", "minLength": 1},
+          "graph_status": {
+            "enum": [
+              "actionable",
+              "already_declared",
+              "redundant_path",
+              "would_cycle",
+              "completed_prerequisite",
+              "closed_not_planned",
+              "container",
+              "invalid_graph_region",
+              "unmodeled_target",
+              "incomplete_inventory"
+            ]
+          },
+          "actionable": {"type": "boolean"},
+          "proposed_edit": {
+            "type": ["string", "null"],
+            "pattern": "^[^/#\\s]+/[^/#\\s]+#DRAFT\\.blocked_by \\+= [^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"
+          },
+          "matched_fields": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["draft", "existing", "evidence"],
+            "properties": {
+              "draft": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "enum": [
+                    "Title",
+                    "Outcome",
+                    "Scope",
+                    "Out of scope",
+                    "Prerequisites",
+                    "Safe intermediate state",
+                    "Acceptance",
+                    "Background",
+                    "Approach",
+                    "Test plan",
+                    "Contracts touched",
+                    "Body",
+                    "Frontmatter .blocked_by"
+                  ]
+                }
+              },
+              "existing": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "enum": [
+                    "Title",
+                    "Outcome",
+                    "Scope",
+                    "Out of scope",
+                    "Prerequisites",
+                    "Safe intermediate state",
+                    "Acceptance",
+                    "Background",
+                    "Approach",
+                    "Test plan",
+                    "Contracts touched",
+                    "Body",
+                    "Frontmatter .blocked_by"
+                  ]
+                }
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "draft_field",
+                    "draft_snippet",
+                    "existing_field",
+                    "existing_snippet"
+                  ],
+                  "properties": {
+                    "draft_field": {"type": "string", "minLength": 1},
+                    "draft_snippet": {"type": "string"},
+                    "existing_field": {"type": "string", "minLength": 1},
+                    "existing_snippet": {"type": "string"}
+                  }
+                }
+              }
+            }
+          },
+          "revision": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["database_id", "body_sha256", "updated_at"],
+            "properties": {
+              "database_id": {"type": ["integer", "null"], "minimum": 1},
+              "body_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "updated_at": {"type": ["string", "null"]}
+            }
+          }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "actionable": {"const": true},
+              "graph_status": {"const": "actionable"},
+              "proposed_edit": {"type": "string"}
+            }
+          },
+          {
+            "properties": {
+              "actionable": {"const": false},
+              "graph_status": {
+                "enum": [
+                  "already_declared",
+                  "redundant_path",
+                  "would_cycle",
+                  "completed_prerequisite",
+                  "closed_not_planned",
+                  "container",
+                  "invalid_graph_region",
+                  "unmodeled_target",
+                  "incomplete_inventory"
+                ]
+              },
+              "proposed_edit": {"type": "null"}
+            }
+          }
+        ]
+      }
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "issue",
+          "authored_id",
+          "frontmatter",
+          "title",
+          "work_state",
+          "direction",
+          "rule_id",
+          "score",
+          "uncertainty",
+          "reason",
+          "graph_status",
+          "actionable",
+          "proposed_edit",
+          "matched_fields",
+          "revision"
+        ],
+        "properties": {
+          "issue": {"type": "string", "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"},
+          "authored_id": {
+            "type": ["string", "null"],
+            "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"
+          },
+          "frontmatter": {"enum": ["valid", "stale_id", "invalid", "unmodeled"]},
+          "title": {"type": "string"},
+          "work_state": {
+            "enum": [
+              "open",
+              "active",
+              "parked",
+              "blocked",
+              "reopened",
+              "unmodeled",
+              "completed",
+              "declined",
+              "closed"
+            ]
+          },
+          "direction": {"const": "blocks"},
+          "rule_id": {
+            "enum": [
+              "explicit_blocked_by",
+              "explicit_prerequisite_ref",
+              "explicit_dependent_ref",
+              "prerequisite_matches_outcome",
+              "reversed_order_clause",
+              "consumer_clause_matches_supply",
+              "stage_hierarchy"
+            ]
+          },
+          "score": {"type": "integer", "minimum": 0, "maximum": 10000},
+          "uncertainty": {"enum": ["low", "medium", "high"]},
+          "reason": {"type": "string", "minLength": 1},
+          "graph_status": {
+            "enum": [
+              "actionable",
+              "already_declared",
+              "redundant_path",
+              "would_cycle",
+              "completed_prerequisite",
+              "closed_not_planned",
+              "container",
+              "invalid_graph_region",
+              "unmodeled_target",
+              "incomplete_inventory"
+            ]
+          },
+          "actionable": {"type": "boolean"},
+          "proposed_edit": {
+            "type": ["string", "null"],
+            "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*\\.blocked_by \\+= [^/#\\s]+/[^/#\\s]+#DRAFT$"
+          },
+          "matched_fields": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["draft", "existing", "evidence"],
+            "properties": {
+              "draft": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "enum": [
+                    "Title",
+                    "Outcome",
+                    "Scope",
+                    "Out of scope",
+                    "Prerequisites",
+                    "Safe intermediate state",
+                    "Acceptance",
+                    "Background",
+                    "Approach",
+                    "Test plan",
+                    "Contracts touched",
+                    "Body",
+                    "Frontmatter .blocked_by"
+                  ]
+                }
+              },
+              "existing": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "enum": [
+                    "Title",
+                    "Outcome",
+                    "Scope",
+                    "Out of scope",
+                    "Prerequisites",
+                    "Safe intermediate state",
+                    "Acceptance",
+                    "Background",
+                    "Approach",
+                    "Test plan",
+                    "Contracts touched",
+                    "Body",
+                    "Frontmatter .blocked_by"
+                  ]
+                }
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "draft_field",
+                    "draft_snippet",
+                    "existing_field",
+                    "existing_snippet"
+                  ],
+                  "properties": {
+                    "draft_field": {"type": "string", "minLength": 1},
+                    "draft_snippet": {"type": "string"},
+                    "existing_field": {"type": "string", "minLength": 1},
+                    "existing_snippet": {"type": "string"}
+                  }
+                }
+              }
+            }
+          },
+          "revision": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["database_id", "body_sha256", "updated_at"],
+            "properties": {
+              "database_id": {"type": ["integer", "null"], "minimum": 1},
+              "body_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "updated_at": {"type": ["string", "null"]}
+            }
+          }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "actionable": {"const": true},
+              "graph_status": {"const": "actionable"},
+              "proposed_edit": {"type": "string"}
+            }
+          },
+          {
+            "properties": {
+              "actionable": {"const": false},
+              "graph_status": {
+                "enum": [
+                  "already_declared",
+                  "redundant_path",
+                  "would_cycle",
+                  "completed_prerequisite",
+                  "closed_not_planned",
+                  "container",
+                  "invalid_graph_region",
+                  "unmodeled_target",
+                  "incomplete_inventory"
+                ]
+              },
+              "proposed_edit": {"type": "null"}
+            }
+          }
+        ]
+      }
+    },
+    "abstained": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "issue",
+          "authored_id",
+          "frontmatter",
+          "title",
+          "work_state",
+          "direction",
+          "rule_id",
+          "score",
+          "uncertainty",
+          "reason",
+          "actionable",
+          "proposed_edit",
+          "matched_fields",
+          "revision"
+        ],
+        "properties": {
+          "issue": {"type": "string", "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"},
+          "authored_id": {
+            "type": ["string", "null"],
+            "pattern": "^[^/#\\s]+/[^/#\\s]+#[1-9][0-9]*$"
+          },
+          "frontmatter": {"enum": ["valid", "stale_id", "invalid", "unmodeled"]},
+          "title": {"type": "string"},
+          "work_state": {
+            "enum": [
+              "open",
+              "active",
+              "parked",
+              "blocked",
+              "reopened",
+              "unmodeled",
+              "completed",
+              "declined",
+              "closed"
+            ]
+          },
+          "direction": {"const": "ambiguous"},
+          "rule_id": {
+            "enum": [
+              "conflicting_direction_ambiguous",
+              "coupled_contract_ambiguous"
+            ]
+          },
+          "score": {"type": "integer", "minimum": 0, "maximum": 10000},
+          "uncertainty": {"const": "high"},
+          "reason": {"type": "string", "minLength": 1},
+          "actionable": {"const": false},
+          "proposed_edit": {"type": "null"},
+          "matched_fields": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["draft", "existing", "evidence"],
+            "properties": {
+              "draft": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "enum": [
+                    "Title",
+                    "Outcome",
+                    "Scope",
+                    "Out of scope",
+                    "Prerequisites",
+                    "Safe intermediate state",
+                    "Acceptance",
+                    "Background",
+                    "Approach",
+                    "Test plan",
+                    "Contracts touched",
+                    "Body",
+                    "Frontmatter .blocked_by"
+                  ]
+                }
+              },
+              "existing": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "enum": [
+                    "Title",
+                    "Outcome",
+                    "Scope",
+                    "Out of scope",
+                    "Prerequisites",
+                    "Safe intermediate state",
+                    "Acceptance",
+                    "Background",
+                    "Approach",
+                    "Test plan",
+                    "Contracts touched",
+                    "Body",
+                    "Frontmatter .blocked_by"
+                  ]
+                }
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "draft_field",
+                    "draft_snippet",
+                    "existing_field",
+                    "existing_snippet"
+                  ],
+                  "properties": {
+                    "draft_field": {"type": "string", "minLength": 1},
+                    "draft_snippet": {"type": "string"},
+                    "existing_field": {"type": "string", "minLength": 1},
+                    "existing_snippet": {"type": "string"}
+                  }
+                }
+              }
+            }
+          },
+          "revision": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["database_id", "body_sha256", "updated_at"],
+            "properties": {
+              "database_id": {"type": ["integer", "null"], "minimum": 1},
+              "body_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "updated_at": {"type": ["string", "null"]}
+            }
+          }
+        }
+      }
+    },
+    "forge_writes": {"const": 0}
+  }
+}

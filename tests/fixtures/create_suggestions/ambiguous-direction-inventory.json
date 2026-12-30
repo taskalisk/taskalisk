@@ -1,0 +1,43 @@
+{
+  "bundle": "taskalisk-create-inventory/1",
+  "issues": [
+    {
+      "author": {
+        "login": "maintainer",
+        "type": "User"
+      },
+      "author_association": "OWNER",
+      "body": "```yaml\n.dag: issue-dag/2\n.id: example/tasks#7\n.kind: task\n.type: feature\n.blocked_by: []\n.size_hours: 4\n```\n\n## Outcome\nThe broker negotiates `lease-frame-v2` handshake messages on incoming worker sessions.\n\n## Scope\nDecode and validate `lease-frame-v2` sequence counters and capability flags on the broker socket.\n\n## Out of scope\nTLS certificate rotation.\n\n## Prerequisites\nnone\n\n## Safe intermediate state\nLegacy v1 sessions continue to negotiate cleanly.\n\n## Acceptance\n- [ ] Broker and worker agree on `lease-frame-v2` sequence counters and capability flags.\n\n## Contracts touched\nShared `lease-frame-v2` wire handshake envelope coordinated with worker session framing.\n",
+      "closed_at": null,
+      "created_at": "2026-11-06T09:00:00Z",
+      "database_id": 2007,
+      "number": 7,
+      "reopened": false,
+      "repository": "example/tasks",
+      "state": "open",
+      "state_reason": null,
+      "title": "Negotiate lease-frame-v2 handshake messages in broker",
+      "updated_at": "2026-11-06T09:30:00Z"
+    }
+  ],
+  "limits": {
+    "max_pages": 50,
+    "page_size": 100
+  },
+  "post_scan_repository": {
+    "canonical": "example/tasks",
+    "database_id": 424200
+  },
+  "repository": {
+    "canonical": "example/tasks",
+    "database_id": 424200,
+    "requested": "example/tasks"
+  },
+  "scan": {
+    "excluded_pull_requests": 0,
+    "pages_read": 1,
+    "total_reported": 1,
+    "transport_reasons": [],
+    "truncated_by_limit": false
+  }
+}

@@ -24,8 +24,10 @@ For the operator procedure and a worked name-reuse example, see [Validate retire
 | [`parked`](#deliberately-held-tasks) | the live inputs to `plan` | nothing |
 | [`views render --roadmap OWNER/REPO#N`](#generated-view-comments) | the live inputs to `plan` | nothing |
 | [`views publish --roadmap OWNER/REPO#N`](#published-view-comments) | the live inputs to `plan`, `.taskalisk/views/enrollments.json` on the default branch, enrolled issue comments, and `refs/heads/taskalisk/views-state` | each enrolled generated comment, and the publication ledger |
-| `create --repo OWNER/REPO --title TITLE --body-file FILE` | a local task draft | nothing |
-| `create ... --approve DIGEST` | the same draft and the GitHub writer's access | a new issue and its self ID |
+| [`create --repo OWNER/REPO --title TITLE --body-file FILE`](#create-a-task-issue) | a local task draft | nothing |
+| [`create ... --collect-inventory [--max-pages N] [--capture-inventory FILE]`](#create-a-task-issue) | the local task draft, target repository metadata, and paginated GitHub issues (open and closed, pull requests excluded) | an optional new inventory capture file when `--capture-inventory FILE` is given |
+| [`create ... --from-inventory FILE`](#create-a-task-issue) | the local task draft and one captured inventory file | nothing |
+| [`create ... --approve DIGEST`](#create-a-task-issue) | the same draft and the GitHub writer's access | a new issue and its self ID |
 | [`rfc --rfc FILE --repo OWNER/REPO [--filed ROW=OWNER/REPO#N]`](#draft-tasks-from-an-rfc) | one local RFC | nothing |
 | [`rfc --rfc FILE --repo OWNER/REPO --issues FILE`](#report-rfc-rows-that-drifted-from-their-issues) | one local RFC and one local issues file | nothing |
 | `doctor` | the home default-branch commit and published `.taskalisk/scope.toml`, then GitHub observations for the home repository or `--repo OWNER/NAME` | nothing |
@@ -43,6 +45,8 @@ For the operator procedure and a worked name-reuse example, see [Validate retire
 | [`gate OWNER/REPO#N [--trust LOGIN]`](#merge-gate-report) | one pull request's head, threads, review requests, comments and head checks, its base branch's required checks, and the permission of each review receipt's author | nothing |
 | [`admit OWNER/REPO#N --head SHA [--require-reviewer LOGIN] [--check NAME] [--trust LOGIN]`](#merge-admission) | what `gate` reads, and the head once more | nothing |
 | [`audit --repo PATH`](#lifecycle-audit) | GitHub issue history, trusted closing PRs, branch ancestry and worktree inventory | nothing |
+| [`audit --capabilities [--repo PATH\|OWNER/REPO] [--max-pages N] [--max-comparisons N]`](#backlog-capability-audit) | target repository metadata, paginated GitHub issues (open and closed, pull requests excluded), and open pull requests | nothing |
+| [`audit --capabilities --from-inventory FILE [--repo OWNER/REPO] [--max-comparisons N]`](#backlog-capability-audit) | one captured `taskalisk-create-inventory/1` JSON file | nothing |
 | [`review-audit OWNER/REPO [--observations FILE] [--limit N] [--trust LOGIN]`](#review-audit-of-closed-pull-requests) | the closed pull requests of one repository with their reviews, threads and comments, and the permission of each disposition or receipt author; or recorded pages of them | nothing |
 | [`mission pin --file FILE --approve sha256:DIGEST --store DIR --scope OWNER/REPO --trust-owner LOGIN`](../missions.md) | one local manifest, the pin store and the GitHub account (`gh api user`) | one commit on `refs/taskalisk/missions/<mission>` in the pin store |
 | [`mission show --store DIR --mission ID [--digest sha256:DIGEST]`](../missions.md#amending) | the pin store | nothing |
@@ -327,6 +331,53 @@ Each `taskalisk.lifecycle_finding` identifies its rule, subject and evidence. L1
 
 To apply L2 during dispatch, select `taskalisk plan --repo . --profile taskalisk/lifecycle-audit/1 --capture-bundle`. It keeps a dependency-ready task on the frontier when its local task branch has commits beyond the observed default branch. With no admitted open PR, the task stays out of the batch. An unavailable PR inventory on such a branch produces an unavailable L2 finding and the same hold. The receipt records the compared tips and counts. `plan --from-record ... --offline` reproduces the frontier and batch from those captured inputs.
 
+### Backlog capability audit
+
+Run `taskalisk audit --capabilities --repo .` (or `--repo OWNER/REPO`) to audit required prerequisite capabilities across an existing repository backlog without modifying `issue-dag/2` frontmatter or scheduling (`taskalisk/taskalisk#667`). For offline replay without `gh`, Git, or a model call, supply a `taskalisk-create-inventory/1` capture with `--from-inventory FILE`:
+
+```sh
+taskalisk audit --capabilities \
+  --from-inventory tests/fixtures/capability_audit/sample-backlog-inventory.json \
+  --human
+```
+
+Observed output (`<receipt-path>` varies per working directory):
+
+```text
+CA-CAP-SATISFIED/1  example/tasks#4 [apparent-frontier]  [satisfied]  Requires Ed25519 signature verifier v1. provider=example/tasks#1
+  condition: scope=example/tasks target=client version=v1 availability=available
+  consumer_location: issue:example/tasks#4 [Prerequisites]:20 Requires Ed25519 signature verifier v1.
+  provider_location: issue:example/tasks#1 [Title]:1 Supply Ed25519 signature verifier v1
+  reason: Completed provider example/tasks#1 supplies the required capability with matching target and version.
+CA-CAP-MISSING-EDGE/1  example/tasks#4 [apparent-frontier]  [missing_edge]  Requires detached attestation manifest builder. provider=example/tasks#2
+  condition: scope=example/tasks target=client version=any availability=planned_open
+  consumer_location: issue:example/tasks#4 [Prerequisites]:21 Requires detached attestation manifest builder.
+  provider_location: issue:example/tasks#2 [Title]:1 Supply detached attestation manifest builder
+  proposed_edge: example/tasks#4.blocked_by += example/tasks#2
+  reason: Existing open issue example/tasks#2 supplies the required capability with compatible target and version, and is not reachable from example/tasks#4 in recorded .blocked_by edges.
+CA-CAP-NO-PROVIDER/1  example/tasks#4 [apparent-frontier]  [no_known_provider]  Requires hardware enclave unsealing for production client release. provider=none
+  condition: scope=example/tasks target=client version=any availability=unavailable
+  consumer_location: issue:example/tasks#4 [Prerequisites]:22 Requires hardware enclave unsealing for production client release.
+  provider_location: issue:example/tasks#3 [Title]:1 Prove hardware enclave unsealing in staging demo
+  reason: No admissible provider satisfies 'Requires hardware enclave unsealing for production client release.': example/tasks#3 covers only a demo/prototype target, while example/tasks#4 requires client/production delivery.
+Capability audit for example/tasks (taskalisk/capability-audit/1): complete (4/2000 issue(s), 9/50000 comparison(s))
+Edges: 1 observed (unchanged), 1 proposed
+Findings: 3 total (1 satisfied, 1 missing_edge, 1 no_known_provider, 0 conflicting_evidence, 0 insufficient_information)
+end: status 1; receipt at <receipt-path>
+```
+
+Under rule set `taskalisk/capability-audit/1`, Taskalisk indexes explicit requirement clauses (`Prerequisites`, ordering/dependency clauses, and declared `.blocked_by` edges) across open tasks, including apparent frontier nodes and tasks linked to active pull requests (`consumer_active_prs`). Each requirement is compared against pinned baseline contract observations and existing backlog issues using `scope`, `target` (separating runtime profiles such as `linux` versus `macos` or `browser` versus `native`, and separating `demo` prototypes from `client` or `production` delivery), `version`, and `availability`:
+
+| Rule ID | Disposition | Meaning |
+| --- | --- | --- |
+| `CA-CAP-SATISFIED/1` | `satisfied` | A verified baseline capability or a compatible completed or already-reachable provider satisfies the requirement. |
+| `CA-CAP-MISSING-EDGE/1` | `missing_edge` | An existing open compatible provider supplies the capability without a recorded `.blocked_by` path (`proposed_edge` names `DEPENDENT.blocked_by += BLOCKER`). |
+| `CA-CAP-NO-PROVIDER/1` | `no_known_provider` | Observation coverage is complete and explicit requirement evidence exists, yet no baseline capability or admissible backlog issue provides it (including missing tickets, wrong runtime profiles, `demo`-only proofs for `client` requirements, and `not_planned` or unavailable closed issues). `candidate_provider` is always `null`, never a fabricated issue ID; near-miss issues appear in `rejected_candidates`. |
+| `CA-CAP-CONFLICT/1` | `conflicting_evidence` | Requirement evidence contradicts recorded reverse `.blocked_by` reachability (`observed_reachability: "reverse"`) or forms a mutual prerequisite cycle; `proposed_edge` is `null`. |
+| `CA-CAP-INSUFFICIENT/1` | `insufficient_information` | Incomplete inventory scan, comparison budget exhaustion, unverified close reason, or an unarchived upstream observation gap prevents proving or refuting satisfaction; always includes an actionable `verification_question`. |
+
+Shared file paths, shared domain vocabulary, common authors, and low graph edge density never create an edge on their own, and silence in `Prerequisites: None` never proves a capability missing or present. Each run bounds work to 2,000 issues and `--max-comparisons N` pairwise comparisons (default 50,000, maximum 500,000; live pagination bounded by `--max-pages N`, default 50, maximum 1,000). Permuting issue or page arrival order reproduces the exact same canonically sorted [`taskalisk.capability_finding` 1.0.0](../../../skills/taskalisk/schemas/taskalisk.capability_finding.schema.json) lines followed by one [`taskalisk.capability_audit` 1.0.0](../../../skills/taskalisk/schemas/taskalisk.capability_audit.schema.json) summary record, keeping `observed_edges` separate from `proposed_edges` and `forge_writes` at `0`. Exit `0` means coverage is complete and every finding is `satisfied`; exit `1` means one or more findings or incomplete coverage reasons need attention; exit `2` reports an unreadable, invalid, or repository-mismatched input on stderr.
+
 ## Review audit of closed pull requests
 
 `taskalisk review-audit OWNER/REPO` reports the review findings of a repository's closed pull requests and the evidence that adjudicated each one (flyingrobots/taskalisk#316). It reads the closed and merged pull requests oldest first, 25 to a page, up to `--limit N` pull requests (default 200, at most 10000). With `--observations FILE` it replays recorded pages instead and reads nothing from GitHub. The command writes nothing to GitHub in either mode, and it never decides what a closure means for completion; #263 owns that decision.
@@ -573,9 +624,158 @@ Human output shows each body line as a quoted JSON string, preserving line
 breaks and literal escapes. Review the exact draft, then rerun with the displayed `--approve DIGEST`.
 The approval digest covers the destination, title and body. A changed draft
 requires a fresh preview. The preview appears on stdout. Its body does not
-enter the local receipt.
+enter the local receipt. Plain draft previews need no live GitHub connection.
 
-The approved invocation verifies the writer, creates one issue, then fills
+Add `--collect-inventory` to collect a read-only inventory of existing issues in
+`--repo` before filing (taskalisk/taskalisk#663). The preflight reads repository
+metadata and up to `--max-pages N` pages of 100 items (default 50, maximum
+1000) from `repos/OWNER/REPO/issues?state=all&sort=created&direction=asc`,
+excluding pull requests and sorting collected issues by number ascending
+(excluded pull requests still occupy slots on GitHub's 100-item `/issues` pages,
+so raise `--max-pages` on pull-request-heavy repositories). It
+includes open, active, parked, blocked, reopened, unmodeled, completed, and
+declined (`not_planned` or `duplicate`) issues, preserving canonical identities,
+state reasons, revision evidence (`body_sha256`, timestamps, author, and
+association), and decoded frontmatter graph context (including `stale_id`
+documents that still carry an old repository spelling in `.id`, plus within-repo
+`blocks_in_inventory` dependents). Inventory collection does not run the C1
+trust gate: issues authored by untrusted accounts appear in `issues`, `counts`
+(including `counts.modeled`, `counts.open`, and `counts.closed` when their body
+parses as `issue-dag` frontmatter), and `blocks_in_inventory` alongside
+maintainer issues. Issue titles, bodies, and references remain
+inert data: cross-repository `.blocked_by` or `.children` entries never expand
+read scope or confer write authority.
+
+Add `--capture-inventory FILE` alongside `--collect-inventory` to save a
+deterministic `taskalisk-create-inventory/1` JSON capture (`O_EXCL`, never
+overwriting an existing file, with declared secrets scrubbed; write capture
+files to an untracked or scratch path because they store raw issue bodies), and replay it offline without `gh` or network
+access using `--from-inventory FILE`. For example, run the checked-in replay
+fixture from a scratch working directory:
+
+```sh
+taskalisk create --repo example/tasks \
+  --title "Collect repository issue evidence before task creation" \
+  --body-file tests/fixtures/create_inventory/sample-draft.md \
+  --from-inventory tests/fixtures/create_inventory/sample-inventory.json \
+  --human
+```
+
+Observed abridged output (`<run-id>` and `<receipt-path>` vary per run, and the
+quoted draft body lines between `Create` and `Review the draft` are omitted for
+brevity):
+
+```text
+Issue inventory for example/tasks (canonical example/tasks): complete (2/50 page(s), 6 issue(s), 2 pull request(s) excluded)
+Fingerprint: ccf583876a3a98cce5f57a3e44e33140eec0ac1d4bddf3503eded3a36a79336c
+Counts: 6 total, 4 open, 2 closed, 5 modeled, 1 unmodeled, 1 parked, 1 completed, 1 declined, 1 reopened
+  example/tasks#1  [completed]  valid  Establish base issue-dag parser
+  example/tasks#2  [declined]  valid  Prototype title-only search
+  example/tasks#3  [reopened]  valid  Handle reopened pagination regression
+  example/tasks#4  [parked]  valid  Resume parked discovery cache
+  example/tasks#5  [open]  stale_id  Migrate historical issue references
+  example/tasks#6  [unmodeled]  unmodeled  Audit seed discovery limits on last page
+Candidate suggestions for example/tasks#DRAFT (coverage complete): 0 duplicate(s), 1 blocked_by, 0 blocks, 0 abstained
+Possible duplicates: none
+Suggested blocked_by (prerequisites) (1):
+  example/tasks#1  [completed]  graph=already_declared  uncertainty=low  rev=076c34f08351  Establish base issue-dag parser
+    edit: none (already_declared)
+    matched: draft [Prerequisites] <-> existing [Outcome]
+    reason: Draft cites example/tasks#1 as a required prerequisite (rule explicit_prerequisite_ref).
+Suggested blocks (dependents): none
+Create "Collect repository issue evidence before task creation" in example/tasks
+...
+Review the draft, then rerun with --approve 71a7aafcb83a3e5336f39808f8eb540ad25a80a99ab569ef27b76b36542d6a17. Creation sets .id from the issue reference GitHub assigns.
+run <run-id>; receipt at <receipt-path>
+```
+
+Right after `taskalisk.create_inventory`, `create` emits one
+[`taskalisk.create_suggestions` 1.0.0](../../../skills/taskalisk/schemas/taskalisk.create_suggestions.schema.json)
+result line (`draft_reference` as `OWNER/REPO#DRAFT`, `inventory_fingerprint`,
+`coverage_complete`, `counts`, `duplicates`, `blocked_by`, `blocks`,
+`abstained`, and `forge_writes: 0`, taskalisk/taskalisk#664). The baseline
+matcher runs deterministically offline without a model or external inference
+service, resolving same-number `stale_id` self IDs to canonical repository
+identities and treating all issue text as inert data:
+
+1. **`duplicates` (*Possible duplicates*)**: Existing issues covering the same
+   primary outcome while respecting negation polarity, `Out of scope`
+   exclusions, and distinct delivery targets (such as a trusted demo versus
+   client distribution). Each entry names `uncovered` `Acceptance` or `Scope`
+   items in the draft that the existing issue does not cover.
+2. **`blocked_by` (*Suggested prerequisites*)**: Existing issues supplying a
+   capability that the draft's `Prerequisites`, ordering clauses (including
+   reversed passive wording such as `"A is required before B"`), or integration
+   stage consumes. Actionable proposals read
+   `OWNER/REPO#DRAFT.blocked_by += OWNER/REPO#N`.
+3. **`blocks` (*Suggested dependents*)**: Open existing issues whose
+   `Prerequisites`, ordering clauses, or verification stage consume what the
+   draft supplies. Actionable proposals read
+   `OWNER/REPO#N.blocked_by += OWNER/REPO#DRAFT`, keeping edges exclusively in
+   the dependent's `.blocked_by` without introducing a `.blocks` frontmatter
+   key.
+4. **`abstained` (*Ambiguous direction*)**: Coupled peer tasks sharing specific
+   contract identifiers or conflicting bidirectional prerequisite cues where
+   producer-consumer direction cannot be established (`direction: "ambiguous"`,
+   `uncertainty: "high"`, `actionable: false`, `proposed_edit: null`).
+
+Every candidate carries canonical `issue`, `authored_id`, `frontmatter`,
+`work_state`, `rule_id`, `score`, `uncertainty`, `reason`, `matched_fields`
+(`draft`, `existing`, and bounded `evidence` snippets), and `revision`
+(`database_id`, `body_sha256`, `updated_at`). Before proposing an edit on
+`blocked_by` or `blocks`, Taskalisk classifies `graph_status` and suppresses
+`proposed_edit` (`null`, `actionable: false`) on `already_declared`,
+`redundant_path`, `would_cycle`, `completed_prerequisite`,
+`closed_not_planned`, `container`, `invalid_graph_region`, `unmodeled_target`,
+or `incomplete_inventory`.
+
+For a worked `A -> B -> C` dependency pipeline (`example/tasks#10` supplies a
+deterministic Wasm sandbox runtime, the draft embeds it in the worker host, and
+`example/tasks#11` tests that embedding), run the checked-in fixture from a
+scratch working directory:
+
+```sh
+taskalisk create --repo example/tasks \
+  --title "Embed deterministic Wasm sandbox runtime in worker host" \
+  --body-file tests/fixtures/create_suggestions/abc-runtime-draft-b.md \
+  --from-inventory tests/fixtures/create_suggestions/abc-runtime-inventory.json \
+  --human
+```
+
+Observed suggestions section from the `--human` output:
+
+```text
+Candidate suggestions for example/tasks#DRAFT (coverage complete): 0 duplicate(s), 1 blocked_by, 1 blocks, 0 abstained
+Possible duplicates: none
+Suggested blocked_by (prerequisites) (1):
+  example/tasks#10  [open]  graph=actionable  uncertainty=low  rev=fb1a7aef4bf8  Supply deterministic Wasm sandbox runtime
+    edit: example/tasks#DRAFT.blocked_by += example/tasks#10
+    matched: draft [Title, Outcome, Scope, Prerequisites, Acceptance] <-> existing [Title, Outcome, Scope, Acceptance]
+    reason: Draft prerequisite capability is supplied by example/tasks#10 (rule prerequisite_matches_outcome).
+Suggested blocks (dependents) (1):
+  example/tasks#11  [open]  graph=actionable  uncertainty=low  rev=7cb07979adc9  Test deterministic Wasm sandbox runtime embedding
+    edit: example/tasks#11.blocked_by += example/tasks#DRAFT
+    matched: draft [Title, Outcome, Scope, Acceptance] <-> existing [Title, Outcome, Scope, Prerequisites, Acceptance]
+    reason: Existing issue prerequisite capability is supplied by draft (rule prerequisite_matches_outcome).
+```
+
+When coverage is complete, `create` emits [`taskalisk.create_inventory`
+1.0.0](../../../skills/taskalisk/schemas/taskalisk.create_inventory.schema.json)
+and `taskalisk.create_suggestions` 1.0.0 followed by `taskalisk.create`
+(`status: approval_required`). When a scan cannot verify complete coverage,
+`coverage.complete` is `false` with one or more sorted `coverage.reasons`
+(`ambiguous_redirect`, `page_failure`, `permission_denied`, `rate_limited`,
+`repeated_page`, `stale_observation`, or `truncated`): `create` emits the
+incomplete `taskalisk.create_inventory` line and `taskalisk.create_suggestions`
+(`coverage_complete: false`, marking any otherwise-open edits
+`incomplete_inventory`), withholds any approval preview, writes no GitHub
+issue, and exits 2 with `create.inventory_incomplete`. Passing `--approve`
+together with `--collect-inventory` or `--from-inventory` also writes nothing
+and exits 2 with `create.inventory_read_only`. Capture and replay failures exit
+2 with `create.inventory_capture_failed`, `create.inventory_unreadable`,
+`create.inventory_invalid`, or `create.inventory_repo_mismatch`.
+
+The approved invocation (without inventory preflight flags) verifies the writer, creates one issue, then fills
 `.id` from the returned issue reference. Taskalisk rereads the draft before
 the second write to detect an intervening change. That check is optimistic.
 If creation is unconfirmed or the second write fails, inspect GitHub before
@@ -675,6 +875,8 @@ The table gives each one's version. A version is a draft until a release names i
 | `taskalisk.edge` | 1.0.0 | `edge` | edge of the reduced graph, with its evidence |
 | `taskalisk.finding` | 1.0.0, 1.1.0 with qualified PR identities, 1.2.0 for task-writing warnings, 1.3.0 for a title join with its `detail`, 1.4.0 for an empty Outcome | `finding` | thing a reader must see (codes below) |
 | `taskalisk.create` | 1.0.0 | `create` | exact draft and approval digest, or the completed issue reference |
+| `taskalisk.create_inventory` | 1.0.0 | `create_inventory` | read-only repository issue inventory, coverage report, and fingerprint before `create` preview (see *Create a task issue*) |
+| `taskalisk.create_suggestions` | 1.0.0 | `create_suggestions` | ranked duplicate, `blocked_by`, `blocks`, and `abstained` candidate suggestions for a task draft against a `create` inventory (see *Create a task issue*) |
 | `taskalisk.rfc_draft` | 1.0.0 | `rfc_draft` | row of an RFC's task table, in filing order (see *Draft tasks from an RFC*) |
 | `taskalisk.rfc_drift` | 1.0.0 | `rfc_drift` | row of an RFC's task table against its issues, then issue whose row was removed (see *Report RFC rows that drifted from their issues*) |
 | `taskalisk.artifact` | 1.0.0 | `artifact` | build artifact an `ok` plan wrote beside its receipt: `dag.json`, `dag.md`, `dag.dot`, then `manifest.json` (see *Build artifacts*) |
@@ -695,6 +897,8 @@ The table gives each one's version. A version is a draft until a release names i
 | `taskalisk.merge_gate` | 1.0.0 | `merge_gate` | `gate` run: one pull request's merge-gate inputs at its exact head (see *Merge gate report*) |
 | `taskalisk.merge_admission` | 1.0.0 | `merge_admission` | `admit` run: whether the review evidence, the roster and CI cover the complete candidate at the expected head (see *Merge admission*) |
 | `taskalisk.lifecycle_finding` | 1.0.0 | `lifecycle_finding` | Lifecycle rule, subject, evidence and dispatch consequence |
+| `taskalisk.capability_finding` | 1.0.0 | `capability_finding` | `audit --capabilities` run: one prerequisite capability finding with rule ID, condition, locations, disposition, and optional proposed `.blocked_by +=` edge (see *Backlog capability audit*) |
+| `taskalisk.capability_audit` | 1.0.0 | `capability_audit` | `audit --capabilities` run (last): coverage completeness, comparison counts, separated `observed_edges` and `proposed_edges`, and counts by disposition (see *Backlog capability audit*) |
 | `taskalisk.review_audit_pull_request` | 1.0.0 | `review_audit_pull_request` | `review-audit` run: one closed pull request, before its findings (see *Review audit of closed pull requests*) |
 | `taskalisk.review_finding` | 1.0.0 | `review_finding` | `review-audit` run: one review finding with its timing, resolution and adjudication |
 | `taskalisk.review_audit` | 1.0.0 | `review_audit` | `review-audit` run (last): the totals and whether every list was read |
@@ -921,6 +1125,11 @@ The ordinary run protocol follows this exit table. Standalone `compat` uses [its
 | `repository_move.rewrite_preflight_refused` | `compare-repo-moves --rewrite-preflight` could not show the comparison would accept: `detail.reason` is `baseline_invalid` (not a reproducible alias capture or record), `baseline_incomplete` (its plan has no complete rank and batch), `settings_refused` (the planned settings would not verify against the baseline's repository bindings; `detail.refusal` is the alias refusal), `settings_home_differs` (the planned settings resolve another home than the baseline's; `detail.baseline` and `detail.settings` name both) or `settings_roots_differ` (their roots, respelt through the approvals with canonical names, differ from the baseline's; `detail.baseline` and `detail.settings` list both). Respelling the home or a root with its canonical name passes | false |
 | `plan.reads_disabled` | `--offline` with no `--from-bundle` or `--from-record` | false |
 | `graph.cycle`, `graph.unresolved_prerequisites` | the graph could not be ranked | false |
+| `create.inventory_incomplete` | `create` with `--collect-inventory` or `--from-inventory` observed incomplete repository issue coverage (`detail.reasons` lists `ambiguous_redirect`, `page_failure`, `permission_denied`, `rate_limited`, `repeated_page`, `stale_observation`, or `truncated`) and withheld the approval preview without writing to GitHub | true on live `--collect-inventory` when every reason is transient (`page_failure`, `rate_limited`, `repeated_page`, or `stale_observation`); false otherwise and always false on `--from-inventory` |
+| `create.inventory_read_only` | `--approve` was combined with `--collect-inventory` or `--from-inventory`; nothing was written | false |
+| `create.inventory_capture_failed` | `--capture-inventory` could not create or write the new `taskalisk-create-inventory/1` file (`O_EXCL`, or a declared secret remained after scrubbing) | false |
+| `create.inventory_unreadable`, `create.inventory_invalid` | the `--from-inventory` file could not be read as UTF-8 within 64 MiB, or was not a valid `taskalisk-create-inventory/1` bundle within schema bounds | false |
+| `create.inventory_repo_mismatch` | the `--from-inventory` capture's `repository.requested` differed from `--repo` | false |
 
 An error from a `gh` or `git` call carries `detail: {source, error, phase}`, where `phase` is
 `edge_edit` (before or at the write), or `discovery`.
@@ -951,7 +1160,9 @@ the scope, an untrusted child) is a command error with a receipt.
 The Rust writer creates a receipt under `.parley/receipts/` and keeps the
 newest 50. A receipt carries the redacted question, input digests, steps,
 results, and the final status. The copied results can contain titles of
-trusted issues. Issue bodies are omitted from receipts. A captured observation
+trusted issues, and for `create` with `--collect-inventory` or
+`--from-inventory` also contain titles of all collected repository
+issues—including untrusted issues—as inert data. Issue bodies are omitted from receipts. A captured observation
 bundle can contain trusted issue bodies and lives alongside the receipt.
 
 `artifact_hash` on the plan line is the SHA-256 of the canonical result document (keys sorted,

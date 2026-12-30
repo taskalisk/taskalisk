@@ -16,10 +16,20 @@ use crate::parley::{Run, schema_ref, schemas};
 
 pub const COMMAND: &str = "audit";
 const FINDING: (&str, &str) = ("taskalisk.lifecycle_finding", "1.0.0");
-const OUTPUT: [((&str, &str), &str); 3] = [
+pub const CAPABILITY_FINDING: (&str, &str) = ("taskalisk.capability_finding", "1.0.0");
+pub const CAPABILITY_AUDIT: (&str, &str) = ("taskalisk.capability_audit", "1.0.0");
+const OUTPUT: [((&str, &str), &str); 5] = [
     (
         FINDING,
         include_str!("../../../skills/taskalisk/schemas/taskalisk.lifecycle_finding.schema.json"),
+    ),
+    (
+        CAPABILITY_FINDING,
+        include_str!("../../../skills/taskalisk/schemas/taskalisk.capability_finding.schema.json"),
+    ),
+    (
+        CAPABILITY_AUDIT,
+        include_str!("../../../skills/taskalisk/schemas/taskalisk.capability_audit.schema.json"),
     ),
     (
         schemas::ERROR,

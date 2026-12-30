@@ -1,0 +1,133 @@
+{
+  "bundle": "taskalisk-create-inventory/1",
+  "issues": [
+    {
+      "author": {
+        "login": "maintainer",
+        "type": "User"
+      },
+      "author_association": "OWNER",
+      "body": "Legacy backlog item filed before issue-dag frontmatter existed.\n",
+      "closed_at": null,
+      "created_at": "2026-10-06T15:00:00Z",
+      "database_id": 1006,
+      "number": 6,
+      "reopened": false,
+      "repository": "example/tasks",
+      "state": "open",
+      "state_reason": null,
+      "title": "Audit seed discovery limits on last page",
+      "updated_at": "2026-10-06T15:30:00Z"
+    },
+    {
+      "author": {
+        "login": "maintainer",
+        "type": "User"
+      },
+      "author_association": "OWNER",
+      "body": "```yaml\n.dag: issue-dag/2\n.id: example/tasks#1\n.kind: task\n.type: feature\n.blocked_by: []\n.size_hours: 2\n```\n\n## Outcome\nEstablish the base parser.\n",
+      "closed_at": "2026-10-02T12:00:00Z",
+      "created_at": "2026-10-01T09:00:00Z",
+      "database_id": 1001,
+      "number": 1,
+      "reopened": false,
+      "repository": "example/tasks",
+      "state": "closed",
+      "state_reason": "completed",
+      "title": "Establish base issue-dag parser",
+      "updated_at": "2026-10-02T12:00:00Z"
+    },
+    {
+      "author": {
+        "login": "maintainer",
+        "type": "User"
+      },
+      "author_association": "OWNER",
+      "body": "```yaml\n.dag: issue-dag/2\n.id: example/tasks#3\n.kind: task\n.type: bug\n.blocked_by: [example/tasks#1]\n.size_hours: 2\n```\n\n## Outcome\nHandle reopened regression cleanly.\n",
+      "closed_at": null,
+      "created_at": "2026-10-03T10:00:00Z",
+      "database_id": 1003,
+      "number": 3,
+      "reopened": true,
+      "repository": "example/tasks",
+      "state": "open",
+      "state_reason": "reopened",
+      "title": "Handle reopened pagination regression",
+      "updated_at": "2026-10-05T08:00:00Z"
+    },
+    {
+      "author": {
+        "login": "maintainer",
+        "type": "User"
+      },
+      "author_association": "OWNER",
+      "body": "```yaml\n.dag: issue-dag/2\n.id: example/tasks#2\n.kind: task\n.type: spike\n.blocked_by: []\n```\n\n## Outcome\nSuperseded prototype.\n",
+      "closed_at": "2026-10-02T18:00:00Z",
+      "created_at": "2026-10-02T10:00:00Z",
+      "database_id": 1002,
+      "number": 2,
+      "reopened": false,
+      "repository": "example/tasks",
+      "state": "closed",
+      "state_reason": "not_planned",
+      "title": "Prototype title-only search",
+      "updated_at": "2026-10-02T18:00:00Z"
+    },
+    {
+      "author": {
+        "login": "maintainer",
+        "type": "User"
+      },
+      "author_association": "OWNER",
+      "body": "```yaml\n.dag: issue-dag/2\n.id: old-owner/tasks#5\n.kind: task\n.type: feature\n.blocked_by: [example/tasks#4]\n.size_hours: 4\n```\n\n## Outcome\nTask retaining historical self ID spelling.\n",
+      "closed_at": null,
+      "created_at": "2026-10-05T11:00:00Z",
+      "database_id": 1005,
+      "number": 5,
+      "reopened": false,
+      "repository": "example/tasks",
+      "state": "open",
+      "state_reason": null,
+      "title": "Migrate historical issue references",
+      "updated_at": "2026-10-05T11:00:00Z"
+    },
+    {
+      "author": {
+        "login": "maintainer",
+        "type": "User"
+      },
+      "author_association": "OWNER",
+      "body": "```yaml\n.dag: issue-dag/2\n.id: example/tasks#4\n.kind: task\n.type: feature\n.blocked_by: [example/tasks#1]\n.status: parked\n.size_hours: 3\n```\n\n## Outcome\nResume parked discovery cache.\n",
+      "closed_at": null,
+      "created_at": "2026-10-04T09:30:00Z",
+      "database_id": 1004,
+      "number": 4,
+      "reopened": false,
+      "repository": "example/tasks",
+      "state": "open",
+      "state_reason": null,
+      "title": "Resume parked discovery cache",
+      "updated_at": "2026-10-04T14:00:00Z"
+    }
+  ],
+  "limits": {
+    "max_pages": 50,
+    "page_size": 100
+  },
+  "post_scan_repository": {
+    "canonical": "example/tasks",
+    "database_id": 424200
+  },
+  "repository": {
+    "canonical": "example/tasks",
+    "database_id": 424200,
+    "requested": "example/tasks"
+  },
+  "scan": {
+    "excluded_pull_requests": 2,
+    "pages_read": 2,
+    "total_reported": null,
+    "transport_reasons": [],
+    "truncated_by_limit": false
+  }
+}

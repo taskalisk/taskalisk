@@ -4328,6 +4328,7 @@ fn create_help_describes_the_actual_result_and_error_schemas() {
         .expect("command help");
     for (id, version) in [
         ("taskalisk.create", "1.0.0"),
+        ("taskalisk.create_inventory", "1.0.0"),
         ("parley.error", "2.0.0"),
         ("parley.startup.failed", "1.0.0"),
     ] {
@@ -4340,6 +4341,33 @@ fn create_help_describes_the_actual_result_and_error_schemas() {
         assert!(output.iter().any(|line| line["event"] == "schema"
             && line["id"] == id
             && line["version"] == version));
+    }
+    let reads = help["effects"]["reads"].as_array().expect("effects.reads");
+    let writes = help["effects"]["writes"]
+        .as_array()
+        .expect("effects.writes");
+    for expected_read in [
+        "body file",
+        "github:authenticated account and repository permissions",
+        "github:new issue body",
+        "github:repository metadata (with --collect-inventory)",
+        "github:repository issues (with --collect-inventory)",
+        "inventory capture file (with --from-inventory)",
+    ] {
+        assert!(
+            reads.contains(&json!(expected_read)),
+            "missing read effect {expected_read:?} in {reads:?}"
+        );
+    }
+    for expected_write in [
+        "github:new issue",
+        "github:new issue body",
+        "inventory capture file (with --capture-inventory)",
+    ] {
+        assert!(
+            writes.contains(&json!(expected_write)),
+            "missing write effect {expected_write:?} in {writes:?}"
+        );
     }
     assert_valid(&output);
 }
