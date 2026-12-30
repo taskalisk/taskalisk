@@ -619,25 +619,104 @@ Counts: 6 total, 4 open, 2 closed, 5 modeled, 1 unmodeled, 1 parked, 1 completed
   example/tasks#4  [parked]  valid  Resume parked discovery cache
   example/tasks#5  [open]  stale_id  Migrate historical issue references
   example/tasks#6  [unmodeled]  unmodeled  Audit seed discovery limits on last page
+Candidate suggestions for example/tasks#DRAFT (coverage complete): 0 duplicate(s), 1 blocked_by, 0 blocks, 0 abstained
+Possible duplicates: none
+Suggested blocked_by (prerequisites) (1):
+  example/tasks#1  [completed]  graph=already_declared  uncertainty=low  rev=076c34f08351  Establish base issue-dag parser
+    edit: none (already_declared)
+    matched: draft [Prerequisites] <-> existing [Outcome]
+    reason: Draft cites example/tasks#1 as a required prerequisite (rule explicit_prerequisite_ref).
+Suggested blocks (dependents): none
 Create "Collect repository issue evidence before task creation" in example/tasks
 ...
 Review the draft, then rerun with --approve 71a7aafcb83a3e5336f39808f8eb540ad25a80a99ab569ef27b76b36542d6a17. Creation sets .id from the issue reference GitHub assigns.
 run <run-id>; receipt at <receipt-path>
 ```
 
-When coverage is complete, `create` emits one [`taskalisk.create_inventory`
+Right after `taskalisk.create_inventory`, `create` emits one
+[`taskalisk.create_suggestions` 1.0.0](../../../skills/taskalisk/schemas/taskalisk.create_suggestions.schema.json)
+result line (`draft_reference` as `OWNER/REPO#DRAFT`, `inventory_fingerprint`,
+`coverage_complete`, `counts`, `duplicates`, `blocked_by`, `blocks`,
+`abstained`, and `forge_writes: 0`, taskalisk/taskalisk#664). The baseline
+matcher runs deterministically offline without a model or external inference
+service, resolving same-number `stale_id` self IDs to canonical repository
+identities and treating all issue text as inert data:
+
+1. **`duplicates` (*Possible duplicates*)**: Existing issues covering the same
+   primary outcome while respecting negation polarity, `Out of scope`
+   exclusions, and distinct delivery targets (such as a trusted demo versus
+   client distribution). Each entry names `uncovered` `Acceptance` or `Scope`
+   items in the draft that the existing issue does not cover.
+2. **`blocked_by` (*Suggested prerequisites*)**: Existing issues supplying a
+   capability that the draft's `Prerequisites`, ordering clauses (including
+   reversed passive wording such as `"A is required before B"`), or integration
+   stage consumes. Actionable proposals read
+   `OWNER/REPO#DRAFT.blocked_by += OWNER/REPO#N`.
+3. **`blocks` (*Suggested dependents*)**: Open existing issues whose
+   `Prerequisites`, ordering clauses, or verification stage consume what the
+   draft supplies. Actionable proposals read
+   `OWNER/REPO#N.blocked_by += OWNER/REPO#DRAFT`, keeping edges exclusively in
+   the dependent's `.blocked_by` without introducing a `.blocks` frontmatter
+   key.
+4. **`abstained` (*Ambiguous direction*)**: Coupled peer tasks sharing specific
+   contract identifiers or conflicting bidirectional prerequisite cues where
+   producer-consumer direction cannot be established (`direction: "ambiguous"`,
+   `uncertainty: "high"`, `actionable: false`, `proposed_edit: null`).
+
+Every candidate carries canonical `issue`, `authored_id`, `frontmatter`,
+`work_state`, `rule_id`, `score`, `uncertainty`, `reason`, `matched_fields`
+(`draft`, `existing`, and bounded `evidence` snippets), and `revision`
+(`database_id`, `body_sha256`, `updated_at`). Before proposing an edit on
+`blocked_by` or `blocks`, Taskalisk classifies `graph_status` and suppresses
+`proposed_edit` (`null`, `actionable: false`) on `already_declared`,
+`redundant_path`, `would_cycle`, `completed_prerequisite`,
+`closed_not_planned`, `container`, `invalid_graph_region`, `unmodeled_target`,
+or `incomplete_inventory`.
+
+For a worked `A -> B -> C` dependency pipeline (`example/tasks#10` supplies a
+deterministic Wasm sandbox runtime, the draft embeds it in the worker host, and
+`example/tasks#11` tests that embedding), run the checked-in fixture from a
+scratch working directory:
+
+```sh
+taskalisk create --repo example/tasks \
+  --title "Embed deterministic Wasm sandbox runtime in worker host" \
+  --body-file tests/fixtures/create_suggestions/abc-runtime-draft-b.md \
+  --from-inventory tests/fixtures/create_suggestions/abc-runtime-inventory.json \
+  --human
+```
+
+Observed suggestions section from the `--human` output:
+
+```text
+Candidate suggestions for example/tasks#DRAFT (coverage complete): 0 duplicate(s), 1 blocked_by, 1 blocks, 0 abstained
+Possible duplicates: none
+Suggested blocked_by (prerequisites) (1):
+  example/tasks#10  [open]  graph=actionable  uncertainty=low  rev=fb1a7aef4bf8  Supply deterministic Wasm sandbox runtime
+    edit: example/tasks#DRAFT.blocked_by += example/tasks#10
+    matched: draft [Title, Outcome, Scope, Prerequisites, Acceptance] <-> existing [Title, Outcome, Scope, Acceptance]
+    reason: Draft prerequisite capability is supplied by example/tasks#10 (rule prerequisite_matches_outcome).
+Suggested blocks (dependents) (1):
+  example/tasks#11  [open]  graph=actionable  uncertainty=low  rev=7cb07979adc9  Test deterministic Wasm sandbox runtime embedding
+    edit: example/tasks#11.blocked_by += example/tasks#DRAFT
+    matched: draft [Title, Outcome, Scope, Acceptance] <-> existing [Title, Outcome, Scope, Prerequisites, Acceptance]
+    reason: Existing issue prerequisite capability is supplied by draft (rule prerequisite_matches_outcome).
+```
+
+When coverage is complete, `create` emits [`taskalisk.create_inventory`
 1.0.0](../../../skills/taskalisk/schemas/taskalisk.create_inventory.schema.json)
-result line (`coverage.complete: true`, `inventory_fingerprint`, `counts`, and
-`issues`) followed by `taskalisk.create` (`status: approval_required`). When a
-scan cannot verify complete coverage, `coverage.complete` is `false` with one or
-more sorted `coverage.reasons` (`ambiguous_redirect`, `page_failure`,
-`permission_denied`, `rate_limited`, `repeated_page`, `stale_observation`, or
-`truncated`): `create` emits the incomplete `taskalisk.create_inventory` line,
-withholds any approval preview, writes no GitHub issue, and exits 2 with
-`create.inventory_incomplete`. Passing `--approve` together with
-`--collect-inventory` or `--from-inventory` also writes nothing and exits 2 with
-`create.inventory_read_only`. Capture and replay failures exit 2 with
-`create.inventory_capture_failed`, `create.inventory_unreadable`,
+and `taskalisk.create_suggestions` 1.0.0 followed by `taskalisk.create`
+(`status: approval_required`). When a scan cannot verify complete coverage,
+`coverage.complete` is `false` with one or more sorted `coverage.reasons`
+(`ambiguous_redirect`, `page_failure`, `permission_denied`, `rate_limited`,
+`repeated_page`, `stale_observation`, or `truncated`): `create` emits the
+incomplete `taskalisk.create_inventory` line and `taskalisk.create_suggestions`
+(`coverage_complete: false`, marking any otherwise-open edits
+`incomplete_inventory`), withholds any approval preview, writes no GitHub
+issue, and exits 2 with `create.inventory_incomplete`. Passing `--approve`
+together with `--collect-inventory` or `--from-inventory` also writes nothing
+and exits 2 with `create.inventory_read_only`. Capture and replay failures exit
+2 with `create.inventory_capture_failed`, `create.inventory_unreadable`,
 `create.inventory_invalid`, or `create.inventory_repo_mismatch`.
 
 The approved invocation (without inventory preflight flags) verifies the writer, creates one issue, then fills
@@ -741,6 +820,7 @@ The table gives each one's version. A version is a draft until a release names i
 | `taskalisk.finding` | 1.0.0, 1.1.0 with qualified PR identities, 1.2.0 for task-writing warnings, 1.3.0 for a title join with its `detail`, 1.4.0 for an empty Outcome | `finding` | thing a reader must see (codes below) |
 | `taskalisk.create` | 1.0.0 | `create` | exact draft and approval digest, or the completed issue reference |
 | `taskalisk.create_inventory` | 1.0.0 | `create_inventory` | read-only repository issue inventory, coverage report, and fingerprint before `create` preview (see *Create a task issue*) |
+| `taskalisk.create_suggestions` | 1.0.0 | `create_suggestions` | ranked duplicate, `blocked_by`, `blocks`, and `abstained` candidate suggestions for a task draft against a `create` inventory (see *Create a task issue*) |
 | `taskalisk.rfc_draft` | 1.0.0 | `rfc_draft` | row of an RFC's task table, in filing order (see *Draft tasks from an RFC*) |
 | `taskalisk.rfc_drift` | 1.0.0 | `rfc_drift` | row of an RFC's task table against its issues, then issue whose row was removed (see *Report RFC rows that drifted from their issues*) |
 | `taskalisk.artifact` | 1.0.0 | `artifact` | build artifact an `ok` plan wrote beside its receipt: `dag.json`, `dag.md`, `dag.dot`, then `manifest.json` (see *Build artifacts*) |

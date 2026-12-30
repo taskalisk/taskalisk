@@ -1,0 +1,12 @@
+Candidate suggestions for example/tasks#DRAFT (coverage complete): 0 duplicate(s), 1 blocked_by, 1 blocks, 0 abstained
+Possible duplicates: none
+Suggested blocked_by (prerequisites) (1):
+  example/tasks#10  [open]  graph=actionable  uncertainty=low  rev=fb1a7aef4bf8  Supply deterministic Wasm sandbox runtime
+    edit: example/tasks#DRAFT.blocked_by += example/tasks#10
+    matched: draft [Title, Outcome, Scope, Prerequisites, Acceptance] <-> existing [Title, Outcome, Scope, Acceptance]
+    reason: Draft prerequisite capability is supplied by example/tasks#10 (rule prerequisite_matches_outcome).
+Suggested blocks (dependents) (1):
+  example/tasks#11  [open]  graph=actionable  uncertainty=low  rev=7cb07979adc9  Test deterministic Wasm sandbox runtime embedding
+    edit: example/tasks#11.blocked_by += example/tasks#DRAFT
+    matched: draft [Title, Outcome, Scope, Acceptance] <-> existing [Title, Outcome, Scope, Prerequisites, Acceptance]
+    reason: Existing issue prerequisite capability is supplied by draft (rule prerequisite_matches_outcome).

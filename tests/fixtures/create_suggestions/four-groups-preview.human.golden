@@ -1,0 +1,16 @@
+Candidate suggestions for example/tasks#DRAFT (coverage complete): 1 duplicate(s), 1 blocked_by, 1 blocks, 0 abstained
+Possible duplicates (1):
+  example/tasks#2  [open]  uncertainty=low  rev=215723e44a88  Verify release manifest signatures prior to archive extraction
+    matched: draft [Title, Outcome, Scope, Acceptance] <-> existing [Title, Outcome, Scope, Acceptance]
+    reason: Existing issue covers the same primary outcome (rule duplicate_outcome).
+    uncovered: [Acceptance] Expired signing key rotation window emits a deterministic key-expired error code.
+Suggested blocked_by (prerequisites) (1):
+  example/tasks#1  [open]  graph=actionable  uncertainty=low  rev=0404b7873160  Supply pinned Ed25519 trust root bundle
+    edit: example/tasks#DRAFT.blocked_by += example/tasks#1
+    matched: draft [Scope, Prerequisites] <-> existing [Title, Outcome, Scope, Acceptance]
+    reason: Draft prerequisite capability is supplied by example/tasks#1 (rule prerequisite_matches_outcome).
+Suggested blocks (dependents) (1):
+  example/tasks#3  [open]  graph=actionable  uncertainty=low  rev=40ad9262be5f  Test upgrade rollback after signed release manifest verification
+    edit: example/tasks#3.blocked_by += example/tasks#DRAFT
+    matched: draft [Title, Outcome, Scope, Acceptance] <-> existing [Title, Outcome, Scope, Prerequisites, Acceptance]
+    reason: Existing issue prerequisite capability is supplied by draft (rule prerequisite_matches_outcome).
