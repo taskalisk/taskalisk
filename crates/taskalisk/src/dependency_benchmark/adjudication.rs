@@ -331,6 +331,15 @@ fn validate_case_adjudication(
         });
     }
 
+    for artifact in &raw.post_cutoff_artifacts {
+        if artifact.artifact_id.trim().is_empty() || artifact.forbidden_token.trim().is_empty() {
+            return Err(CorpusDecodeError::InvalidPostCutoffArtifact {
+                case_id,
+                reason: "artifact_id and forbidden_token must be non-empty",
+            });
+        }
+    }
+
     Ok(CaseAdjudication {
         case_id,
         cutoff_at: raw.cutoff_at,

@@ -241,11 +241,21 @@ class JimPrestartFixtureTests(unittest.TestCase):
                     _parse_utc_tuple(str(artifact["observed_at"])), cutoff
                 )
 
-            forbidden_tokens = [
-                str(artifact["forbidden_token"])
-                for artifact in all_post_artifacts
-                if _parse_utc_tuple(str(artifact["observed_at"])) > cutoff
-            ]
+            forbidden_needles: list[str] = []
+            for artifact in all_post_artifacts:
+                if _parse_utc_tuple(str(artifact["observed_at"])) > cutoff:
+                    for raw_tok in (str(artifact["artifact_id"]), str(artifact["forbidden_token"])):
+                        low = raw_tok.strip().lower()
+                        self.assertNotEqual(low, "")
+                        forbidden_needles.append(low)
+                        if "#" in low:
+                            prefix, num = low.rsplit("#", 1)
+                            if prefix and num.isdigit():
+                                forbidden_needles.append(f"{prefix}/issues/{num}")
+                                if "/" in prefix:
+                                    _, repo_only = prefix.rsplit("/", 1)
+                                    if repo_only:
+                                        forbidden_needles.append(f"{repo_only}/issues/{num}")
 
             case_issues = case["issues"]
             assert isinstance(case_issues, list)
@@ -257,6 +267,15 @@ class JimPrestartFixtureTests(unittest.TestCase):
             self.assertIn(str(case["primary_issue_id"]), known_issue_ids)
             for issue in case_issues:
                 assert isinstance(issue, dict)
+                if issue["state_at_cutoff"] == "closed":
+                    self.assertIn("closed_at", issue)
+                    self.assertLessEqual(
+                        _parse_utc_tuple(str(issue["closed_at"])),
+                        cutoff,
+                        f"{case_id} {issue['issue_id']} closed_at exceeds cutoff",
+                    )
+                else:
+                    self.assertNotIn("closed_at", issue)
                 declared = issue["declared_blocked_by"]
                 assert isinstance(declared, list)
                 for blocker_id in declared:
@@ -266,7 +285,7 @@ class JimPrestartFixtureTests(unittest.TestCase):
                         f"{case_id} {issue['issue_id']} references unlisted blocker {blocker_id}",
                     )
 
-            for subset_key in ("issues", "source_observations", "evaluation_targets"):
+            for subset_key in ("issues", "source_observations", "evaluation_targets", "observation_gaps"):
                 for pointer, text in _harvest_strings(case[subset_key], f"/{subset_key}"):
                     string_witnesses += 1
                     if UTC_TIMESTAMP_RE.match(text) is not None:
@@ -276,10 +295,11 @@ class JimPrestartFixtureTests(unittest.TestCase):
                             cutoff,
                             f"{case_id} {pointer} timestamp {text} exceeds cutoff {case['cutoff_at']}",
                         )
-                    for token in forbidden_tokens:
+                    low_text = text.lower()
+                    for token in forbidden_needles:
                         self.assertNotIn(
                             token,
-                            text,
+                            low_text,
                             f"{case_id} {pointer} leaked post-cutoff token {token!r}",
                         )
 

@@ -119,6 +119,10 @@
                     "unknown"
                   ]
                 },
+                "closed_at": {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+                },
                 "revision_source": {
                   "enum": [
                     "github_user_content_edits",
@@ -163,48 +167,79 @@
                   "minLength": 1
                 }
               },
-              "if": {
-                "type": "object",
-                "required": [
-                  "history_status"
-                ],
-                "properties": {
-                  "history_status": {
-                    "const": "verified_pre_cutoff"
-                  }
-                }
-              },
-              "then": {
-                "type": "object",
-                "required": [
-                  "created_at",
-                  "revision_observed_at",
-                  "revision_sha256",
-                  "title",
-                  "body_markdown"
-                ]
-              },
-              "else": {
-                "type": "object",
-                "required": [
-                  "first_referenced_at",
-                  "first_referenced_by"
-                ],
-                "not": {
-                  "anyOf": [
-                    {
-                      "required": [
-                        "body_markdown"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "revision_sha256"
+              "allOf": [
+                {
+                  "if": {
+                    "type": "object",
+                    "required": [
+                      "history_status"
+                    ],
+                    "properties": {
+                      "history_status": {
+                        "const": "verified_pre_cutoff"
+                      }
+                    }
+                  },
+                  "then": {
+                    "type": "object",
+                    "required": [
+                      "created_at",
+                      "revision_observed_at",
+                      "revision_sha256",
+                      "title",
+                      "body_markdown"
+                    ]
+                  },
+                  "else": {
+                    "type": "object",
+                    "required": [
+                      "first_referenced_at",
+                      "first_referenced_by"
+                    ],
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "body_markdown"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "revision_sha256"
+                          ]
+                        }
                       ]
                     }
-                  ]
+                  }
+                },
+                {
+                  "if": {
+                    "type": "object",
+                    "required": [
+                      "state_at_cutoff"
+                    ],
+                    "properties": {
+                      "state_at_cutoff": {
+                        "const": "closed"
+                      }
+                    }
+                  },
+                  "then": {
+                    "type": "object",
+                    "required": [
+                      "closed_at"
+                    ]
+                  },
+                  "else": {
+                    "type": "object",
+                    "not": {
+                      "required": [
+                        "closed_at"
+                      ]
+                    }
+                  }
                 }
-              }
+              ]
             }
           },
           "source_observations": {

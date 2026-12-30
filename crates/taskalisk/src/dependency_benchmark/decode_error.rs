@@ -58,6 +58,13 @@ pub enum CorpusDecodeError {
         /// Explanation of the mismatch.
         reason: &'static str,
     },
+    /// A `post_cutoff_artifacts` sentinel had an empty `artifact_id` or `forbidden_token`.
+    InvalidPostCutoffArtifact {
+        /// Case identifier.
+        case_id: String,
+        /// Explanation of the invalid sentinel field.
+        reason: &'static str,
+    },
     /// Recomputed SHA-256 digest did not match the recorded digest.
     DigestMismatch {
         /// Case identifier.
@@ -115,6 +122,12 @@ impl fmt::Display for CorpusDecodeError {
                 f,
                 "case {case_id} target {target_id} invalid adjudication: {reason}"
             ),
+            Self::InvalidPostCutoffArtifact { case_id, reason } => {
+                write!(
+                    f,
+                    "case {case_id} invalid post-cutoff artifact sentinel: {reason}"
+                )
+            }
             Self::DigestMismatch {
                 case_id,
                 subject,

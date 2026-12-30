@@ -51,6 +51,7 @@ struct RawIssueSnapshot {
     evidence_origin: EvidenceOrigin,
     history_status: HistoryStatus,
     state_at_cutoff: IssueStateAtCutoff,
+    closed_at: Option<UtcTimestamp>,
     revision_source: IssueRevisionSource,
     created_at: Option<UtcTimestamp>,
     revision_observed_at: Option<UtcTimestamp>,
@@ -311,6 +312,17 @@ fn validate_issue_snapshot(
         reason,
     };
 
+    match (raw.state_at_cutoff, raw.closed_at) {
+        (IssueStateAtCutoff::Closed, None) => {
+            return Err(bad("closed state_at_cutoff requires closed_at"));
+        }
+        (IssueStateAtCutoff::Open | IssueStateAtCutoff::Unknown, Some(_)) => {
+            return Err(bad("non-closed state_at_cutoff forbids closed_at"));
+        }
+        (IssueStateAtCutoff::Closed, Some(_))
+        | (IssueStateAtCutoff::Open | IssueStateAtCutoff::Unknown, None) => {}
+    }
+
     let history = match raw.history_status {
         HistoryStatus::VerifiedPreCutoff => {
             let created_at = raw
@@ -369,6 +381,7 @@ fn validate_issue_snapshot(
         raw.observed_slug_at_cutoff,
         raw.evidence_origin,
         raw.state_at_cutoff,
+        raw.closed_at,
         raw.revision_source,
         raw.declared_blocked_by,
         history,

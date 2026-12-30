@@ -257,12 +257,14 @@ fn every_row_of_the_result_lines_table_carries_a_claim() {
         .iter()
         .filter(|row| {
             let ids = markers(row).expect("well-formed markers");
-            let wanted =
-                if row.starts_with("| `plan` |") || row.starts_with("| `compare-repo-moves` |") {
-                    2
-                } else {
-                    1
-                };
+            let wanted = if row.starts_with("| `plan` |")
+                || row.starts_with("| `create` |")
+                || row.starts_with("| `compare-repo-moves` |")
+            {
+                2
+            } else {
+                1
+            };
             ids.len() != wanted
         })
         .collect();

@@ -473,7 +473,13 @@ pub fn compile_inventory(observation: &RawInventoryObservation) -> CreateInvento
     if observation.truncated_by_limit {
         reasons.insert(IncompleteReason::Truncated);
     }
+    if observation.pages_read > observation.limits.max_pages() {
+        reasons.insert(IncompleteReason::PageFailure);
+    }
     check_repository_identity(observation, &mut reasons);
+    if observation.pages_read == 0 && reasons.is_empty() {
+        reasons.insert(IncompleteReason::PageFailure);
+    }
 
     let target_repo = match &observation.repository.canonical {
         Some(canonical) if *canonical == observation.repository.requested => canonical.clone(),
@@ -512,6 +518,15 @@ pub fn compile_inventory(observation: &RawInventoryObservation) -> CreateInvento
 
     populate_reverse_blocks(&mut by_number);
     let issues: Vec<InventoryIssue> = by_number.into_values().collect();
+    if reasons.is_empty()
+        && let Some(total) = observation.total_reported
+        && u64::try_from(issues.len())
+            .unwrap_or(u64::MAX)
+            .saturating_add(observation.excluded_pull_requests)
+            < total
+    {
+        reasons.insert(IncompleteReason::PageFailure);
+    }
     let counts = compute_counts(&issues);
     let reasons_vec: Vec<IncompleteReason> = reasons.into_iter().collect();
     let coverage = InventoryCoverage {
@@ -561,6 +576,9 @@ fn check_repository_identity(
                 reasons.insert(IncompleteReason::StaleObservation);
             }
         }
+    }
+    if observation.repository.database_id.is_none() && reasons.is_empty() {
+        reasons.insert(IncompleteReason::PageFailure);
     }
     if let Some(after_id) = observation.post_scan_database_id
         && observation.repository.database_id != Some(after_id)

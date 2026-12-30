@@ -69,6 +69,7 @@ pub fn collect_create_inventory(
     let mut excluded_pull_requests: u64 = 0;
     let mut truncated_by_limit = false;
     let mut raw_issues = Vec::new();
+    let mut boundary_anchors: Vec<(usize, BoundaryAnchor)> = Vec::new();
 
     for page in 1..=limits.max_pages() {
         let path = format!(
@@ -116,21 +117,24 @@ pub fn collect_create_inventory(
         }
         if page == limits.max_pages() {
             truncated_by_limit = true;
+        } else if let Some(anchor) = decoded.last_anchor {
+            boundary_anchors.push((limits.page_size().saturating_mul(page), anchor));
         }
     }
 
-    let (post_scan_canonical, post_scan_database_id) =
-        if pages_read > 1 && transport_reasons.is_empty() && !truncated_by_limit {
-            match read_repo_identity(runner, requested) {
-                Ok((canonical, database_id)) => (Some(canonical), Some(database_id)),
-                Err(reason) => {
-                    transport_reasons.insert(reason);
-                    (None, None)
-                }
-            }
-        } else {
-            (None, None)
-        };
+    if pages_read > 1 && transport_reasons.is_empty() && !truncated_by_limit {
+        verify_boundary_anchors(runner, requested, &boundary_anchors, &mut transport_reasons);
+    }
+
+    let should_recheck_repo = (pages_read > 1 || (pages_read == 1 && raw_issues.is_empty()))
+        && transport_reasons.is_empty()
+        && !truncated_by_limit;
+    let (post_scan_canonical, post_scan_database_id) = recheck_repo_identity(
+        runner,
+        requested,
+        should_recheck_repo,
+        &mut transport_reasons,
+    );
 
     RawInventoryObservation {
         repository,
@@ -143,6 +147,38 @@ pub fn collect_create_inventory(
         truncated_by_limit,
         transport_reasons,
         raw_issues,
+    }
+}
+
+fn verify_boundary_anchors(
+    runner: &Runner,
+    requested: &Repo,
+    boundary_anchors: &[(usize, BoundaryAnchor)],
+    transport_reasons: &mut BTreeSet<IncompleteReason>,
+) {
+    for (offset_1_based, expected_anchor) in boundary_anchors {
+        if !verify_boundary_anchor(runner, requested, *offset_1_based, *expected_anchor) {
+            transport_reasons.insert(IncompleteReason::StaleObservation);
+            break;
+        }
+    }
+}
+
+fn recheck_repo_identity(
+    runner: &Runner,
+    requested: &Repo,
+    should_recheck: bool,
+    transport_reasons: &mut BTreeSet<IncompleteReason>,
+) -> (Option<Repo>, Option<NonZeroU64>) {
+    if !should_recheck {
+        return (None, None);
+    }
+    match read_repo_identity(runner, requested) {
+        Ok((canonical, database_id)) => (Some(canonical), Some(database_id)),
+        Err(reason) => {
+            transport_reasons.insert(reason);
+            (None, None)
+        }
     }
 }
 
@@ -197,10 +233,69 @@ fn read_repo_identity(
     Ok((canonical, database_id))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct BoundaryAnchor {
+    number: u64,
+    database_id: Option<u64>,
+    is_pull_request: bool,
+}
+
 struct DecodedPage {
     raw_item_count: usize,
     excluded_pull_requests: u64,
     issues: Vec<RawInventoryIssue>,
+    last_anchor: Option<BoundaryAnchor>,
+}
+
+fn parse_boundary_anchor(obj: &Map<String, Value>) -> Result<BoundaryAnchor, IncompleteReason> {
+    let number = obj
+        .get("number")
+        .and_then(Value::as_u64)
+        .filter(|num| *num > 0)
+        .ok_or(IncompleteReason::PageFailure)?;
+    let database_id = match obj.get("id") {
+        None | Some(Value::Null) => None,
+        Some(val) => Some(
+            val.as_u64()
+                .filter(|id| *id > 0)
+                .ok_or(IncompleteReason::PageFailure)?,
+        ),
+    };
+    let is_pull_request = obj.get("pull_request").is_some_and(|pr| !pr.is_null());
+    Ok(BoundaryAnchor {
+        number,
+        database_id,
+        is_pull_request,
+    })
+}
+
+fn verify_boundary_anchor(
+    runner: &Runner,
+    requested: &Repo,
+    offset_1_based: usize,
+    expected: BoundaryAnchor,
+) -> bool {
+    let path = format!(
+        "repos/{}/{}/issues?state=all&sort=created&direction=asc&per_page=1&page={offset_1_based}",
+        requested.owner(),
+        requested.name(),
+    );
+    let Ok(bytes) = runner.run(PAGE_SOURCE, &args(&["api", &path])) else {
+        return false;
+    };
+    let Ok(value) = json(PAGE_SOURCE, &bytes) else {
+        return false;
+    };
+    let Some(items) = value.as_array() else {
+        return false;
+    };
+    let [item] = items.as_slice() else {
+        return false;
+    };
+    let Some(obj) = item.as_object() else {
+        return false;
+    };
+    parse_boundary_anchor(obj).is_ok_and(|observed| observed == expected)
 }
 
 fn parse_issue_page(bytes: &[u8], page_size: usize) -> Result<DecodedPage, IncompleteReason> {
@@ -211,8 +306,10 @@ fn parse_issue_page(bytes: &[u8], page_size: usize) -> Result<DecodedPage, Incom
     }
     let mut excluded_pull_requests: u64 = 0;
     let mut issues = Vec::new();
+    let mut last_anchor = None;
     for item in items {
         let obj = item.as_object().ok_or(IncompleteReason::PageFailure)?;
+        last_anchor = Some(parse_boundary_anchor(obj)?);
         if obj.get("pull_request").is_some_and(|pr| !pr.is_null()) {
             excluded_pull_requests = excluded_pull_requests.saturating_add(1);
             continue;
@@ -223,6 +320,7 @@ fn parse_issue_page(bytes: &[u8], page_size: usize) -> Result<DecodedPage, Incom
         raw_item_count: items.len(),
         excluded_pull_requests,
         issues,
+        last_anchor,
     })
 }
 
@@ -301,7 +399,11 @@ fn parse_author(user: Option<&Value>) -> Result<Option<Actor>, IncompleteReason>
             let login = optional_string(obj, "login")?
                 .filter(|s| !s.is_empty())
                 .ok_or(IncompleteReason::PageFailure)?;
-            let actor_type = optional_string(obj, "type")?.unwrap_or_else(|| "User".to_owned());
+            let actor_type = match optional_string(obj, "type")? {
+                None => "User".to_owned(),
+                Some(kind) if !kind.is_empty() => kind,
+                Some(_) => return Err(IncompleteReason::PageFailure),
+            };
             Ok(Some(Actor { login, actor_type }))
         }
     }
