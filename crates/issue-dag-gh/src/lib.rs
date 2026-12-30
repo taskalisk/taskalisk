@@ -39,6 +39,7 @@
 
 mod alias_effects;
 mod comments;
+pub mod create_inventory;
 mod error;
 mod gate;
 mod lifecycle_history;
@@ -65,6 +66,7 @@ pub use alias_effects::{
     PreparedAliasEdit,
 };
 pub use comments::IssueComment;
+pub use create_inventory::{classify_gh_error, collect_create_inventory};
 pub use error::GhError;
 pub use gate::{
     CheckKind, CheckState, GATE_COMMENT_CAP, GATE_PAGE, GateComment, HeadCheck, PullRequestGate,

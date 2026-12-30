@@ -24,8 +24,10 @@ For the operator procedure and a worked name-reuse example, see [Validate retire
 | [`parked`](#deliberately-held-tasks) | the live inputs to `plan` | nothing |
 | [`views render --roadmap OWNER/REPO#N`](#generated-view-comments) | the live inputs to `plan` | nothing |
 | [`views publish --roadmap OWNER/REPO#N`](#published-view-comments) | the live inputs to `plan`, `.taskalisk/views/enrollments.json` on the default branch, enrolled issue comments, and `refs/heads/taskalisk/views-state` | each enrolled generated comment, and the publication ledger |
-| `create --repo OWNER/REPO --title TITLE --body-file FILE` | a local task draft | nothing |
-| `create ... --approve DIGEST` | the same draft and the GitHub writer's access | a new issue and its self ID |
+| [`create --repo OWNER/REPO --title TITLE --body-file FILE`](#create-a-task-issue) | a local task draft | nothing |
+| [`create ... --collect-inventory [--max-pages N] [--capture-inventory FILE]`](#create-a-task-issue) | the local task draft, target repository metadata, and paginated GitHub issues (open and closed, pull requests excluded) | an optional new inventory capture file when `--capture-inventory FILE` is given |
+| [`create ... --from-inventory FILE`](#create-a-task-issue) | the local task draft and one captured inventory file | nothing |
+| [`create ... --approve DIGEST`](#create-a-task-issue) | the same draft and the GitHub writer's access | a new issue and its self ID |
 | [`rfc --rfc FILE --repo OWNER/REPO [--filed ROW=OWNER/REPO#N]`](#draft-tasks-from-an-rfc) | one local RFC | nothing |
 | [`rfc --rfc FILE --repo OWNER/REPO --issues FILE`](#report-rfc-rows-that-drifted-from-their-issues) | one local RFC and one local issues file | nothing |
 | `doctor` | the home default-branch commit and published `.taskalisk/scope.toml`, then GitHub observations for the home repository or `--repo OWNER/NAME` | nothing |
@@ -573,9 +575,72 @@ Human output shows each body line as a quoted JSON string, preserving line
 breaks and literal escapes. Review the exact draft, then rerun with the displayed `--approve DIGEST`.
 The approval digest covers the destination, title and body. A changed draft
 requires a fresh preview. The preview appears on stdout. Its body does not
-enter the local receipt.
+enter the local receipt. Plain draft previews need no live GitHub connection.
 
-The approved invocation verifies the writer, creates one issue, then fills
+Add `--collect-inventory` to collect a read-only inventory of existing issues in
+`--repo` before filing (taskalisk/taskalisk#663). The preflight reads repository
+metadata and up to `--max-pages N` pages of 100 items (default 50, maximum
+1000) from `repos/OWNER/REPO/issues?state=all&sort=created&direction=asc`,
+excluding pull requests and sorting collected issues by number ascending. It
+includes open, active, parked, blocked, reopened, unmodeled, completed, and
+declined (`not_planned` or `duplicate`) issues, preserving canonical identities,
+state reasons, revision evidence (`body_sha256`, timestamps, author, and
+association), and decoded frontmatter graph context (including `stale_id`
+documents that still carry an old repository spelling in `.id`, plus within-repo
+`blocks_in_inventory` dependents). Issue titles, bodies, and references remain
+inert data: cross-repository `.blocked_by` or `.children` entries never expand
+read scope or confer write authority.
+
+Add `--capture-inventory FILE` alongside `--collect-inventory` to save a
+deterministic `taskalisk-create-inventory/1` JSON capture (`O_EXCL`, never
+overwriting an existing file), and replay it offline without `gh` or network
+access using `--from-inventory FILE`. For example, run the checked-in replay
+fixture from a scratch working directory:
+
+```sh
+taskalisk create --repo example/tasks \
+  --title "Collect repository issue evidence before task creation" \
+  --body-file tests/fixtures/create_inventory/sample-draft.md \
+  --from-inventory tests/fixtures/create_inventory/sample-inventory.json \
+  --human
+```
+
+Observed abridged output (`<run-id>` and `<receipt-path>` vary per run, and the
+quoted draft body lines between `Create` and `Review the draft` are omitted for
+brevity):
+
+```text
+Issue inventory for example/tasks (canonical example/tasks): complete (2/50 page(s), 6 issue(s), 2 pull request(s) excluded)
+Fingerprint: ccf583876a3a98cce5f57a3e44e33140eec0ac1d4bddf3503eded3a36a79336c
+Counts: 6 total, 4 open, 2 closed, 5 modeled, 1 unmodeled, 1 parked, 1 completed, 1 declined, 1 reopened
+  example/tasks#1  [completed]  valid  Establish base issue-dag parser
+  example/tasks#2  [declined]  valid  Prototype title-only search
+  example/tasks#3  [reopened]  valid  Handle reopened pagination regression
+  example/tasks#4  [parked]  valid  Resume parked discovery cache
+  example/tasks#5  [open]  stale_id  Migrate historical issue references
+  example/tasks#6  [unmodeled]  unmodeled  Audit seed discovery limits on last page
+Create "Collect repository issue evidence before task creation" in example/tasks
+...
+Review the draft, then rerun with --approve 71a7aafcb83a3e5336f39808f8eb540ad25a80a99ab569ef27b76b36542d6a17. Creation sets .id from the issue reference GitHub assigns.
+run <run-id>; receipt at <receipt-path>
+```
+
+When coverage is complete, `create` emits one [`taskalisk.create_inventory`
+1.0.0](../../../skills/taskalisk/schemas/taskalisk.create_inventory.schema.json)
+result line (`coverage.complete: true`, `inventory_fingerprint`, `counts`, and
+`issues`) followed by `taskalisk.create` (`status: approval_required`). When a
+scan cannot verify complete coverage, `coverage.complete` is `false` with one or
+more sorted `coverage.reasons` (`ambiguous_redirect`, `page_failure`,
+`permission_denied`, `rate_limited`, `repeated_page`, `stale_observation`, or
+`truncated`): `create` emits the incomplete `taskalisk.create_inventory` line,
+withholds any approval preview, writes no GitHub issue, and exits 2 with
+`create.inventory_incomplete`. Passing `--approve` together with
+`--collect-inventory` or `--from-inventory` also writes nothing and exits 2 with
+`create.inventory_read_only`. Capture and replay failures exit 2 with
+`create.inventory_capture_failed`, `create.inventory_unreadable`,
+`create.inventory_invalid`, or `create.inventory_repo_mismatch`.
+
+The approved invocation (without inventory preflight flags) verifies the writer, creates one issue, then fills
 `.id` from the returned issue reference. Taskalisk rereads the draft before
 the second write to detect an intervening change. That check is optimistic.
 If creation is unconfirmed or the second write fails, inspect GitHub before
@@ -675,6 +740,7 @@ The table gives each one's version. A version is a draft until a release names i
 | `taskalisk.edge` | 1.0.0 | `edge` | edge of the reduced graph, with its evidence |
 | `taskalisk.finding` | 1.0.0, 1.1.0 with qualified PR identities, 1.2.0 for task-writing warnings, 1.3.0 for a title join with its `detail`, 1.4.0 for an empty Outcome | `finding` | thing a reader must see (codes below) |
 | `taskalisk.create` | 1.0.0 | `create` | exact draft and approval digest, or the completed issue reference |
+| `taskalisk.create_inventory` | 1.0.0 | `create_inventory` | read-only repository issue inventory, coverage report, and fingerprint before `create` preview (see *Create a task issue*) |
 | `taskalisk.rfc_draft` | 1.0.0 | `rfc_draft` | row of an RFC's task table, in filing order (see *Draft tasks from an RFC*) |
 | `taskalisk.rfc_drift` | 1.0.0 | `rfc_drift` | row of an RFC's task table against its issues, then issue whose row was removed (see *Report RFC rows that drifted from their issues*) |
 | `taskalisk.artifact` | 1.0.0 | `artifact` | build artifact an `ok` plan wrote beside its receipt: `dag.json`, `dag.md`, `dag.dot`, then `manifest.json` (see *Build artifacts*) |
