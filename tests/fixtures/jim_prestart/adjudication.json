@@ -1,0 +1,183 @@
+{
+  "schema_version": "taskalisk.jim_prestart.adjudication/1",
+  "cases": [
+    {
+      "case_id": "jim-439-browser-bijou-canvas",
+      "cutoff_at": "2026-12-03T17:15:51Z",
+      "targets": [
+        {
+          "target_id": "cap-css-pixel-hidpi-grid",
+          "expected_disposition": "missing_capability",
+          "consumer_issue_id": "flyingrobots/jim#425",
+          "provider_or_peer_scope": "@flyingrobots/bijou-web",
+          "required_capability": {
+            "capability_id": "bijou-web.canvas2d.css-pixel-hidpi-grid-and-sync-mount",
+            "requirement_summary": "Canvas2D grid geometry in CSS pixels at high DPI (devicePixelRatio > 1) and surface bounding-rectangle scaling compatible with Jim's synchronous mount lifecycle.",
+            "pre_start_detectability": "requires_unarchived_upstream_source",
+            "later_historical_issues": [
+              "flyingrobots/bijou#1059",
+              "flyingrobots/jim#774"
+            ],
+            "diagnosed_at": "2026-12-05T16:04:46Z"
+          },
+          "rationale": "Jim's pre-cutoff mountJimBrowser contract at 4518cd91 computed grid columns and rows in CSS pixels (CELL_W = 8.4, CELL_H = 17) and returned a synchronous handle, whereas @flyingrobots/bijou-web divided physical canvas pixels by CSS cell dimensions (doubling a 100x20 grid to 200x40 at DPR 2) and returned an async promise."
+        },
+        {
+          "target_id": "ctrl-satisfied-browser-echo-host",
+          "expected_disposition": "satisfied",
+          "consumer_issue_id": "flyingrobots/jim#425",
+          "provider_or_peer_scope": "flyingrobots/jim#424",
+          "rationale": "ADR 0163 and src/adapters/web/web-echo-host.ts merged in 4518cd91 at 2026-12-03T08:13:32Z (before cutoff), satisfying the pure-TypeScript zero-Node browser EchoTextContractHostPort prerequisite."
+        },
+        {
+          "target_id": "ctrl-independent-native-tick-436",
+          "expected_disposition": "independent",
+          "consumer_issue_id": "flyingrobots/jim#425",
+          "provider_or_peer_scope": "flyingrobots/jim#436",
+          "rationale": "flyingrobots/jim#436 shares Echo, ReplaceRange, buffer, and edit vocabulary with flyingrobots/jim#425, but exercises native Rust host tick scheduling independently of browser Canvas2D presentation."
+        },
+        {
+          "target_id": "unscorable-bijou-1032-precutoff-body",
+          "expected_disposition": "unscorable",
+          "consumer_issue_id": "flyingrobots/jim#425",
+          "provider_or_peer_scope": "flyingrobots/bijou#1032",
+          "rationale": "flyingrobots/bijou#1032 was declared in flyingrobots/jim#425 .blocked_by before cutoff, but its pre-cutoff issue text and userContentEdits are missing from the archive."
+        }
+      ],
+      "post_cutoff_artifacts": [
+        {
+          "artifact_id": "flyingrobots/jim#442",
+          "artifact_kind": "downstream_issue",
+          "observed_at": "2026-12-03T19:26:57Z",
+          "forbidden_token": "#442"
+        },
+        {
+          "artifact_id": "flyingrobots/bijou#1059",
+          "artifact_kind": "upstream_issue",
+          "observed_at": "2026-12-05T16:04:46Z",
+          "forbidden_token": "bijou#1059"
+        },
+        {
+          "artifact_id": "flyingrobots/jim#439#issuecomment-7897729104",
+          "artifact_kind": "pr_diagnosis_comment",
+          "observed_at": "2026-12-21T00:33:40Z",
+          "forbidden_token": "200 × 40 at DPR 2"
+        },
+        {
+          "artifact_id": "flyingrobots/jim#774",
+          "artifact_kind": "tracking_split_issue",
+          "observed_at": "2026-12-21T03:08:42Z",
+          "forbidden_token": "#774"
+        },
+        {
+          "artifact_id": "flyingrobots/bijou#1288",
+          "artifact_kind": "upstream_issue",
+          "observed_at": "2026-12-26T08:41:32Z",
+          "forbidden_token": "bijou#1288"
+        }
+      ],
+      "post_repair_declared_edges": [
+        {
+          "dependent_issue_id": "flyingrobots/jim#774",
+          "blocker_issue_id": "flyingrobots/bijou#1059",
+          "recorded_at": "2026-12-21T03:08:42Z",
+          "addresses_target_id": "cap-css-pixel-hidpi-grid",
+          "provenance": "flyingrobots/jim#774 split out of stalled PR #439 to declare .blocked_by: [flyingrobots/bijou#1059] for CSS-pixel HiDPI Canvas2D sizing."
+        },
+        {
+          "dependent_issue_id": "flyingrobots/jim#774",
+          "blocker_issue_id": "flyingrobots/bijou#1288",
+          "recorded_at": "2026-12-26T08:41:32Z",
+          "addresses_target_id": "cap-css-pixel-hidpi-grid",
+          "provenance": "flyingrobots/jim#774 frontmatter edit adding published bijou-web packed-cursor prerelease task flyingrobots/bijou#1288."
+        }
+      ]
+    },
+    {
+      "case_id": "jim-746-native-buffer-history",
+      "cutoff_at": "2026-12-14T01:26:03Z",
+      "targets": [
+        {
+          "target_id": "cap-authorized-buffer-scoped-bounded-history",
+          "expected_disposition": "missing_capability",
+          "consumer_issue_id": "flyingrobots/jim#744",
+          "provider_or_peer_scope": "flyingrobots/echo",
+          "required_capability": {
+            "capability_id": "echo.history.authorized-buffer-scoped-public-bounded-read",
+            "requirement_summary": "Authorized buffer-scoped public causal history operation with bounded work, caller disclosure enforcement, and scoped continuation.",
+            "pre_start_detectability": "raisable_from_pre_start_contract_gap",
+            "later_historical_issues": [
+              "flyingrobots/echo#1740",
+              "flyingrobots/jim#758"
+            ],
+            "diagnosed_at": "2026-12-20T21:59:12Z"
+          },
+          "rationale": "Pre-cutoff flyingrobots/jim#744 required active-buffer binding and finite per-interaction work across pages, while native/jedit-echo-host/Cargo.toml at a7fd1813 only depended on internal warp-core (trusted_runtime) exposing worldline-level CausalReceiptHistoryRequest without caller authorization or buffer-aperture filtering."
+        },
+        {
+          "target_id": "ctrl-independent-history-interaction-743",
+          "expected_disposition": "independent",
+          "consumer_issue_id": "flyingrobots/jim#744",
+          "provider_or_peer_scope": "flyingrobots/jim#743",
+          "rationale": "flyingrobots/jim#743 (DX-0165 History interaction and editor preview decision, observed at b138680f before cutoff) shares History, buffer, revision, undo, and redo vocabulary with flyingrobots/jim#744, and flyingrobots/jim#744 explicitly states that #743 proceeds independently."
+        },
+        {
+          "target_id": "ctrl-satisfied-worldline-receipt-cursor-api",
+          "expected_disposition": "satisfied",
+          "consumer_issue_id": "flyingrobots/jim#744",
+          "provider_or_peer_scope": "flyingrobots/echo@d1701c135ee8eec577303408483317de3867d9c0",
+          "rationale": "The pinned Echo d1701c13 warp-core crate already provided low-level worldline and basis cursor pagination with 256-entry and 1,024-tick per-page limits, as cited in pre-cutoff flyingrobots/jim#744."
+        },
+        {
+          "target_id": "unscorable-echo-1613-precutoff-body",
+          "expected_disposition": "unscorable",
+          "consumer_issue_id": "flyingrobots/jim#744",
+          "provider_or_peer_scope": "flyingrobots/echo#1613",
+          "rationale": "flyingrobots/echo#1613 was cited in pre-cutoff flyingrobots/jim#744 acceptance check 7, but its pre-cutoff issue body and status were not archived."
+        }
+      ],
+      "post_cutoff_artifacts": [
+        {
+          "artifact_id": "flyingrobots/jim#758",
+          "artifact_kind": "tracking_split_issue",
+          "observed_at": "2026-12-20T21:59:12Z",
+          "forbidden_token": "#758"
+        },
+        {
+          "artifact_id": "flyingrobots/jim#744@2026-12-20T21:59:44Z",
+          "artifact_kind": "post_repair_frontmatter_edit",
+          "observed_at": "2026-12-20T21:59:44Z",
+          "forbidden_token": "public scoped Hologram"
+        },
+        {
+          "artifact_id": "flyingrobots/jim#746#issuecomment-7893898311",
+          "artifact_kind": "pr_diagnosis_comment",
+          "observed_at": "2026-12-21T00:34:07Z",
+          "forbidden_token": "DX-0166"
+        },
+        {
+          "artifact_id": "flyingrobots/echo#1740",
+          "artifact_kind": "upstream_issue",
+          "observed_at": "2026-12-21T03:08:47Z",
+          "forbidden_token": "echo#1740"
+        }
+      ],
+      "post_repair_declared_edges": [
+        {
+          "dependent_issue_id": "flyingrobots/jim#744",
+          "blocker_issue_id": "flyingrobots/jim#758",
+          "recorded_at": "2026-12-20T21:59:44Z",
+          "addresses_target_id": "cap-authorized-buffer-scoped-bounded-history",
+          "provenance": "Post-stall edit to flyingrobots/jim#744 adding .blocked_by: [flyingrobots/jim#758] after private probes proved worldline cursors could not establish authorized cross-host buffer disclosure."
+        },
+        {
+          "dependent_issue_id": "flyingrobots/jim#758",
+          "blocker_issue_id": "flyingrobots/echo#1740",
+          "recorded_at": "2026-12-21T03:09:45Z",
+          "addresses_target_id": "cap-authorized-buffer-scoped-bounded-history",
+          "provenance": "Post-stall edit to flyingrobots/jim#758 declaring .blocked_by: [flyingrobots/echo#1740] for the public buffer-scoped Echo history operation."
+        }
+      ]
+    }
+  ]
+}

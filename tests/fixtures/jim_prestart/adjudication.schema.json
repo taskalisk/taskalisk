@@ -1,0 +1,220 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flyingrobots.dev/taskalisk/schemas/taskalisk.jim_prestart.adjudication/1.0.0",
+  "title": "Taskalisk Jim pre-start dependency adjudication answer key v1",
+  "description": "Separate answer key recording capability-level discoveries, negative-control dispositions, post-cutoff leakage sentinels, and post-repair declared edges.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "cases"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "taskalisk.jim_prestart.adjudication/1"
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "case_id",
+          "cutoff_at",
+          "targets",
+          "post_cutoff_artifacts",
+          "post_repair_declared_edges"
+        ],
+        "properties": {
+          "case_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cutoff_at": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+          },
+          "targets": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "target_id",
+                "expected_disposition",
+                "consumer_issue_id",
+                "provider_or_peer_scope",
+                "rationale"
+              ],
+              "properties": {
+                "target_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "expected_disposition": {
+                  "enum": [
+                    "missing_capability",
+                    "independent",
+                    "satisfied",
+                    "unscorable"
+                  ]
+                },
+                "consumer_issue_id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*$"
+                },
+                "provider_or_peer_scope": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "required_capability": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "capability_id",
+                    "requirement_summary",
+                    "pre_start_detectability",
+                    "later_historical_issues",
+                    "diagnosed_at"
+                  ],
+                  "properties": {
+                    "capability_id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "requirement_summary": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "pre_start_detectability": {
+                      "enum": [
+                        "raisable_from_pre_start_contract_gap",
+                        "requires_unarchived_upstream_source"
+                      ]
+                    },
+                    "later_historical_issues": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*$"
+                      }
+                    },
+                    "diagnosed_at": {
+                      "type": "string",
+                      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+                    }
+                  }
+                },
+                "rationale": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "if": {
+                "type": "object",
+                "required": [
+                  "expected_disposition"
+                ],
+                "properties": {
+                  "expected_disposition": {
+                    "const": "missing_capability"
+                  }
+                }
+              },
+              "then": {
+                "type": "object",
+                "required": [
+                  "required_capability"
+                ]
+              },
+              "else": {
+                "not": {
+                  "required": [
+                    "required_capability"
+                  ]
+                }
+              }
+            }
+          },
+          "post_cutoff_artifacts": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "artifact_id",
+                "artifact_kind",
+                "observed_at",
+                "forbidden_token"
+              ],
+              "properties": {
+                "artifact_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "artifact_kind": {
+                  "enum": [
+                    "upstream_issue",
+                    "tracking_split_issue",
+                    "downstream_issue",
+                    "pr_diagnosis_comment",
+                    "post_repair_frontmatter_edit"
+                  ]
+                },
+                "observed_at": {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+                },
+                "forbidden_token": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "post_repair_declared_edges": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "dependent_issue_id",
+                "blocker_issue_id",
+                "recorded_at",
+                "addresses_target_id",
+                "provenance"
+              ],
+              "properties": {
+                "dependent_issue_id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*$"
+                },
+                "blocker_issue_id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*$"
+                },
+                "recorded_at": {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+                },
+                "addresses_target_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "provenance": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
