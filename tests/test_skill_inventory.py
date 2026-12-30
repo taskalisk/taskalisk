@@ -72,6 +72,45 @@ class SkillInventoryTest(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, omitted):
             self.assert_shipped_roots(without_root, tracked)
 
+    def test_execution_inventory_line_ranges_match_execute_skill_sections(self) -> None:
+        # Oracle: docs/topics/skill-inventory/README.md Table 3 cites exact 1-based line spans
+        # in skills/taskalisk-execute/SKILL.md.
+        inventory = inventory_text()
+        exec_match = re.search(r"(?ms)^## Execution\n(.*?)(?=^## |\Z)", inventory)
+        self.assertIsNotNone(exec_match, "missing ## Execution section in skill inventory")
+        assert exec_match is not None
+        rows: dict[str, str] = {}
+        for line in exec_match.group(1).splitlines():
+            if line.startswith("| ") and not line.startswith("| Operation ") and not line.startswith("| ---"):
+                cells = [cell.strip() for cell in line.strip("|").split("|")]
+                if len(cells) == 4:
+                    rows[cells[0]] = cells[3]
+
+        skill_lines = (ROOT / "skills/taskalisk-execute/SKILL.md").read_text(encoding="utf-8").splitlines()
+
+        def find_line(prefix: str) -> int:
+            for idx, content in enumerate(skill_lines, 1):
+                if content.startswith(prefix):
+                    return idx
+            self.fail(f"missing line starting with {prefix!r} in skills/taskalisk-execute/SKILL.md")
+
+        expected = {
+            "Dispatch and duplicate-claim check": f"SKILL.md {find_line('## Coordinator-assigned dispatch')}–{find_line('## Worker lifecycle') - 1}",
+            "Worker lifecycle": f"SKILL.md {find_line('## Worker lifecycle')}–{find_line('## Show the output') - 1}",
+            "Read/display evidence": f"SKILL.md {find_line('## Show the output')}–{find_line('## Review and merge gate') - 1}",
+            "Independent review and handoff": f"SKILL.md {find_line('## Review and merge gate')}–{find_line('An agent working alone waits with [gh-wait]') - 1}",
+            "Wait for CI and bot review": f"SKILL.md {find_line('An agent working alone waits with [gh-wait]')}–{find_line('An agent working alone may instead wait with `gh event listen`') - 1}",
+            "Alternate event wait": f"SKILL.md {find_line('An agent working alone may instead wait with `gh event listen`')}–{find_line('Read the gate with `taskalisk gate') - 1}",
+            "Merge-gate snapshot and admission": f"SKILL.md {find_line('Read the gate with `taskalisk gate')}",
+            "Post-merge coordination": f"SKILL.md {find_line('## Coordinator rules')} onward",
+        }
+        for operation, want_source in expected.items():
+            self.assertEqual(
+                rows.get(operation),
+                want_source,
+                f"stale source line reference for {operation!r} in docs/topics/skill-inventory/README.md",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

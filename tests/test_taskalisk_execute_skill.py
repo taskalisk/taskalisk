@@ -61,6 +61,57 @@ class TaskaliskExecuteSkillTest(unittest.TestCase):
                        "before implementation", "RED", "GREEN", "--body-file", "Test Plan"]:
             self.assertIn(phrase, s)
 
+    def assert_worker_publishes_plan_before_draft(self, raw_lifecycle: str) -> None:
+        steps = {
+            int(match.group(1)): match.group(2).strip()
+            for match in re.finditer(r"(?m)^(\d+)\.\s+(.+)$", raw_lifecycle)
+        }
+        worktree_steps = [num for num, body in steps.items() if "dedicated worktree" in body]
+        plan_steps = [num for num, body in steps.items() if "planning commit" in body]
+        push_steps = [num for num, body in steps.items() if "Push the task branch" in body]
+        draft_steps = [
+            num for num, body in steps.items() if "Open a draft pull request before implementation" in body
+        ]
+        test_steps = [num for num, body in steps.items() if "Write the Test Plan" in body]
+        for label, matched in (
+            ("worktree", worktree_steps),
+            ("planning commit", plan_steps),
+            ("push branch", push_steps),
+            ("open draft", draft_steps),
+            ("write Test Plan", test_steps),
+        ):
+            self.assertEqual(len(matched), 1, f"expected one {label} step, got {matched}")
+        self.assertLess(worktree_steps[0], plan_steps[0])
+        self.assertLess(plan_steps[0], push_steps[0])
+        self.assertLess(push_steps[0], draft_steps[0])
+        self.assertLess(draft_steps[0], test_steps[0])
+        push_body = steps[push_steps[0]]
+        self.assertNotRegex(
+            push_body,
+            r"(?i)\b(after|once|following|until)\b.*\bdraft\b",
+            f"pre-draft push step must not depend on opening the draft first: {push_body!r}",
+        )
+        self.assertIn("remote head matches the local commit", push_body)
+
+    def test_worker_publishes_the_plan_before_opening_the_draft(self) -> None:
+        raw_match = re.search(r"(?ms)^## Worker lifecycle\n(.*?)(?=^## |\Z)", text())
+        self.assertIsNotNone(raw_match)
+        assert raw_match is not None
+        self.assert_worker_publishes_plan_before_draft(raw_match.group(1))
+
+    def test_worker_lifecycle_rejects_push_after_draft_instruction(self) -> None:
+        raw_match = re.search(r"(?ms)^## Worker lifecycle\n(.*?)(?=^## |\Z)", text())
+        self.assertIsNotNone(raw_match)
+        assert raw_match is not None
+        reversed_push = re.sub(
+            r"Push the task branch[^\n]*",
+            "Push the task branch only after opening the draft pull request.",
+            raw_match.group(1),
+            count=1,
+        )
+        with self.assertRaisesRegex(AssertionError, "pre-draft push step"):
+            self.assert_worker_publishes_plan_before_draft(reversed_push)
+
     def test_fresh_context_review_gate(self):
         s = section(text(), "Review and merge gate")
         self.assertRegex(s, r"fresh[- ]context")
