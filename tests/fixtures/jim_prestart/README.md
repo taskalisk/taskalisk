@@ -23,7 +23,7 @@ cargo test -p taskalisk --test jim_prestart --locked
 Expected clean summary from the Python suite:
 
 ```text
-Ran 9 tests in <duration>
+Ran 11 tests in <duration>
 
 OK
 ```
@@ -31,7 +31,7 @@ OK
 Expected clean summary from the Rust integration suite:
 
 ```text
-test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in <duration>
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in <duration>
 ```
 
 ## Historical provenance and source cutoffs

@@ -107,6 +107,36 @@ class BuildSourcePackagesTargetIsolationTests(unittest.TestCase):
             self.assertNotEqual(observed_targets[0], shared_target)
             self.assertFalse(observed_targets[0].exists())
 
+    def test_isolated_consumer_ignores_preexisting_package_dir_and_detects_new_leak(self) -> None:
+        import isolated_consumer
+
+        with tempfile.TemporaryDirectory() as scratch:
+            scratch_root = Path(scratch).resolve()
+            shared_target = scratch_root / "shared-target"
+            (shared_target / "package-stale").mkdir(parents=True)
+
+            with (
+                mock.patch.dict("os.environ", {"CARGO_TARGET_DIR": str(shared_target)}),
+                mock.patch.object(isolated_consumer.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)),
+                mock.patch.object(isolated_consumer, "tool", return_value="candidate-sha256"),
+            ):
+                destination, identity = isolated_consumer.build(scratch_root / "run-ok", "aarch64-apple-darwin")
+                self.assertEqual(destination, scratch_root / "run-ok" / "candidate")
+                self.assertEqual(identity, "candidate-sha256")
+
+            def leak_new_package_dir(cmd: list[object], *args: object, **kwargs: object):
+                if len(cmd) >= 2 and str(cmd[1]).endswith("build_source_packages.py"):
+                    (shared_target / "package-newly-leaked").mkdir(parents=True)
+                return subprocess.CompletedProcess(cmd, 0)
+
+            with (
+                mock.patch.dict("os.environ", {"CARGO_TARGET_DIR": str(shared_target)}),
+                mock.patch.object(isolated_consumer.subprocess, "run", side_effect=leak_new_package_dir),
+                mock.patch.object(isolated_consumer, "tool", return_value="candidate-sha256"),
+            ):
+                with self.assertRaisesRegex(ValueError, "package-newly-leaked"):
+                    isolated_consumer.build(scratch_root / "run-leak", "aarch64-apple-darwin")
+
 
 if __name__ == "__main__":
     unittest.main()

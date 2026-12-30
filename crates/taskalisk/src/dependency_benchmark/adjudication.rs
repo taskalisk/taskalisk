@@ -104,6 +104,7 @@ impl CaseAdjudication {
 
 /// Capability requirement details for an unmet prerequisite in `adjudication.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CapabilityRequirement {
     /// Stable capability identifier (never an issue number).
     pub capability_id: String,
@@ -200,6 +201,7 @@ pub enum PostCutoffArtifactKind {
 
 /// Sentinel describing a post-cutoff artifact that must never leak into `observations.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PostCutoffArtifact {
     /// Canonical identifier of the post-cutoff artifact.
     pub artifact_id: String,
@@ -213,6 +215,7 @@ pub struct PostCutoffArtifact {
 
 /// Declared `.blocked_by` edge added after `cutoff_at` when repairing the historical backlog.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PostRepairDeclaredEdge {
     /// Dependent issue carrying `.blocked_by`.
     pub dependent_issue_id: String,

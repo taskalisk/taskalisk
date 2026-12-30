@@ -332,8 +332,12 @@ fn validate_case_no_leakage(case: &CaseObservation) -> Result<(), LeakageError> 
     let mut slug_to_canonical_lower: BTreeMap<String, String> = BTreeMap::new();
     for issue in issues_by_id.values() {
         let canon = issue.issue_id().to_ascii_lowercase();
-        slug_to_canonical_lower.insert(canon.clone(), canon.clone());
-        slug_to_canonical_lower.insert(issue.observed_slug_at_cutoff().to_ascii_lowercase(), canon);
+        slug_to_canonical_lower
+            .entry(canon.clone())
+            .or_insert_with(|| canon.clone());
+        slug_to_canonical_lower
+            .entry(issue.observed_slug_at_cutoff().to_ascii_lowercase())
+            .or_insert(canon);
     }
 
     for issue in issues_by_id.values() {
@@ -484,6 +488,14 @@ fn validate_issue_no_leakage(
     )
 }
 
+fn canonicalize_issue_alias(
+    raw_ref: &str,
+    slug_to_canonical_lower: &BTreeMap<String, String>,
+) -> String {
+    let low = raw_ref.to_ascii_lowercase();
+    slug_to_canonical_lower.get(&low).cloned().unwrap_or(low)
+}
+
 fn validate_frontmatter_blocked_by_sync(
     case_id: &str,
     issue_id: &str,
@@ -491,31 +503,46 @@ fn validate_frontmatter_blocked_by_sync(
     sorted_blockers: &BTreeSet<&str>,
     slug_to_canonical_lower: &BTreeMap<String, String>,
 ) -> Result<(), LeakageError> {
-    if let Some(body) = verified_body
-        && let Parse::Block(block) = parse(body)
-        && let Slot::One(Value::List(items)) = block.slot(".blocked_by")
-    {
-        let declared_lower: BTreeSet<String> = sorted_blockers
-            .iter()
-            .map(|id| {
-                let low = id.to_ascii_lowercase();
-                slug_to_canonical_lower.get(&low).cloned().unwrap_or(low)
-            })
-            .collect();
-        for raw_item in items {
-            let trimmed = raw_item.trim();
-            if trimmed.is_empty() {
-                continue;
-            }
-            let low = trimmed.to_ascii_lowercase();
-            let canonical = slug_to_canonical_lower.get(&low).cloned().unwrap_or(low);
-            if !declared_lower.contains(&canonical) {
-                return Err(LeakageError::DeclaredBlockedByMismatch {
-                    case_id: case_id.to_owned(),
-                    issue_id: issue_id.to_owned(),
-                    missing_blocker_id: trimmed.to_owned(),
-                });
-            }
+    let Some(body) = verified_body else {
+        return Ok(());
+    };
+    let Parse::Block(block) = parse(body) else {
+        return Ok(());
+    };
+    let frontmatter_items: &[String] = match block.slot(".blocked_by") {
+        Slot::One(Value::List(items)) => items,
+        Slot::Absent => &[],
+        _ => return Ok(()),
+    };
+
+    let declared_lower: BTreeSet<String> = sorted_blockers
+        .iter()
+        .map(|id| canonicalize_issue_alias(id, slug_to_canonical_lower))
+        .collect();
+    let mut frontmatter_lower = BTreeSet::new();
+    for raw_item in frontmatter_items {
+        let trimmed = raw_item.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let canonical = canonicalize_issue_alias(trimmed, slug_to_canonical_lower);
+        if !declared_lower.contains(&canonical) {
+            return Err(LeakageError::DeclaredBlockedByMismatch {
+                case_id: case_id.to_owned(),
+                issue_id: issue_id.to_owned(),
+                missing_blocker_id: trimmed.to_owned(),
+            });
+        }
+        frontmatter_lower.insert(canonical);
+    }
+    for declared_id in sorted_blockers {
+        let canonical = canonicalize_issue_alias(declared_id, slug_to_canonical_lower);
+        if !frontmatter_lower.contains(&canonical) {
+            return Err(LeakageError::DeclaredBlockedByMismatch {
+                case_id: case_id.to_owned(),
+                issue_id: issue_id.to_owned(),
+                missing_blocker_id: (*declared_id).to_owned(),
+            });
         }
     }
 
@@ -616,28 +643,96 @@ fn check_case_sentinels(
     Ok(())
 }
 
-fn sentinel_needles(artifact_id: &str, forbidden_token: &str) -> Vec<String> {
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct SentinelNeedle {
+    pattern: String,
+    require_right_identifier_boundary: bool,
+}
+
+fn parse_issue_or_comment_ref(lower: &str) -> Option<(&str, &str, Option<&str>)> {
+    if let Some(digits) = lower.strip_prefix('#')
+        && !digits.is_empty()
+        && digits.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return Some(("", digits, None));
+    }
+    if let Some((prefix, rest)) = lower.split_once('#')
+        && !prefix.is_empty()
+        && !prefix.bytes().any(|byte| byte.is_ascii_whitespace())
+    {
+        if !rest.is_empty() && rest.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Some((prefix, rest, None));
+        }
+        if let Some((digits, fragment)) = rest.split_once('#')
+            && !digits.is_empty()
+            && digits.bytes().all(|byte| byte.is_ascii_digit())
+            && !fragment.is_empty()
+            && !fragment.bytes().any(|byte| byte.is_ascii_whitespace())
+        {
+            return Some((prefix, digits, Some(fragment)));
+        }
+    }
+    None
+}
+
+fn sentinel_needles(artifact_id: &str, forbidden_token: &str) -> Vec<SentinelNeedle> {
     let mut needles = BTreeSet::new();
     for raw in [artifact_id, forbidden_token] {
         let lower = raw.trim().to_ascii_lowercase();
         if lower.is_empty() {
             continue;
         }
-        if let Some((prefix, num)) = lower.rsplit_once('#')
-            && !prefix.is_empty()
-            && !num.is_empty()
-            && num.bytes().all(|b| b.is_ascii_digit())
-        {
-            needles.insert(format!("{prefix}/issues/{num}"));
-            if let Some((_, repo_only)) = prefix.rsplit_once('/')
-                && !repo_only.is_empty()
-            {
-                needles.insert(format!("{repo_only}/issues/{num}"));
+        if let Some((prefix, num, fragment)) = parse_issue_or_comment_ref(&lower) {
+            if !prefix.is_empty() {
+                let suffix = fragment.map_or_else(String::new, |frag| format!("#{frag}"));
+                if fragment.is_some() {
+                    needles.insert(SentinelNeedle {
+                        pattern: format!("#{num}{suffix}"),
+                        require_right_identifier_boundary: true,
+                    });
+                }
+                for route in ["issues", "pull"] {
+                    needles.insert(SentinelNeedle {
+                        pattern: format!("{prefix}/{route}/{num}{suffix}"),
+                        require_right_identifier_boundary: true,
+                    });
+                    if let Some((_, repo_only)) = prefix.rsplit_once('/')
+                        && !repo_only.is_empty()
+                    {
+                        needles.insert(SentinelNeedle {
+                            pattern: format!("{repo_only}/{route}/{num}{suffix}"),
+                            require_right_identifier_boundary: true,
+                        });
+                    }
+                }
             }
+            needles.insert(SentinelNeedle {
+                pattern: lower,
+                require_right_identifier_boundary: true,
+            });
+        } else {
+            needles.insert(SentinelNeedle {
+                pattern: lower,
+                require_right_identifier_boundary: false,
+            });
         }
-        needles.insert(lower);
     }
     needles.into_iter().collect()
+}
+
+fn needle_matches(needle: &SentinelNeedle, lower_text: &str) -> bool {
+    if !needle.require_right_identifier_boundary {
+        return lower_text.contains(needle.pattern.as_str());
+    }
+    lower_text
+        .match_indices(needle.pattern.as_str())
+        .any(|(start, matched)| {
+            let end = start.saturating_add(matched.len());
+            !lower_text
+                .as_bytes()
+                .get(end)
+                .is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_' || *byte == b'-')
+        })
 }
 
 fn find_token_in_case(
@@ -648,7 +743,9 @@ fn find_token_in_case(
     let needles = sentinel_needles(artifact_id, forbidden_token);
     let matches_sentinel = |text: &str| {
         let lower = text.to_ascii_lowercase();
-        needles.iter().any(|needle| lower.contains(needle.as_str()))
+        needles
+            .iter()
+            .any(|needle| needle_matches(needle, lower.as_str()))
     };
 
     let issues_by_id: BTreeMap<&str, &IssueSnapshot> = obs_case

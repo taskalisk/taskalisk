@@ -196,9 +196,16 @@ fn leakage_check_rejects_injected_late_repaired_edge_and_post_cutoff_ticket_toke
         }
     );
 
-    // 2. Even if an attacker forges a pre-cutoff timestamp on flyingrobots/jim#758 and adds the late edge,
-    // pair admission rejects the late repaired edge before scoring.
+    // 2. Even if an attacker forges a pre-cutoff timestamp on flyingrobots/jim#758 and adds the late edge
+    // consistently in both body frontmatter and declared_blocked_by, pair admission rejects the late repaired edge before scoring.
     let mut raw_forged: Value = serde_json::from_str(&read_observations_json()).unwrap();
+    let forged_body = raw_forged["cases"][1]["issues"][0]["body_markdown"]
+        .as_str()
+        .unwrap()
+        .replacen(".blocked_by: []", ".blocked_by: [flyingrobots/jim#758]", 1);
+    let forged_sha = sha256_hex(&forged_body);
+    raw_forged["cases"][1]["issues"][0]["body_markdown"] = json!(forged_body);
+    raw_forged["cases"][1]["issues"][0]["revision_sha256"] = json!(forged_sha);
     raw_forged["cases"][1]["issues"][0]["declared_blocked_by"] = json!(["flyingrobots/jim#758"]);
     raw_forged["cases"][1]["issues"]
         .as_array_mut()
@@ -550,8 +557,19 @@ fn leakage_rejects_mixed_case_and_url_post_cutoff_sentinels() {
     let base_obs: Value = serde_json::from_str(&read_observations_json()).unwrap();
     let adjudication = AdjudicationKey::from_json_str(&read_adjudication_json()).unwrap();
 
-    // 1. Mixed-case late blocker in declared_blocked_by + IssueSnapshot
+    // 1. Mixed-case late blocker in body frontmatter + declared_blocked_by + IssueSnapshot
     let mut mixed_edge = base_obs.clone();
+    let mixed_body = mixed_edge["cases"][0]["issues"][0]["body_markdown"]
+        .as_str()
+        .unwrap()
+        .replacen(
+            ".blocked_by: [flyingrobots/bijou#1032, flyingrobots/jedit#424]",
+            ".blocked_by: [flyingrobots/bijou#1032, flyingrobots/jedit#424, FlyingRobots/Bijou#1059]",
+            1,
+        );
+    let mixed_sha = sha256_hex(&mixed_body);
+    mixed_edge["cases"][0]["issues"][0]["body_markdown"] = json!(mixed_body);
+    mixed_edge["cases"][0]["issues"][0]["revision_sha256"] = json!(mixed_sha);
     mixed_edge["cases"][0]["issues"]
         .as_array_mut()
         .unwrap()
@@ -758,4 +776,144 @@ fn inactive_cross_variant_issue_snapshot_fields_are_rejected() {
             "{label} must be rejected by ObservationCorpus::from_json_str"
         );
     }
+}
+
+#[test]
+fn adjudication_decoder_rejects_unknown_fields_in_nested_records() {
+    let base_adj: Value = serde_json::from_str(&read_adjudication_json()).unwrap();
+
+    for (label, mutate) in [
+        (
+            "required_capability",
+            (&(|v: &mut Value| {
+                v["cases"][0]["targets"][0]["required_capability"]["unexpected_field"] =
+                    json!("not-in-schema");
+            }) as &dyn Fn(&mut Value)),
+        ),
+        (
+            "post_cutoff_artifacts",
+            &(|v: &mut Value| {
+                v["cases"][0]["post_cutoff_artifacts"][0]["unexpected_field"] =
+                    json!("not-in-schema");
+            }),
+        ),
+        (
+            "post_repair_declared_edges",
+            &(|v: &mut Value| {
+                v["cases"][0]["post_repair_declared_edges"][0]["unexpected_field"] =
+                    json!("not-in-schema");
+            }),
+        ),
+    ] {
+        let mut bad = base_adj.clone();
+        mutate(&mut bad);
+        assert!(
+            AdjudicationKey::from_json_str(&serde_json::to_string(&bad).unwrap()).is_err(),
+            "{label} unknown field must be rejected by AdjudicationKey::from_json_str"
+        );
+    }
+}
+
+#[test]
+fn observation_decoder_rejects_invalid_commit_and_blob_hex_identities() {
+    let base_obs: Value = serde_json::from_str(&read_observations_json()).unwrap();
+
+    for (label, mutate) in [
+        (
+            "work_start_commit_not_hex",
+            (&(|v: &mut Value| {
+                v["cases"][0]["work_start_commit"] = json!("not-a-commit");
+            }) as &dyn Fn(&mut Value)),
+        ),
+        (
+            "base_commit_uppercase",
+            &(|v: &mut Value| {
+                v["cases"][0]["base_commit"] = json!("4518CD9104B78924C8099EB18C263774EBEB9643");
+            }),
+        ),
+        (
+            "source_commit_short",
+            &(|v: &mut Value| {
+                v["cases"][0]["source_observations"][0]["commit"] = json!("4518cd91");
+            }),
+        ),
+        (
+            "blob_sha256_not_64_hex",
+            &(|v: &mut Value| {
+                v["cases"][0]["source_observations"][0]["blob_sha256"] = json!("not-a-digest");
+            }),
+        ),
+    ] {
+        let mut bad = base_obs.clone();
+        mutate(&mut bad);
+        assert!(
+            ObservationCorpus::from_json_str(&serde_json::to_string(&bad).unwrap()).is_err(),
+            "{label} must be rejected by ObservationCorpus::from_json_str"
+        );
+    }
+}
+
+#[test]
+fn observation_decoder_rejects_colliding_issue_aliases_across_distinct_issues() {
+    let mut bad_obs: Value = serde_json::from_str(&read_observations_json()).unwrap();
+    // jim#424 already claims observed_slug_at_cutoff = flyingrobots/jedit#424;
+    // jim#436 claiming the same historical slug must fail decoding rather than overwriting jim#424.
+    bad_obs["cases"][0]["issues"][2]["observed_slug_at_cutoff"] = json!("flyingrobots/jedit#424");
+    assert!(
+        ObservationCorpus::from_json_str(&serde_json::to_string(&bad_obs).unwrap()).is_err(),
+        "colliding observed_slug_at_cutoff across distinct issues must be rejected"
+    );
+}
+
+#[test]
+fn frontmatter_sync_rejects_structured_blocker_absent_from_verified_body() {
+    let mut drifted: Value = serde_json::from_str(&read_observations_json()).unwrap();
+    // jim#425 frontmatter .blocked_by lists only bijou#1032 and jedit#424; appending
+    // existing open issue jim#436 to declared_blocked_by without updating the archived body must fail.
+    drifted["cases"][0]["issues"][0]["declared_blocked_by"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!("flyingrobots/jim#436"));
+    let corpus =
+        ObservationCorpus::from_json_str(&serde_json::to_string(&drifted).unwrap()).unwrap();
+    assert!(
+        matches!(
+            validate_no_leakage(&corpus),
+            Err(LeakageError::DeclaredBlockedByMismatch { .. })
+        ),
+        "extra structured edge absent from verified frontmatter body must be rejected"
+    );
+}
+
+#[test]
+fn issue_sentinel_does_not_false_match_longer_issue_numbers() {
+    let mut obs: Value = serde_json::from_str(&read_observations_json()).unwrap();
+    let adjudication = AdjudicationKey::from_json_str(&read_adjudication_json()).unwrap();
+    // Case 0 declares `#774` as a forbidden sentinel; `unrelated/project#7740` is issue 7740, not 774.
+    obs["cases"][0]["evaluation_targets"][0]["capability_question"] =
+        json!("Compare grid geometry against unrelated/project#7740 before cutoff.");
+    let corpus = ObservationCorpus::from_json_str(&serde_json::to_string(&obs).unwrap()).unwrap();
+    assert!(
+        validate_corpus_pair(&corpus, &adjudication).is_ok(),
+        "unrelated/project#7740 must not false-match #774 sentinel"
+    );
+}
+
+#[test]
+fn comment_sentinel_rejects_pull_request_diagnosis_comment_url() {
+    let mut obs: Value = serde_json::from_str(&read_observations_json()).unwrap();
+    let adjudication = AdjudicationKey::from_json_str(&read_adjudication_json()).unwrap();
+    obs["cases"][0]["evaluation_targets"][0]["capability_question"] = json!(
+        "See https://github.com/flyingrobots/jim/pull/439#issuecomment-7897729104 for details."
+    );
+    let corpus = ObservationCorpus::from_json_str(&serde_json::to_string(&obs).unwrap()).unwrap();
+    assert!(
+        matches!(
+            validate_corpus_pair(&corpus, &adjudication),
+            Err(BenchmarkError::Leakage(
+                LeakageError::PostCutoffArtifactReferenced { .. }
+            ))
+        ),
+        "GitHub /pull/439#issuecomment-7897729104 URL must fail sentinel isolation"
+    );
 }

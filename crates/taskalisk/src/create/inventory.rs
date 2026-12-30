@@ -201,6 +201,36 @@ pub fn write_capture_file(
     observation: &RawInventoryObservation,
     secrets: &[String],
 ) -> Result<(), String> {
+    let serialized = serialize_capture_payload(observation, secrets)?;
+    let total_bytes = u64::try_from(serialized.len())
+        .ok()
+        .and_then(|len| len.checked_add(1))
+        .unwrap_or(u64::MAX);
+    if total_bytes > MAX_CAPTURE_BYTES {
+        return Err(format!(
+            "inventory capture size ({total_bytes} bytes) exceeds maximum replay limit ({MAX_CAPTURE_BYTES} bytes)"
+        ));
+    }
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)
+            .map_err(|err| format!("could not create capture parent directory: {err}"))?;
+    }
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|err| format!("could not create new inventory capture file: {err}"))?;
+    file.write_all(serialized.as_bytes())
+        .and_then(|()| file.write_all(b"\n"))
+        .map_err(|err| format!("could not write inventory capture file: {err}"))
+}
+
+fn serialize_capture_payload(
+    observation: &RawInventoryObservation,
+    secrets: &[String],
+) -> Result<String, String> {
     let post_scan = match (
         &observation.post_scan_canonical,
         observation.post_scan_database_id,
@@ -272,20 +302,7 @@ pub fn write_capture_file(
     {
         return Err("inventory capture would retain a declared secret".to_owned());
     }
-    if let Some(parent) = path.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        std::fs::create_dir_all(parent)
-            .map_err(|err| format!("could not create capture parent directory: {err}"))?;
-    }
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .map_err(|err| format!("could not create new inventory capture file: {err}"))?;
-    file.write_all(serialized.as_bytes())
-        .and_then(|()| file.write_all(b"\n"))
-        .map_err(|err| format!("could not write inventory capture file: {err}"))
+    Ok(serialized)
 }
 
 fn scrub_text(text: &str, secrets: &[String]) -> String {
@@ -571,4 +588,76 @@ fn optional_nonzero_u64(
             .map(Some)
             .ok_or_else(|| ReplayLoadError::Invalid(format!("{key} must be positive")))
     })
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "test code fails loudly"
+)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn write_capture_file_rejects_oversized_payload_before_creating_file() {
+        let dir = std::env::temp_dir().join(format!(
+            "taskalisk-capture-limit-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let nested_parent = dir.join("nested");
+        let capture_path = nested_parent.join("oversized.json");
+        let repo = Repo::parse("example/tasks").expect("repo");
+        let oversized_body =
+            "a".repeat(usize::try_from(MAX_CAPTURE_BYTES).expect("64 MiB fits in usize"));
+        let observation = RawInventoryObservation {
+            repository: InventoryRepository {
+                requested: repo.clone(),
+                canonical: Some(repo),
+                database_id: NonZeroU64::new(1),
+            },
+            post_scan_canonical: None,
+            post_scan_database_id: None,
+            limits: InventoryLimits::default(),
+            pages_read: 1,
+            total_reported: None,
+            excluded_pull_requests: 0,
+            truncated_by_limit: false,
+            transport_reasons: BTreeSet::new(),
+            raw_issues: vec![RawInventoryIssue {
+                number: 1,
+                repository: None,
+                database_id: Some(10),
+                title: "Oversized body".to_owned(),
+                body: oversized_body,
+                state: IssueState::Open,
+                state_reason: None,
+                reopened: false,
+                created_at: Some("2026-10-01T00:00:00Z".to_owned()),
+                updated_at: Some("2026-10-01T00:00:00Z".to_owned()),
+                closed_at: None,
+                author: None,
+                author_association: None,
+            }],
+        };
+
+        let result = write_capture_file(&capture_path, &observation, &[]);
+        let existed = capture_path.exists();
+        let parent_existed = nested_parent.exists();
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert!(
+            result.is_err(),
+            "capture exceeding MAX_CAPTURE_BYTES must return Err"
+        );
+        assert!(
+            !existed,
+            "oversized capture must not leave an unreadable file on disk"
+        );
+        assert!(
+            !parent_existed,
+            "oversized capture must fail before creating parent directories"
+        );
+    }
 }

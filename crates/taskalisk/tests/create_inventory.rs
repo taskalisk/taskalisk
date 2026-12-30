@@ -1804,3 +1804,54 @@ fn from_inventory_rejects_lone_cr_frontmatter_under_carrier_c4_and_c1() {
     assert_eq!(issue_1["graph"]["frontmatter"], "invalid");
     assert_eq!(issue_1["graph"]["violations"], json!(["C4"]));
 }
+
+#[test]
+fn boundary_anchor_permission_denied_preserves_non_retryable_reason() {
+    let fixture = InventoryFixture::new(&json!({
+        "expected_slug": REPO,
+        "repo_response": {"full_name": REPO, "id": 424_200},
+        "pages": {
+            "1": full_page_of_100(),
+            "2": [rest_issue(
+                REPO,
+                101,
+                "Task 101",
+                &modeled_task_body("example/tasks#101", ""),
+                "open",
+                None,
+                false,
+                "2026-10-02T10:00:00Z",
+            )]
+        },
+        "anchor_errors": {
+            "100": "gh: HTTP 403: Resource not accessible by integration"
+        }
+    }));
+    let draft = fixture.dir.join("draft.md");
+    let run = fixture.run(
+        "anchor-403",
+        &[
+            "create",
+            "--repo",
+            REPO,
+            "--title",
+            "Anchor HTTP 403 classification",
+            "--body-file",
+            draft.to_str().unwrap(),
+            "--collect-inventory",
+        ],
+    );
+    assert_eq!(run.status(), 2, "{}", run.explain());
+    let stdout = run.stdout();
+    let stderr = run.stderr();
+    assert_parley_valid(&stdout);
+    assert_parley_valid(&stderr);
+
+    let inv = lines_of(&stdout, "taskalisk.create_inventory")[0];
+    assert_eq!(inv["coverage"]["complete"], false);
+    assert_eq!(inv["coverage"]["reasons"], json!(["permission_denied"]));
+
+    let err = lines_of(&stderr, "parley.error")[0];
+    assert_eq!(err["code"], "create.inventory_incomplete");
+    assert_eq!(err["retryable"], false);
+}

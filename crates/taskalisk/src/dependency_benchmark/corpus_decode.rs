@@ -3,7 +3,7 @@
 //! This module owns parsing untrusted `observations.json` text into validated
 //! [`super::corpus::ObservationCorpus`] values.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
@@ -154,10 +154,34 @@ pub(super) fn decode_observation_corpus(
     Ok(ObservationCorpus::new(cases))
 }
 
+fn validate_lower_hex(
+    case_id: &str,
+    field: &'static str,
+    expected_hex_len: usize,
+    value: &str,
+) -> Result<(), CorpusDecodeError> {
+    if value.len() == expected_hex_len
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || matches!(byte, b'a'..=b'f'))
+    {
+        Ok(())
+    } else {
+        Err(CorpusDecodeError::InvalidHexIdentity {
+            case_id: case_id.to_owned(),
+            field,
+            expected_hex_len,
+            observed: value.to_owned(),
+        })
+    }
+}
+
 fn validate_case_observation(
     raw: RawCaseObservation,
 ) -> Result<CaseObservation, CorpusDecodeError> {
     let case_id = raw.case_id;
+    validate_lower_hex(&case_id, "work_start_commit", 40, &raw.work_start_commit)?;
+    validate_lower_hex(&case_id, "base_commit", 40, &raw.base_commit)?;
     let issues = validate_case_issues(&case_id, raw.issues)?;
     let source_observations = validate_source_observations(&case_id, raw.source_observations)?;
     let evaluation_targets = validate_evaluation_targets(raw.evaluation_targets)?;
@@ -187,6 +211,7 @@ fn validate_case_issues(
 ) -> Result<Vec<IssueSnapshot>, CorpusDecodeError> {
     check_cardinality("case.issues", raw_issues.len(), MAX_ITEMS_PER_CASE)?;
     let mut seen_issues = BTreeSet::new();
+    let mut slug_to_canonical_lower: BTreeMap<String, String> = BTreeMap::new();
     let mut issues = Vec::with_capacity(raw_issues.len());
     for raw_issue in raw_issues {
         if !seen_issues.insert(raw_issue.issue_id.clone()) {
@@ -194,6 +219,22 @@ fn validate_case_issues(
                 kind: "issue_id",
                 id: raw_issue.issue_id,
             });
+        }
+        let canon_lower = raw_issue.issue_id.to_ascii_lowercase();
+        for alias_lower in [
+            canon_lower.clone(),
+            raw_issue.observed_slug_at_cutoff.to_ascii_lowercase(),
+        ] {
+            if let Some(existing_canon) = slug_to_canonical_lower.get(&alias_lower) {
+                if existing_canon != &canon_lower {
+                    return Err(CorpusDecodeError::DuplicateIdentifier {
+                        kind: "issue_alias",
+                        id: alias_lower,
+                    });
+                }
+            } else {
+                slug_to_canonical_lower.insert(alias_lower, canon_lower.clone());
+            }
         }
         issues.push(validate_issue_snapshot(case_id, raw_issue)?);
     }
@@ -218,6 +259,13 @@ fn validate_source_observations(
                 id: raw_obs.observation_id,
             });
         }
+        validate_lower_hex(case_id, "source_observation.commit", 40, &raw_obs.commit)?;
+        validate_lower_hex(
+            case_id,
+            "source_observation.blob_sha256",
+            64,
+            &raw_obs.blob_sha256,
+        )?;
         let observed_sha = sha256::hex(raw_obs.excerpt.as_bytes());
         if observed_sha != raw_obs.excerpt_sha256 {
             return Err(CorpusDecodeError::DigestMismatch {

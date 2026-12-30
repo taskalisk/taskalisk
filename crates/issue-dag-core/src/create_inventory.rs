@@ -609,22 +609,38 @@ fn is_iso_utc(value: &str) -> bool {
         })
 }
 
+fn revision_ordering_key(issue: &InventoryIssue) -> impl Ord + '_ {
+    let state_rank = match issue.state {
+        IssueState::Open => 0_u8,
+        IssueState::Closed => 1_u8,
+    };
+    let author_key = issue
+        .revision
+        .author
+        .as_ref()
+        .map(|actor| (actor.login.as_str(), actor.actor_type.as_str()));
+    (
+        &issue.revision.updated_at,
+        &issue.revision.body_sha256,
+        state_rank,
+        &issue.state_reason,
+        issue.reopened,
+        &issue.title,
+        &issue.body,
+        issue.revision.database_id,
+        &issue.revision.created_at,
+        &issue.revision.closed_at,
+        author_key,
+        &issue.revision.author_association,
+    )
+}
+
 fn same_revision(left: &InventoryIssue, right: &InventoryIssue) -> bool {
-    left.state == right.state
-        && left.state_reason == right.state_reason
-        && left.title == right.title
-        && left.revision.body_sha256 == right.revision.body_sha256
-        && left.revision.updated_at == right.revision.updated_at
+    revision_ordering_key(left) == revision_ordering_key(right)
 }
 
 fn prefers_newer(existing: &InventoryIssue, candidate: &InventoryIssue) -> bool {
-    (
-        &candidate.revision.updated_at,
-        &candidate.revision.body_sha256,
-    ) > (
-        &existing.revision.updated_at,
-        &existing.revision.body_sha256,
-    )
+    revision_ordering_key(candidate) > revision_ordering_key(existing)
 }
 
 fn build_issue(id: IssueRef, raw: &RawInventoryIssue) -> InventoryIssue {
@@ -1349,5 +1365,55 @@ mod tests {
             FrontmatterState::Unmodeled
         );
         assert!(!compiled.issues[2].modeled);
+    }
+
+    #[test]
+    fn compile_inventory_selects_conflicting_duplicate_deterministically_across_permutations() {
+        // Metamorphic relation: conflicting duplicate rows sharing `(number, updated_at, body)`
+        // must compile to the exact same retained issue and fingerprint in every arrival order.
+        let repo = Repo::parse("example/tasks").expect("repo");
+        let before = sample_raw(1, "Before edit", "Same body.\n", IssueState::Open);
+        let after = sample_raw(1, "After edit", "Same body.\n", IssueState::Open);
+
+        let mut assoc_member = sample_raw(2, "Same title", "Same body.\n", IssueState::Open);
+        assoc_member.author_association = Some("MEMBER".to_owned());
+        let mut assoc_owner = sample_raw(2, "Same title", "Same body.\n", IssueState::Open);
+        assoc_owner.author_association = Some("OWNER".to_owned());
+
+        let build = |rows: Vec<RawInventoryIssue>| RawInventoryObservation {
+            repository: InventoryRepository {
+                requested: repo.clone(),
+                canonical: Some(repo.clone()),
+                database_id: NonZeroU64::new(77),
+            },
+            post_scan_canonical: Some(repo.clone()),
+            post_scan_database_id: NonZeroU64::new(77),
+            limits: InventoryLimits::default(),
+            pages_read: 2,
+            total_reported: None,
+            excluded_pull_requests: 0,
+            truncated_by_limit: false,
+            transport_reasons: BTreeSet::new(),
+            raw_issues: rows,
+        };
+
+        let forward = compile_inventory(&build(vec![
+            before.clone(),
+            after.clone(),
+            assoc_member.clone(),
+            assoc_owner.clone(),
+        ]));
+        let reversed = compile_inventory(&build(vec![assoc_owner, assoc_member, after, before]));
+
+        assert!(!forward.coverage.complete);
+        assert_eq!(
+            forward.coverage.reasons,
+            vec![IncompleteReason::StaleObservation]
+        );
+        assert_eq!(forward.issues, reversed.issues);
+        assert_eq!(
+            forward.inventory_fingerprint,
+            reversed.inventory_fingerprint
+        );
     }
 }

@@ -157,9 +157,16 @@ fn verify_boundary_anchors(
     transport_reasons: &mut BTreeSet<IncompleteReason>,
 ) {
     for (offset_1_based, expected_anchor) in boundary_anchors {
-        if !verify_boundary_anchor(runner, requested, *offset_1_based, *expected_anchor) {
-            transport_reasons.insert(IncompleteReason::StaleObservation);
-            break;
+        match verify_boundary_anchor(runner, requested, *offset_1_based, *expected_anchor) {
+            Ok(true) => {}
+            Ok(false) => {
+                transport_reasons.insert(IncompleteReason::StaleObservation);
+                break;
+            }
+            Err(reason) => {
+                transport_reasons.insert(reason);
+                break;
+            }
         }
     }
 }
@@ -274,28 +281,28 @@ fn verify_boundary_anchor(
     requested: &Repo,
     offset_1_based: usize,
     expected: BoundaryAnchor,
-) -> bool {
+) -> Result<bool, IncompleteReason> {
     let path = format!(
         "repos/{}/{}/issues?state=all&sort=created&direction=asc&per_page=1&page={offset_1_based}",
         requested.owner(),
         requested.name(),
     );
-    let Ok(bytes) = runner.run(PAGE_SOURCE, &args(&["api", &path])) else {
-        return false;
+    let bytes = match runner.run(PAGE_SOURCE, &args(&["api", &path])) {
+        Ok(bytes) => bytes,
+        Err(Refusal::NotFound) => return Err(IncompleteReason::PageFailure),
+        Err(Refusal::Failed(error)) => return Err(classify_gh_error(&error)),
     };
-    let Ok(value) = json(PAGE_SOURCE, &bytes) else {
-        return false;
-    };
-    let Some(items) = value.as_array() else {
-        return false;
-    };
-    let [item] = items.as_slice() else {
-        return false;
-    };
-    let Some(obj) = item.as_object() else {
-        return false;
-    };
-    parse_boundary_anchor(obj).is_ok_and(|observed| observed == expected)
+    let value = json(PAGE_SOURCE, &bytes).map_err(|_| IncompleteReason::PageFailure)?;
+    let items = value.as_array().ok_or(IncompleteReason::PageFailure)?;
+    match items.as_slice() {
+        [] => Ok(false),
+        [item] => {
+            let obj = item.as_object().ok_or(IncompleteReason::PageFailure)?;
+            let observed = parse_boundary_anchor(obj)?;
+            Ok(observed == expected)
+        }
+        _ => Err(IncompleteReason::PageFailure),
+    }
 }
 
 fn parse_issue_page(bytes: &[u8], page_size: usize) -> Result<DecodedPage, IncompleteReason> {

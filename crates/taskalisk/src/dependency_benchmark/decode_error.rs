@@ -76,6 +76,17 @@ pub enum CorpusDecodeError {
         /// Recomputed 64-character hex digest.
         observed: String,
     },
+    /// Commit or blob digest field violated its fixed-length lowercase hexadecimal contract.
+    InvalidHexIdentity {
+        /// Case identifier.
+        case_id: String,
+        /// Field name (`work_start_commit`, `base_commit`, `source_observation.commit`, `source_observation.blob_sha256`).
+        field: &'static str,
+        /// Required hexadecimal character length (`40` or `64`).
+        expected_hex_len: usize,
+        /// Observed invalid string.
+        observed: String,
+    },
 }
 
 impl fmt::Display for CorpusDecodeError {
@@ -136,6 +147,15 @@ impl fmt::Display for CorpusDecodeError {
             } => write!(
                 f,
                 "case {case_id} {subject} sha256 mismatch: declared {declared}, observed {observed}"
+            ),
+            Self::InvalidHexIdentity {
+                case_id,
+                field,
+                expected_hex_len,
+                observed,
+            } => write!(
+                f,
+                "case {case_id} {field} expected {expected_hex_len}-character lowercase hex, observed {observed:?}"
             ),
         }
     }

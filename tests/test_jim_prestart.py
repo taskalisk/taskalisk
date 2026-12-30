@@ -115,6 +115,62 @@ def _harvest_strings(node: object, pointer: str = "") -> list[tuple[str, str]]:
     return found
 
 
+def _parse_issue_or_comment_ref(low: str) -> tuple[str, str, str | None] | None:
+    if low.startswith("#") and len(low) > 1 and low[1:].isdigit():
+        return ("", low[1:], None)
+    if "#" in low:
+        prefix, rest = low.split("#", 1)
+        if prefix and not any(ch.isspace() for ch in prefix):
+            if rest and rest.isdigit():
+                return (prefix, rest, None)
+            if "#" in rest:
+                digits, fragment = rest.split("#", 1)
+                if (
+                    digits
+                    and digits.isdigit()
+                    and fragment
+                    and not any(ch.isspace() for ch in fragment)
+                ):
+                    return (prefix, digits, fragment)
+    return None
+
+
+def _expand_sentinel_needles(low: str) -> list[tuple[str, bool]]:
+    parsed = _parse_issue_or_comment_ref(low)
+    if parsed is None:
+        return [(low, False)]
+    prefix, num, fragment = parsed
+    needles: list[tuple[str, bool]] = [(low, True)]
+    if prefix:
+        suffix = f"#{fragment}" if fragment is not None else ""
+        if fragment is not None:
+            needles.append((f"#{num}{suffix}", True))
+        for route in ("issues", "pull"):
+            needles.append((f"{prefix}/{route}/{num}{suffix}", True))
+            if "/" in prefix:
+                _, repo_only = prefix.rsplit("/", 1)
+                if repo_only:
+                    needles.append((f"{repo_only}/{route}/{num}{suffix}", True))
+    return needles
+
+
+def _sentinel_needle_matches(low_text: str, pattern: str, require_boundary: bool) -> bool:
+    if not require_boundary:
+        return pattern in low_text
+    start = 0
+    while True:
+        idx = low_text.find(pattern, start)
+        if idx == -1:
+            return False
+        end = idx + len(pattern)
+        if end >= len(low_text) or not (
+            low_text[end].isascii()
+            and (low_text[end].isalnum() or low_text[end] in ("_", "-"))
+        ):
+            return True
+        start = idx + 1
+
+
 class JimPrestartFixtureTests(unittest.TestCase):
     """Contract, provenance, and leakage checks for tests/fixtures/jim_prestart."""
 
@@ -267,89 +323,138 @@ class JimPrestartFixtureTests(unittest.TestCase):
         string_witnesses = 0
         for case in obs_cases:
             assert isinstance(case, dict)
-            case_id = str(case["case_id"])
-            cutoff = _parse_utc_tuple(str(case["cutoff_at"]))
-            work_started = _parse_utc_tuple(str(case["work_started_at"]))
-            pr_created = _parse_utc_tuple(str(case["pr_created_at"]))
-            base_committed = _parse_utc_tuple(str(case["base_committed_at"]))
-            self.assertLess(cutoff, work_started)
-            self.assertLessEqual(work_started, pr_created)
-            self.assertLessEqual(base_committed, cutoff)
-
-            adj_case = adj_by_id[case_id]
-            self.assertEqual(case["cutoff_at"], adj_case["cutoff_at"])
-            case_post_artifacts = adj_case["post_cutoff_artifacts"]
-            assert isinstance(case_post_artifacts, list)
-            for artifact in case_post_artifacts:
-                assert isinstance(artifact, dict)
-                self.assertGreater(
-                    _parse_utc_tuple(str(artifact["observed_at"])), cutoff
-                )
-
-            forbidden_needles: list[str] = []
-            for artifact in all_post_artifacts:
-                if _parse_utc_tuple(str(artifact["observed_at"])) > cutoff:
-                    for raw_tok in (str(artifact["artifact_id"]), str(artifact["forbidden_token"])):
-                        low = raw_tok.strip().lower()
-                        self.assertNotEqual(low, "")
-                        forbidden_needles.append(low)
-                        if "#" in low:
-                            prefix, num = low.rsplit("#", 1)
-                            if prefix and num.isdigit():
-                                forbidden_needles.append(f"{prefix}/issues/{num}")
-                                if "/" in prefix:
-                                    _, repo_only = prefix.rsplit("/", 1)
-                                    if repo_only:
-                                        forbidden_needles.append(f"{repo_only}/issues/{num}")
-
-            case_issues = case["issues"]
-            assert isinstance(case_issues, list)
-            known_issue_ids = {
-                str(issue["issue_id"])
-                for issue in case_issues
-                if isinstance(issue, dict)
-            }
-            self.assertIn(str(case["primary_issue_id"]), known_issue_ids)
-            for issue in case_issues:
-                assert isinstance(issue, dict)
-                if issue["state_at_cutoff"] == "closed":
-                    self.assertIn("closed_at", issue)
-                    self.assertLessEqual(
-                        _parse_utc_tuple(str(issue["closed_at"])),
-                        cutoff,
-                        f"{case_id} {issue['issue_id']} closed_at exceeds cutoff",
-                    )
-                else:
-                    self.assertNotIn("closed_at", issue)
-                declared = issue["declared_blocked_by"]
-                assert isinstance(declared, list)
-                for blocker_id in declared:
-                    self.assertIn(
-                        str(blocker_id),
-                        known_issue_ids,
-                        f"{case_id} {issue['issue_id']} references unlisted blocker {blocker_id}",
-                    )
-
-            for subset_key in ("issues", "source_observations", "evaluation_targets", "observation_gaps"):
-                for pointer, text in _harvest_strings(case[subset_key], f"/{subset_key}"):
-                    string_witnesses += 1
-                    if UTC_TIMESTAMP_RE.match(text) is not None:
-                        timestamp_witnesses += 1
-                        self.assertLessEqual(
-                            _parse_utc_tuple(text),
-                            cutoff,
-                            f"{case_id} {pointer} timestamp {text} exceeds cutoff {case['cutoff_at']}",
-                        )
-                    low_text = text.lower()
-                    for token in forbidden_needles:
-                        self.assertNotIn(
-                            token,
-                            low_text,
-                            f"{case_id} {pointer} leaked post-cutoff token {token!r}",
-                        )
+            t_count, s_count = self._verify_case_no_post_cutoff_leakage(
+                case, adj_by_id, all_post_artifacts
+            )
+            timestamp_witnesses += t_count
+            string_witnesses += s_count
 
         self.assertGreaterEqual(timestamp_witnesses, 12)
         self.assertGreaterEqual(string_witnesses, 60)
+
+    def _verify_case_no_post_cutoff_leakage(
+        self,
+        case: dict[str, object],
+        adj_by_id: dict[object, dict[str, object]],
+        all_post_artifacts: list[dict[str, object]],
+    ) -> tuple[int, int]:
+        timestamp_witnesses = 0
+        string_witnesses = 0
+        case_id = str(case["case_id"])
+        cutoff = _parse_utc_tuple(str(case["cutoff_at"]))
+        work_started = _parse_utc_tuple(str(case["work_started_at"]))
+        pr_created = _parse_utc_tuple(str(case["pr_created_at"]))
+        base_committed = _parse_utc_tuple(str(case["base_committed_at"]))
+        self.assertLess(cutoff, work_started)
+        self.assertLessEqual(work_started, pr_created)
+        self.assertLessEqual(base_committed, cutoff)
+
+        adj_case = adj_by_id[case_id]
+        self.assertEqual(case["cutoff_at"], adj_case["cutoff_at"])
+        case_post_artifacts = adj_case["post_cutoff_artifacts"]
+        assert isinstance(case_post_artifacts, list)
+        for artifact in case_post_artifacts:
+            assert isinstance(artifact, dict)
+            self.assertGreater(
+                _parse_utc_tuple(str(artifact["observed_at"])), cutoff
+            )
+
+        forbidden_needles: list[tuple[str, bool]] = []
+        for artifact in all_post_artifacts:
+            if _parse_utc_tuple(str(artifact["observed_at"])) > cutoff:
+                for raw_tok in (str(artifact["artifact_id"]), str(artifact["forbidden_token"])):
+                    low = raw_tok.strip().lower()
+                    self.assertNotEqual(low, "")
+                    forbidden_needles.extend(_expand_sentinel_needles(low))
+
+        case_issues = case["issues"]
+        assert isinstance(case_issues, list)
+        known_issue_ids = {
+            str(issue["issue_id"])
+            for issue in case_issues
+            if isinstance(issue, dict)
+        }
+        self.assertIn(str(case["primary_issue_id"]), known_issue_ids)
+        for issue in case_issues:
+            assert isinstance(issue, dict)
+            if issue["state_at_cutoff"] == "closed":
+                self.assertIn("closed_at", issue)
+                self.assertLessEqual(
+                    _parse_utc_tuple(str(issue["closed_at"])),
+                    cutoff,
+                    f"{case_id} {issue['issue_id']} closed_at exceeds cutoff",
+                )
+            else:
+                self.assertNotIn("closed_at", issue)
+            declared = issue["declared_blocked_by"]
+            assert isinstance(declared, list)
+            for blocker_id in declared:
+                self.assertIn(
+                    str(blocker_id),
+                    known_issue_ids,
+                    f"{case_id} {issue['issue_id']} references unlisted blocker {blocker_id}",
+                )
+
+        for subset_key in ("issues", "source_observations", "evaluation_targets", "observation_gaps"):
+            for pointer, text in _harvest_strings(case[subset_key], f"/{subset_key}"):
+                string_witnesses += 1
+                if UTC_TIMESTAMP_RE.match(text) is not None:
+                    timestamp_witnesses += 1
+                    self.assertLessEqual(
+                        _parse_utc_tuple(text),
+                        cutoff,
+                        f"{case_id} {pointer} timestamp {text} exceeds cutoff {case['cutoff_at']}",
+                    )
+                low_text = text.lower()
+                for token, require_boundary in forbidden_needles:
+                    self.assertFalse(
+                        _sentinel_needle_matches(low_text, token, require_boundary),
+                        f"{case_id} {pointer} leaked post-cutoff token {token!r}",
+                    )
+        return timestamp_witnesses, string_witnesses
+
+    def test_python_leakage_scan_allows_longer_issue_numbers_without_prefix_false_positive(
+        self,
+    ) -> None:
+        obs_cases = json.loads(json.dumps(self.observations["cases"]))
+        adj_cases = self.adjudication["cases"]
+        assert isinstance(obs_cases, list) and isinstance(adj_cases, list)
+        adj_by_id = {c["case_id"]: c for c in adj_cases if isinstance(c, dict)}
+        all_post_artifacts = [
+            artifact
+            for adj_case in adj_cases
+            if isinstance(adj_case, dict)
+            for artifact in adj_case["post_cutoff_artifacts"]
+            if isinstance(artifact, dict)
+        ]
+        obs_cases[0]["evaluation_targets"][0]["capability_question"] = (
+            "Compare grid geometry against unrelated/project#7740 before cutoff."
+        )
+        self._verify_case_no_post_cutoff_leakage(
+            obs_cases[0], adj_by_id, all_post_artifacts
+        )
+
+    def test_python_leakage_scan_rejects_pull_request_diagnosis_comment_urls(
+        self,
+    ) -> None:
+        obs_cases = json.loads(json.dumps(self.observations["cases"]))
+        adj_cases = self.adjudication["cases"]
+        assert isinstance(obs_cases, list) and isinstance(adj_cases, list)
+        adj_by_id = {c["case_id"]: c for c in adj_cases if isinstance(c, dict)}
+        all_post_artifacts = [
+            artifact
+            for adj_case in adj_cases
+            if isinstance(adj_case, dict)
+            for artifact in adj_case["post_cutoff_artifacts"]
+            if isinstance(artifact, dict)
+        ]
+        obs_cases[0]["evaluation_targets"][0]["capability_question"] = (
+            "See https://github.com/flyingrobots/jim/pull/439#issuecomment-7897729104 for details."
+        )
+        with self.assertRaises(AssertionError):
+            self._verify_case_no_post_cutoff_leakage(
+                obs_cases[0], adj_by_id, all_post_artifacts
+            )
 
     def test_targets_align_between_observations_and_adjudication_and_cover_required_controls(
         self,

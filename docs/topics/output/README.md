@@ -602,13 +602,16 @@ deterministic `taskalisk-create-inventory/1` JSON capture (`O_EXCL`, never
 overwriting an existing file, with declared secrets scrubbed; write capture
 files to an untracked or scratch path because they store raw issue bodies), and replay it offline without `gh` or network
 access using `--from-inventory FILE`. For example, run the checked-in replay
-fixture from a scratch working directory:
+fixture from an isolated scratch working directory (resolving the fixtures from
+the repository root so `.parley/` receipts stay in the scratch directory):
 
 ```sh
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$(mktemp -d)"
 taskalisk create --repo example/tasks \
   --title "Collect repository issue evidence before task creation" \
-  --body-file tests/fixtures/create_inventory/sample-draft.md \
-  --from-inventory tests/fixtures/create_inventory/sample-inventory.json \
+  --body-file "$REPO_ROOT/tests/fixtures/create_inventory/sample-draft.md" \
+  --from-inventory "$REPO_ROOT/tests/fixtures/create_inventory/sample-inventory.json" \
   --human
 ```
 
@@ -641,8 +644,9 @@ more sorted `coverage.reasons` (`ambiguous_redirect`, `page_failure`,
 `permission_denied`, `rate_limited`, `repeated_page`, `stale_observation`, or
 `truncated`): `create` emits the incomplete `taskalisk.create_inventory` line,
 withholds any approval preview, writes no GitHub issue, and exits 2 with
-`create.inventory_incomplete`. Passing `--approve` together with
-`--collect-inventory` or `--from-inventory` also writes nothing and exits 2 with
+`create.inventory_incomplete`. Once coverage is complete, passing `--approve`
+together with `--collect-inventory` or `--from-inventory` writes no GitHub issue
+(a `--capture-inventory` file may already have been written) and exits 2 with
 `create.inventory_read_only`. Capture and replay failures exit 2 with
 `create.inventory_capture_failed`, `create.inventory_unreadable`,
 `create.inventory_invalid`, or `create.inventory_repo_mismatch`.
@@ -995,7 +999,7 @@ The ordinary run protocol follows this exit table. Standalone `compat` uses [its
 | `plan.reads_disabled` | `--offline` with no `--from-bundle` or `--from-record` | false |
 | `graph.cycle`, `graph.unresolved_prerequisites` | the graph could not be ranked | false |
 | `create.inventory_incomplete` | `create` with `--collect-inventory` or `--from-inventory` observed incomplete repository issue coverage (`detail.reasons` lists `ambiguous_redirect`, `page_failure`, `permission_denied`, `rate_limited`, `repeated_page`, `stale_observation`, or `truncated`) and withheld the approval preview without writing to GitHub | true on live `--collect-inventory` when every reason is transient (`page_failure`, `rate_limited`, `repeated_page`, or `stale_observation`); false otherwise and always false on `--from-inventory` |
-| `create.inventory_read_only` | `--approve` was combined with `--collect-inventory` or `--from-inventory`; nothing was written | false |
+| `create.inventory_read_only` | `--approve` was combined with `--collect-inventory` or `--from-inventory` after coverage completed (`create.inventory_incomplete` is returned first when coverage is incomplete); no GitHub issue was written (a `--capture-inventory` file may already exist) | false |
 | `create.inventory_capture_failed` | `--capture-inventory` could not create or write the new `taskalisk-create-inventory/1` file (`O_EXCL`, or a declared secret remained after scrubbing) | false |
 | `create.inventory_unreadable`, `create.inventory_invalid` | the `--from-inventory` file could not be read as UTF-8 within 64 MiB, or was not a valid `taskalisk-create-inventory/1` bundle within schema bounds | false |
 | `create.inventory_repo_mismatch` | the `--from-inventory` capture's `repository.requested` differed from `--repo` | false |
