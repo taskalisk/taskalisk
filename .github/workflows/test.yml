@@ -14,20 +14,33 @@ concurrency:
 
 jobs:
   offline:
-    name: Offline tests (Python ${{ matrix.python }})
+    name: Offline tests (Python 3.13)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ['3.9', '3.13']
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: ${{ matrix.python }}
+          python-version: '3.13'
+      - name: Run offline suite
+        run: python -m unittest discover -s tests
+
+  offline-py39:
+    name: Offline tests (Python 3.9)
+    # Job-level skipping emits the required status check name as SKIPPED on pull
+    # requests while running the full check on main pushes (preflight.main).
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.9'
       - name: Run offline suite
         run: python -m unittest discover -s tests
 
@@ -38,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "windows-2025"]') }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
