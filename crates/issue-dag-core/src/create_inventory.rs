@@ -637,7 +637,7 @@ fn build_issue(id: IssueRef, raw: &RawInventoryIssue) -> InventoryIssue {
         .filter(|s| !s.is_empty())
         .map(str::to_ascii_lowercase);
     let reopened = raw.reopened || state_reason.as_deref() == Some("reopened");
-    let graph = extract_graph_context(&body, &id);
+    let graph = extract_graph_context(&raw.body, &id);
     let modeled = graph.frontmatter.is_modeled();
     let work_state = classify_work_state(raw.state, state_reason.as_deref(), reopened, &graph);
 
@@ -1285,5 +1285,69 @@ mod tests {
             compiled.issues[0].graph.blocks_in_inventory,
             vec![IssueRef::parse("example/tasks#2").expect("ref")]
         );
+    }
+
+    #[test]
+    fn compile_inventory_matches_canonical_carrier_parse_on_lone_cr_and_crlf() {
+        let repo = Repo::parse("example/tasks").expect("repo");
+        let valid_crlf = sample_raw(
+            1,
+            "Valid CRLF",
+            "```yaml\r\n.dag: issue-dag/2\r\n.id: example/tasks#1\r\n.kind: task\r\n.type: feature\r\n.blocked_by: []\r\n```\r\n",
+            IssueState::Open,
+        );
+        let lone_cr_inside_block = sample_raw(
+            2,
+            "Lone CR in block",
+            "```yaml\n.dag: issue-dag/2\n.id: example/tasks#2\n.kind: task\n.type: feature\n# comment\r.blocked_by: [example/tasks#1]\r.status: parked\n```\n",
+            IssueState::Open,
+        );
+        let lone_cr_fence = sample_raw(
+            3,
+            "Lone CR fence",
+            "```yaml\r.dag: issue-dag/2\n.id: example/tasks#3\n.kind: task\n.type: feature\n.blocked_by: []\n```\n",
+            IssueState::Open,
+        );
+        let compiled = compile_inventory(&RawInventoryObservation {
+            repository: InventoryRepository {
+                requested: repo.clone(),
+                canonical: Some(repo),
+                database_id: NonZeroU64::new(10),
+            },
+            post_scan_canonical: None,
+            post_scan_database_id: None,
+            limits: InventoryLimits::default(),
+            pages_read: 1,
+            total_reported: None,
+            excluded_pull_requests: 0,
+            truncated_by_limit: false,
+            transport_reasons: BTreeSet::new(),
+            raw_issues: vec![valid_crlf, lone_cr_inside_block, lone_cr_fence],
+        });
+        assert_eq!(
+            compiled.issues[0].graph.frontmatter,
+            FrontmatterState::Valid
+        );
+        assert_eq!(
+            compiled.issues[0].graph.blocks_in_inventory,
+            Vec::<IssueRef>::new()
+        );
+
+        assert_eq!(
+            compiled.issues[1].graph.frontmatter,
+            FrontmatterState::Invalid
+        );
+        assert!(!compiled.issues[1].modeled);
+        assert_eq!(compiled.issues[1].work_state, InventoryWorkState::Unmodeled);
+        assert_eq!(
+            compiled.issues[1].graph.violations,
+            vec![Label::C4.as_str()]
+        );
+
+        assert_eq!(
+            compiled.issues[2].graph.frontmatter,
+            FrontmatterState::Unmodeled
+        );
+        assert!(!compiled.issues[2].modeled);
     }
 }

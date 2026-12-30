@@ -603,27 +603,7 @@ fn leakage_rejects_mixed_case_and_url_post_cutoff_sentinels() {
 }
 
 fn sha256_hex(text: &str) -> String {
-    use std::io::Write as _;
-    use std::process::{Command, Stdio};
-    let mut child = Command::new("shasum")
-        .args(["-a", "256"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child
-        .stdin
-        .as_mut()
-        .unwrap()
-        .write_all(text.as_bytes())
-        .unwrap();
-    let out = child.wait_with_output().unwrap();
-    String::from_utf8(out.stdout)
-        .unwrap()
-        .split_whitespace()
-        .next()
-        .unwrap()
-        .to_owned()
+    issue_dag_core::create_inventory::sha256_hex(text.as_bytes())
 }
 
 #[test]
@@ -714,4 +694,68 @@ fn closed_snapshots_require_pre_cutoff_closed_at_timestamp() {
         ObservationCorpus::from_json_str(&serde_json::to_string(&post_cutoff_close).unwrap())
             .unwrap();
     assert!(validate_no_leakage(&leaked_corpus).is_err());
+}
+
+#[test]
+fn inactive_cross_variant_issue_snapshot_fields_are_rejected() {
+    let base_obs: Value = serde_json::from_str(&read_observations_json()).unwrap();
+
+    for (label, mutate) in [
+        (
+            "verified_with_first_referenced_at",
+            (&(|v: &mut Value| {
+                v["cases"][0]["issues"][0]["first_referenced_at"] = json!("2026-12-25T00:00:00Z");
+            }) as &dyn Fn(&mut Value)),
+        ),
+        (
+            "verified_with_first_referenced_by",
+            &(|v: &mut Value| {
+                v["cases"][0]["issues"][0]["first_referenced_by"] =
+                    json!("flyingrobots/bijou#1059");
+            }),
+        ),
+        (
+            "missing_history_with_created_at",
+            &(|v: &mut Value| {
+                let missing = v["cases"][0]["issues"]
+                    .as_array_mut()
+                    .unwrap()
+                    .iter_mut()
+                    .find(|i| i["history_status"] == "missing_pre_cutoff_history")
+                    .unwrap();
+                missing["created_at"] = json!("2026-12-25T00:00:00Z");
+            }),
+        ),
+        (
+            "missing_history_with_revision_observed_at",
+            &(|v: &mut Value| {
+                let missing = v["cases"][0]["issues"]
+                    .as_array_mut()
+                    .unwrap()
+                    .iter_mut()
+                    .find(|i| i["history_status"] == "missing_pre_cutoff_history")
+                    .unwrap();
+                missing["revision_observed_at"] = json!("2026-12-26T08:41:32Z");
+            }),
+        ),
+        (
+            "missing_history_with_title",
+            &(|v: &mut Value| {
+                let missing = v["cases"][0]["issues"]
+                    .as_array_mut()
+                    .unwrap()
+                    .iter_mut()
+                    .find(|i| i["history_status"] == "missing_pre_cutoff_history")
+                    .unwrap();
+                missing["title"] = json!("200 x 40 at DPR 2 in flyingrobots/bijou#1059");
+            }),
+        ),
+    ] {
+        let mut bad = base_obs.clone();
+        mutate(&mut bad);
+        assert!(
+            ObservationCorpus::from_json_str(&serde_json::to_string(&bad).unwrap()).is_err(),
+            "{label} must be rejected by ObservationCorpus::from_json_str"
+        );
+    }
 }

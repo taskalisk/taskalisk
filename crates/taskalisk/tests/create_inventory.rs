@@ -1753,3 +1753,54 @@ fn live_capture_and_offline_replay_preserve_identical_fingerprint_under_secret_s
             .to_owned();
     assert_eq!(live_fp, replay_fp);
 }
+
+#[test]
+fn from_inventory_rejects_lone_cr_frontmatter_under_carrier_c4_and_c1() {
+    let offline = InventoryFixture::offline();
+    let sample_inventory = root().join("tests/fixtures/create_inventory/sample-inventory.json");
+    let sample_draft = root().join("tests/fixtures/create_inventory/sample-draft.md");
+    let mut bundle: Value =
+        serde_json::from_str(&fs::read_to_string(&sample_inventory).unwrap()).unwrap();
+    let target = bundle["issues"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|item| item["number"] == 1)
+        .unwrap();
+    target["state"] = json!("open");
+    target["state_reason"] = Value::Null;
+    target["closed_at"] = Value::Null;
+    target["body"] = json!(
+        "```yaml\n.dag: issue-dag/2\n.id: example/tasks#1\n.kind: task\n.type: feature\n.blocked_by: []\n# note\r.status: parked\n```\n"
+    );
+    let path = offline.dir.join("lone-cr.json");
+    fs::write(&path, bundle.to_string()).unwrap();
+
+    let res = offline.run(
+        "lone-cr",
+        &[
+            "create",
+            "--repo",
+            REPO,
+            "--title",
+            "Verify C4 lone-CR parity",
+            "--body-file",
+            sample_draft.to_str().unwrap(),
+            "--from-inventory",
+            path.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(res.status(), 0, "{}", res.explain());
+    let out = res.stdout();
+    assert_parley_valid(&out);
+    let issue_1 = lines_of(&out, "taskalisk.create_inventory")[0]["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == "example/tasks#1")
+        .unwrap();
+    assert_eq!(issue_1["modeled"], false);
+    assert_eq!(issue_1["work_state"], "unmodeled");
+    assert_eq!(issue_1["graph"]["frontmatter"], "invalid");
+    assert_eq!(issue_1["graph"]["violations"], json!(["C4"]));
+}

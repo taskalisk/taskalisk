@@ -325,6 +325,11 @@ fn validate_issue_snapshot(
 
     let history = match raw.history_status {
         HistoryStatus::VerifiedPreCutoff => {
+            if raw.first_referenced_at.is_some() || raw.first_referenced_by.is_some() {
+                return Err(bad(
+                    "verified_pre_cutoff forbids first_referenced_at and first_referenced_by",
+                ));
+            }
             let created_at = raw
                 .created_at
                 .ok_or_else(|| bad("verified_pre_cutoff requires created_at"))?;
@@ -358,9 +363,14 @@ fn validate_issue_snapshot(
             }
         }
         HistoryStatus::MissingPreCutoffHistory => {
-            if raw.body_markdown.is_some() || raw.revision_sha256.is_some() {
+            if raw.body_markdown.is_some()
+                || raw.revision_sha256.is_some()
+                || raw.created_at.is_some()
+                || raw.revision_observed_at.is_some()
+                || raw.title.is_some()
+            {
                 return Err(bad(
-                    "missing_pre_cutoff_history forbids body_markdown and revision_sha256",
+                    "missing_pre_cutoff_history forbids created_at, revision_observed_at, revision_sha256, title, and body_markdown",
                 ));
             }
             let first_referenced_at = raw

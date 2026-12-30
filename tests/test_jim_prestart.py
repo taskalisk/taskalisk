@@ -169,6 +169,51 @@ class JimPrestartFixtureTests(unittest.TestCase):
         mb_result = check_record(missing_body, self.observations_schema)
         self.assertFalse(mb_result.ok)
 
+    def test_observations_schema_rejects_inactive_cross_variant_issue_fields(
+        self,
+    ) -> None:
+        check_record = getattr(self.validator, "check_record")
+        for field, value in (
+            ("first_referenced_at", "2026-12-25T00:00:00Z"),
+            ("first_referenced_by", "flyingrobots/bijou#1059"),
+        ):
+            payload = copy.deepcopy(self.observations)
+            issues = payload["cases"][0]["issues"]
+            assert isinstance(issues, list)
+            verified_issue = next(
+                i
+                for i in issues
+                if isinstance(i, dict)
+                and i.get("history_status") == "verified_pre_cutoff"
+            )
+            verified_issue[field] = value
+            res = check_record(payload, self.observations_schema)
+            self.assertFalse(
+                res.ok,
+                f"verified_pre_cutoff carrying {field} must fail observations.schema.json",
+            )
+
+        for field, value in (
+            ("created_at", "2026-12-25T00:00:00Z"),
+            ("revision_observed_at", "2026-12-26T08:41:32Z"),
+            ("title", "200 x 40 at DPR 2 in flyingrobots/bijou#1059"),
+        ):
+            payload = copy.deepcopy(self.observations)
+            issues = payload["cases"][0]["issues"]
+            assert isinstance(issues, list)
+            missing_issue = next(
+                i
+                for i in issues
+                if isinstance(i, dict)
+                and i.get("history_status") == "missing_pre_cutoff_history"
+            )
+            missing_issue[field] = value
+            res = check_record(payload, self.observations_schema)
+            self.assertFalse(
+                res.ok,
+                f"missing_pre_cutoff_history carrying {field} must fail observations.schema.json",
+            )
+
     def test_pre_start_issue_and_excerpt_digests_match_payload_bytes(self) -> None:
         # Oracle: FIPS 180-4 SHA-256 over exact UTF-8 string bytes of each payload.
         cases = self.observations["cases"]

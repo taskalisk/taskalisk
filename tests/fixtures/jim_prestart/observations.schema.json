@@ -188,7 +188,21 @@
                       "revision_sha256",
                       "title",
                       "body_markdown"
-                    ]
+                    ],
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "first_referenced_at"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "first_referenced_by"
+                          ]
+                        }
+                      ]
+                    }
                   },
                   "else": {
                     "type": "object",
@@ -200,12 +214,27 @@
                       "anyOf": [
                         {
                           "required": [
-                            "body_markdown"
+                            "created_at"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "revision_observed_at"
                           ]
                         },
                         {
                           "required": [
                             "revision_sha256"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "title"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "body_markdown"
                           ]
                         }
                       ]
