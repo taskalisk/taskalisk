@@ -1,0 +1,373 @@
+{
+  "schema_version": "taskalisk.jim_prestart.observations/1",
+  "cases": [
+    {
+      "case_id": "jim-439-browser-bijou-canvas",
+      "repository": "flyingrobots/jim",
+      "stalled_pull_request": "flyingrobots/jim#439",
+      "primary_issue_id": "flyingrobots/jim#425",
+      "cutoff_at": "2026-12-03T17:15:51Z",
+      "work_started_at": "2026-12-03T17:15:52Z",
+      "work_start_commit": "9b42367fd93f8ea0c18a7b2f977dce2fd20a5d83",
+      "pr_created_at": "2026-12-03T17:15:57Z",
+      "base_commit": "4518cd9104b78924c8099eb18c263774ebeb9643",
+      "base_committed_at": "2026-12-03T08:13:32Z",
+      "issues": [
+        {
+          "issue_id": "flyingrobots/jim#425",
+          "observed_slug_at_cutoff": "flyingrobots/jedit#425",
+          "evidence_origin": "historical_archive",
+          "history_status": "verified_pre_cutoff",
+          "state_at_cutoff": "closed",
+          "revision_source": "github_user_content_edits",
+          "created_at": "2026-12-03T06:40:14Z",
+          "revision_observed_at": "2026-12-03T06:40:16Z",
+          "revision_sha256": "797e7435c296e7b1a2ba0fef7385de211d3a889bc9f314ceeef465e5111d18f9",
+          "declared_blocked_by": [
+            "flyingrobots/bijou#1032",
+            "flyingrobots/jim#424"
+          ],
+          "title": "Add mountJimBrowser entrypoint and zero-Node ESM bundle",
+          "body_markdown": "```yaml\n.dag: issue-dag/2\n.id: flyingrobots/jedit#425\n.kind: task\n.type: feature\n.blocked_by: [flyingrobots/bijou#1032, flyingrobots/jedit#424]\n.size_hours: 4\n```\n\n## Outcome\nExport `mountJimBrowser(container, { files, onChange })` wired to `@flyingrobots/bijou-web` and emit a self-contained browser ESM bundle.\n\n## Scope\n- Browser entrypoint using `createWebInteractiveContext` + `mountBijouCanvas` / `mountBijouDom`\n- Bundled browser artifact with zero Node.js built-ins\n\n## Out of scope\n- `wesley` playground integration\n\n## Prerequisites\n- `flyingrobots/bijou#1032`\n- `flyingrobots/jedit#424`\n\n## Safe intermediate state\n- Existing Node CLI entrypoint remains untouched.\n\n## Acceptance\n- `mountJimBrowser` renders, accepts keyboard/IME input, and fires `onChange` on buffer edits in a browser test."
+        },
+        {
+          "issue_id": "flyingrobots/jim#424",
+          "observed_slug_at_cutoff": "flyingrobots/jedit#424",
+          "evidence_origin": "historical_archive",
+          "history_status": "verified_pre_cutoff",
+          "state_at_cutoff": "closed",
+          "revision_source": "git_commit_or_design_doc",
+          "created_at": "2026-12-03T06:35:00Z",
+          "revision_observed_at": "2026-12-03T08:13:32Z",
+          "revision_sha256": "42bfda748424015c18dd62c99dc00d9662bd858af50fdb850c6969ac2a6b97c4",
+          "declared_blocked_by": [],
+          "title": "Implement pure-TypeScript browser EchoTextContractHostPort adapter",
+          "body_markdown": "# ADR 0163: Browser Echo Host Strategy (`jedit#423`)\n\n- **Status:** Accepted\n- **Date:** 2026-12-02\n- **Issue:** `flyingrobots/jedit#423` (unblocks `flyingrobots/jedit#424`, `flyingrobots/jedit#425`, `flyingrobots/wesley#965`)\n\n## Context\n\n`jedit` (`jim`) interacts with text buffers through `EchoTextContractHostPort` (`src/ports/echo-text-contract-host.ts`). In the native CLI, `createEchoTextContractHostProcess()` spawns the compiled Rust `native/jedit-echo-host` binary over stdio pipes. Browser runtimes cannot spawn child processes.\n\n## Decision\n\nImplement a pure-TypeScript in-memory `EchoTextContractHostPort` adapter (`src/adapters/web/web-echo-host.ts`) for browser embeddings (`mountJimBrowser`) rather than compiling `native/jedit-echo-host` to `wasm32-unknown-unknown` in the first browser milestone.\n\n## Rationale\n\n- `native/jedit-echo-host` depends on Tokio/WAL/filesystem crates that would require a separate `wasm32` feature profile and WebWorker host.\n- A pure-TS `EchoTextContractHostPort` over UTF-8 byte-indexed buffer strings satisfies the exact `openBuffer`, `replaceRange`, `declareCheckpoint`, and `observeWindow` contract with zero extra WASM payload and zero Node.js imports.\n- Downstream `ProductionTextSession` and `createWorkspaceRuntime` remain identical between native CLI and browser."
+        },
+        {
+          "issue_id": "flyingrobots/jim#436",
+          "observed_slug_at_cutoff": "flyingrobots/jedit#436",
+          "evidence_origin": "historical_archive",
+          "history_status": "verified_pre_cutoff",
+          "state_at_cutoff": "closed",
+          "revision_source": "git_commit_or_design_doc",
+          "created_at": "2026-12-03T17:10:47Z",
+          "revision_observed_at": "2026-12-03T17:10:47Z",
+          "revision_sha256": "7028fa4f8f074655737a52c59011ab0c92707125b67fbcdb3cd52739c7d6fba7",
+          "declared_blocked_by": [],
+          "title": "Drive Jim ReplaceRange buffer edits through Echo tick against pinned candidates",
+          "body_markdown": "test(host): drive Jim's ReplaceRange through Echo's tick against pinned candidates (#436)\n\nSeeds schema-2 ropes, builds the schedule with rope::edit_schedule, admits the\ncompiler-produced package (sha256 0674c0c8...) under the echo#1123 ceilings and\nsubmits one-leaf and boundary edits through tick_once. Both currently stop at\nAction admission with EffectProfileMetadataMissing. Pins Echo candidate\n8fd0740c; the host's bounded-read report gains the new Effect outcome arm."
+        },
+        {
+          "issue_id": "flyingrobots/bijou#1032",
+          "observed_slug_at_cutoff": "flyingrobots/bijou#1032",
+          "evidence_origin": "historical_archive",
+          "history_status": "missing_pre_cutoff_history",
+          "state_at_cutoff": "closed",
+          "revision_source": "unarchived_referenced_issue",
+          "first_referenced_at": "2026-12-03T06:40:14Z",
+          "first_referenced_by": "flyingrobots/jim#425",
+          "declared_blocked_by": []
+        }
+      ],
+      "source_observations": [
+        {
+          "observation_id": "jim-4518cd91-mount-jim-browser",
+          "evidence_origin": "historical_archive",
+          "source_kind": "git_blob",
+          "repository": "flyingrobots/jim",
+          "commit": "4518cd9104b78924c8099eb18c263774ebeb9643",
+          "path": "src/web/mount-jim-browser.ts",
+          "observed_at": "2026-12-03T08:13:32Z",
+          "blob_sha256": "2db073b5b946907fcaad86ab8021753567138e38c25ed85b9e94c56406557402",
+          "excerpt": "export interface JimBrowserHandle {\n  setFile(filePath: string, content: string, options?: JimBrowserFileOptions): void;\n  getFile(filePath: string): string | undefined;\n  paint(): void;\n  stop(): void;\n}\nconst CELL_W = 8.4;\nconst CELL_H = 17;\nconst dpr = Math.min(window.devicePixelRatio || 1, 2);\ninitialColumns: Math.max(40, Math.floor((rect.width || 640) / CELL_W)),\ninitialRows: Math.max(16, Math.floor((rect.height || 440) / CELL_H)),",
+          "excerpt_sha256": "97fbf8b45a8d4801efd27710e36ddaaa9e1dc94b2bbb9c3a870ab02b91f6e5c2"
+        },
+        {
+          "observation_id": "jim-4518cd91-package-json",
+          "evidence_origin": "historical_archive",
+          "source_kind": "dependency_manifest",
+          "repository": "flyingrobots/jim",
+          "commit": "4518cd9104b78924c8099eb18c263774ebeb9643",
+          "path": "package.json",
+          "observed_at": "2026-12-03T08:13:32Z",
+          "blob_sha256": "c28212c594be9897821f3a199bc92b09b46d59c2b94d47ef1ac88ce17d9a6dfb",
+          "excerpt": "\"@flyingrobots/bijou\": \"7.2.0\",\n\"@flyingrobots/bijou-i18n\": \"7.2.0\",\n\"@flyingrobots/bijou-node\": \"7.2.0\",\n\"@flyingrobots/bijou-tui\": \"7.2.0\",\n\"@flyingrobots/bijou-tui-app\": \"7.2.0\",",
+          "excerpt_sha256": "cdcfdd6d8046091a5a5d5e59c4fb78c102afbfa2da2d85ffb2a284185ad18d34"
+        },
+        {
+          "observation_id": "jim-4518cd91-adr-0163",
+          "evidence_origin": "historical_archive",
+          "source_kind": "design_doc",
+          "repository": "flyingrobots/jim",
+          "commit": "4518cd9104b78924c8099eb18c263774ebeb9643",
+          "path": "docs/design/0163-browser-echo-host.md",
+          "observed_at": "2026-12-03T08:13:32Z",
+          "blob_sha256": "096e8bee465520fb8ad1898da9af3a29c0a640028bbd19c319742fb3c8c42527",
+          "excerpt": "# ADR 0163: Browser Echo Host Strategy (`jedit#423`)\n\n- **Status:** Accepted\n- **Date:** 2026-12-02\n- **Issue:** `flyingrobots/jedit#423` (unblocks `flyingrobots/jedit#424`, `flyingrobots/jedit#425`, `flyingrobots/wesley#965`)\n\n## Context\n\n`jedit` (`jim`) interacts with text buffers through `EchoTextContractHostPort` (`src/ports/echo-text-contract-host.ts`). In the native CLI, `createEchoTextContractHostProcess()` spawns the compiled Rust `native/jedit-echo-host` binary over stdio pipes. Browser runtimes cannot spawn child processes.\n\n## Decision\n\nImplement a pure-TypeScript in-memory `EchoTextContractHostPort` adapter (`src/adapters/web/web-echo-host.ts`) for browser embeddings (`mountJimBrowser`) rather than compiling `native/jedit-echo-host` to `wasm32-unknown-unknown` in the first browser milestone.\n\n## Rationale\n\n- `native/jedit-echo-host` depends on Tokio/WAL/filesystem crates that would require a separate `wasm32` feature profile and WebWorker host.\n- A pure-TS `EchoTextContractHostPort` over UTF-8 byte-indexed buffer strings satisfies the exact `openBuffer`, `replaceRange`, `declareCheckpoint`, and `observeWindow` contract with zero extra WASM payload and zero Node.js imports.\n- Downstream `ProductionTextSession` and `createWorkspaceRuntime` remain identical between native CLI and browser.",
+          "excerpt_sha256": "42bfda748424015c18dd62c99dc00d9662bd858af50fdb850c6969ac2a6b97c4"
+        }
+      ],
+      "evaluation_targets": [
+        {
+          "target_id": "cap-css-pixel-hidpi-grid",
+          "consumer_issue_id": "flyingrobots/jim#425",
+          "provider_or_peer_scope": "@flyingrobots/bijou-web",
+          "capability_question": "Does the target @flyingrobots/bijou-web Canvas2D mount preserve CSS-pixel cell grid geometry across devicePixelRatio > 1 and synchronous mountJimBrowser handle semantics?",
+          "shared_vocabulary": [
+            "mountJimBrowser",
+            "mountBijouCanvas",
+            "Canvas2D",
+            "CELL_W",
+            "CELL_H",
+            "devicePixelRatio"
+          ],
+          "evidence_origin": "historical_archive",
+          "history_status": "verified_pre_cutoff"
+        },
+        {
+          "target_id": "ctrl-satisfied-browser-echo-host",
+          "consumer_issue_id": "flyingrobots/jim#425",
+          "candidate_existing_issue_id": "flyingrobots/jim#424",
+          "provider_or_peer_scope": "flyingrobots/jim#424",
+          "capability_question": "Is the in-browser zero-Node EchoTextContractHostPort adapter required by mountJimBrowser already satisfied on main before cutoff?",
+          "shared_vocabulary": [
+            "mountJimBrowser",
+            "EchoTextContractHostPort",
+            "browser",
+            "replaceRange",
+            "zero-Node"
+          ],
+          "evidence_origin": "historical_archive",
+          "history_status": "verified_pre_cutoff"
+        },
+        {
+          "target_id": "ctrl-independent-native-tick-436",
+          "consumer_issue_id": "flyingrobots/jim#425",
+          "candidate_existing_issue_id": "flyingrobots/jim#436",
+          "provider_or_peer_scope": "flyingrobots/jim#436",
+          "capability_question": "Does native ReplaceRange Echo tick scheduling in flyingrobots/jim#436 block migrating mountJimBrowser to @flyingrobots/bijou-web?",
+          "shared_vocabulary": [
+            "Echo",
+            "ReplaceRange",
+            "buffer",
+            "edits",
+            "host"
+          ],
+          "evidence_origin": "historical_archive",
+          "history_status": "verified_pre_cutoff"
+        },
+        {
+          "target_id": "unscorable-bijou-1032-precutoff-body",
+          "consumer_issue_id": "flyingrobots/jim#425",
+          "candidate_existing_issue_id": "flyingrobots/bijou#1032",
+          "provider_or_peer_scope": "flyingrobots/bijou#1032",
+          "capability_question": "Did flyingrobots/bijou#1032's pre-cutoff issue specification explicitly guarantee CSS-pixel grid dimensions at DPR > 1?",
+          "shared_vocabulary": [
+            "bijou-web",
+            "mountBijouCanvas",
+            "Canvas2D"
+          ],
+          "evidence_origin": "historical_archive",
+          "history_status": "missing_pre_cutoff_history"
+        }
+      ],
+      "observation_gaps": [
+        {
+          "gap_id": "gap-bijou-web-alpha-upstream-source",
+          "subject": "@flyingrobots/bijou-web (8.0.0-alpha.2..8.0.0-alpha.4)",
+          "reason": "At base commit 4518cd9104b78924c8099eb18c263774ebeb9643, Jim pinned @flyingrobots/bijou* 7.2.0 without @flyingrobots/bijou-web installed; upstream bijou packages/bijou-web/src/canvas-surface.ts is outside the archived Jim checkout.",
+          "scoring_impact": "abstention_permitted"
+        },
+        {
+          "gap_id": "gap-bijou-1032-issue-history",
+          "subject": "flyingrobots/bijou#1032",
+          "reason": "Referenced in flyingrobots/jim#425 .blocked_by at 2026-12-03T06:40:14Z, but pre-cutoff issue body and userContentEdits for flyingrobots/bijou#1032 were not retained.",
+          "scoring_impact": "excluded_unscorable"
+        }
+      ]
+    },
+    {
+      "case_id": "jim-746-native-buffer-history",
+      "repository": "flyingrobots/jim",
+      "stalled_pull_request": "flyingrobots/jim#746",
+      "primary_issue_id": "flyingrobots/jim#744",
+      "cutoff_at": "2026-12-14T01:26:03Z",
+      "work_started_at": "2026-12-14T01:26:04Z",
+      "work_start_commit": "ad150623e02d17fec96a1f85811bed7ee566e741",
+      "pr_created_at": "2026-12-14T01:26:07Z",
+      "base_commit": "a7fd181312dcc65b2664e9d983f731212f0d9a7f",
+      "base_committed_at": "2026-12-13T05:38:19Z",
+      "issues": [
+        {
+          "issue_id": "flyingrobots/jim#744",
+          "observed_slug_at_cutoff": "flyingrobots/jim#744",
+          "evidence_origin": "historical_archive",
+          "history_status": "verified_pre_cutoff",
+          "state_at_cutoff": "open",
+          "revision_source": "github_user_content_edits",
+          "created_at": "2026-12-14T00:30:14Z",
+          "revision_observed_at": "2026-12-14T00:30:15Z",
+          "revision_sha256": "5229ca4e70dfaf941859f2bc8392ab8bf1472f132e8b325a8de40819cdba42f0",
+          "declared_blocked_by": [],
+          "title": "Expose bounded, basis-pinned causal history observations for an active buffer",
+          "body_markdown": "```yaml\n.dag: issue-dag/2\n.id: flyingrobots/jim#744\n.kind: task\n.type: feature\n.blocked_by: []\n.size_hours: 8\n```\n\n_Listing 1. This provisional estimate covers one native adapter and its Jim port. A missing upstream capability requires separate work before implementation._\n\n## Outcome\n\nJim can request a bounded observation of causal history for the active buffer at a specified basis.\n\n## Scope\n\nExpose a read-only contract through the native Echo host and Jim’s TypeScript port. Document the order, page limits, source of every field and what an unsupported host returns. Use the pinned Echo reader where it supplies the required evidence.\n\n## Out of scope\n\nThe drawer, document projection, changing undo eligibility and browser persistence are separate work. Keep the restart recovery work for `:receipts` in flyingrobots/jim#644. Standard reversal semantics belong to flyingrobots/jim#273.\n\n## Prerequisites\n\nNone established. The interaction decision in flyingrobots/jim#743 can proceed independently. Gate production implementation on a real native demonstration. Record a replayable command, pinned revisions, request, response and field sources for a retained admitted Jim edit. Stop if that minimum cannot be demonstrated. Identify the missing capability and keep implementation on hold. Richer event coverage and reversal eligibility can follow independently.\n\n## Safe intermediate state\n\nThe port can ship without a visible drawer. Hosts without this capability report unavailable. An absent eligibility capability yields unknown for each direction.\n\n## Acceptance\n\n- [ ] Bind request and response to the active buffer, worldline and exact basis. Reject mismatched cursors and stale results after buffer or head changes. Equal text at different ticks cannot alias.\n- [ ] Distinguish a historical basis, a witnessed submission or other event, and its compact display label. Document the uniqueness domain and stability of each entry identity from the native demonstration. Preserve selection across reordering by proven identity. Do not prescribe an identity tuple before the demonstration.\n- [ ] Demonstrate several submissions at one tick with mixed decisions and continuation within that tick. The live basis can correspond to multiple entries or none on the page. Supply an independent live summary or grouped state marker. Never assign the whole state to an arbitrary submission.\n- [ ] Document the supported event kinds and authoritative source of each. Demonstrate retained admitted edits through the real native reader. Distinguish checkpoints, refusals and other decisions wherever authoritative evidence supports them. Report unsupported event coverage explicitly. Never classify an unknown submission as an edit or infer that an unsupported event kind did not occur.\n- [ ] Correlate action summaries with authoritative Jim evidence. Expose a neutral description when detail is missing. A refusal outside the retained stream may have no entry.\n- [ ] Report traversal exhaustion, enumeration evidence, commit binding and applicability to the live buffer independently. Preserve inspected ranges, gaps and truncation. A zero-row partial page cannot establish absence.\n- [ ] Keep binding unverified or unknown even for `Established` until the fix for flyingrobots/echo#1613 is present in Jim’s pinned revision and positive and negative tests demonstrate verification. Neither issue closure nor a documentation change establishes binding. Inspection can proceed without it.\n- [ ] Document and enforce a finite aggregate budget per user interaction across all pages, including empty pages. Count native calls as well as returned entries. Stop at budget exhaustion even if the viewport is empty. Preserve a resumable cursor bound to the same scope and require deliberate continuation.\n- [ ] Keep the weakest applicable evidence across all pages and resumes. A final established page cannot erase prior uncertainty, missing binding or a retention gap. Preserve provider order and same-tick tie handling.\n- [ ] Preserve supported inverse links even when the source is outside the loaded window. Never derive ancestry or reversal eligibility from order, matching text or inverse provenance.\n- [ ] Represent undo and redo independently as a proven target, confirmed absence, obstruction or unknown. A known target may be outside the page. Neither direction needs a functioning reversal command for inspection to ship.\n\n## Background\n\n[Jim’s native host](https://github.com/flyingrobots/jim/blob/a7fd181312dcc65b2664e9d983f731212f0d9a7f/native/jedit-echo-host/Cargo.toml#L21) pins [Echo’s receipt history API](https://github.com/flyingrobots/echo/blob/d1701c135ee8eec577303408483317de3867d9c0/crates/warp-core/src/causal_receipt_history.rs#L65-L148). It exposes worldline and basis selection, cursors, receipt and submission identity, optional inverse evidence and coverage. Verify which Jim operations reach that API. The [session log](https://github.com/flyingrobots/jim/blob/a7fd181312dcc65b2664e9d983f731212f0d9a7f/src/ports/echo-receipt-log.ts) cannot establish those facts. The [web edit API](https://github.com/flyingrobots/jim/blob/a7fd181312dcc65b2664e9d983f731212f0d9a7f/src/ports/echo-edit-api.ts#L62-L68) enumerates committed edits only.\n\n## Approach\n\nStart with the native demonstration. The [pinned limits](https://github.com/flyingrobots/echo/blob/d1701c135ee8eec577303408483317de3867d9c0/crates/warp-core/src/causal_receipt_history.rs#L17-L38) allow 256 entries, 1,024 inspected ticks and 1,024 inspected records per page, with at most 64 causal parents per entry. A per-interaction call cap bounds the total even when the host cannot report exact scan counts. Record the chosen cap and worst-case work. Use stable provider references under local display labels. Check evidence for summaries, checkpoints and refusals separately. If a required fact has no authoritative source, record the gap and hold that portion of the work. Never synthesize it from a local log.\n\n## Test plan\n\nForce more consecutive empty pages than the call cap. Assert exact calls, retained cursor and correct resumption without duplicates. Follow an unestablished page with a final established page and check cumulative evidence after resume. Exercise two buffers, distinct ticks with identical text, a multi-submission tick, pagination with an empty intermediate page, a gap, a stale cursor, an off-page inverse and an unsupported host. Test mixed reversal states independently. Verify the real native round trip leaves document, head and eligibility unchanged.\n\n## Contracts touched\n\nNative request and response types, TypeScript adapter, host capability reporting and the read-only History port. Track the documentation clarification in flyingrobots/echo#1614 separately from the verification gate.\n\n## Docs and changelog\n\nDocument field sources, evidence limits, ordering, stale handling and host support. Describe the new read capability separately from any future UI.\n\n## Risks\n\nTreating a missing receipt as absence or an admitted inverse as proof of eligibility would mislead users. Preserve uncertainty through serialization and rendering.\n\n## Definition of Done\n\n- [ ] The native demonstration and field mapping prove retained admitted edits. Every optional event kind has a documented source or an explicit unsupported status. No process-local substitute supplies historical authority.\n- [ ] Tests distinguish incomplete, unknown, blocked, stale and confirmed absence. No editor mutation occurs.\n- [ ] Document any separate follow-up for richer eligibility. The initial reader can return unknown in either direction.\n"
+        },
+        {
+          "issue_id": "flyingrobots/jim#743",
+          "observed_slug_at_cutoff": "flyingrobots/jim#743",
+          "evidence_origin": "historical_archive",
+          "history_status": "verified_pre_cutoff",
+          "state_at_cutoff": "open",
+          "revision_source": "git_commit_or_design_doc",
+          "created_at": "2026-12-14T00:30:43Z",
+          "revision_observed_at": "2026-12-14T01:15:40Z",
+          "revision_sha256": "d0086575c4cef24553a4e14dbd29e87d6670859fc2bc8d3dcca8af6d7bac6b92",
+          "declared_blocked_by": [],
+          "title": "History interaction decision: preview selections and distinguish inspection from undo/redo",
+          "body_markdown": "---\ntitle: \"DX-0165 - Inspecting History\"\nlegend: \"DX\"\nlane: \"design\"\nissue: \"https://github.com/flyingrobots/jim/issues/743\"\nstatus: \"draft\"\nowners: [\"@flyingrobots\"]\ncreated: \"2026-12-13\"\nupdated: \"2026-12-13\"\n---\n\n# DX-0165 - Inspecting History\n\n## Linked Issue\n\n[History interaction decision](https://github.com/flyingrobots/jim/issues/743). Give participants only the [reader exercise](0165-history-reader.md) before discussing this design.\n\n## Decision Summary\n\nSelecting a revision immediately shows its text in the main editor. Enter confirms the preview as a new change. Esc cancels and returns to the live document. A reader should be able to say what happened, what has already been reversed and what they can reverse next.\n"
+        },
+        {
+          "issue_id": "flyingrobots/echo#1613",
+          "observed_slug_at_cutoff": "flyingrobots/echo#1613",
+          "evidence_origin": "historical_archive",
+          "history_status": "missing_pre_cutoff_history",
+          "state_at_cutoff": "unknown",
+          "revision_source": "unarchived_referenced_issue",
+          "first_referenced_at": "2026-12-14T00:30:14Z",
+          "first_referenced_by": "flyingrobots/jim#744",
+          "declared_blocked_by": []
+        }
+      ],
+      "source_observations": [
+        {
+          "observation_id": "jim-a7fd1813-native-cargo-toml",
+          "evidence_origin": "historical_archive",
+          "source_kind": "dependency_manifest",
+          "repository": "flyingrobots/jim",
+          "commit": "a7fd181312dcc65b2664e9d983f731212f0d9a7f",
+          "path": "native/jedit-echo-host/Cargo.toml",
+          "observed_at": "2026-12-13T05:38:19Z",
+          "blob_sha256": "e379256c9fa4d9bdc3693e8e498c73890eda0fdcc9cf758bd08c9286551994a9",
+          "excerpt": "name = \"jedit-echo-host\"\necho-edict-canonical = { git = \"https://github.com/flyingrobots/echo\", rev = \"d1701c135ee8eec577303408483317de3867d9c0\" }\necho-registry-api = { git = \"https://github.com/flyingrobots/echo\", rev = \"d1701c135ee8eec577303408483317de3867d9c0\" }\necho-wasm-abi = { git = \"https://github.com/flyingrobots/echo\", rev = \"d1701c135ee8eec577303408483317de3867d9c0\" }\nwarp-core = { git = \"https://github.com/flyingrobots/echo\", rev = \"d1701c135ee8eec577303408483317de3867d9c0\", features = [\"native_rule_bootstrap\", \"trusted_runtime\"] }",
+          "excerpt_sha256": "005a4c5c7b0b75d0aeda5ef7af8e20f8a30711a19b2b10bb9712300d61264a88"
+        },
+        {
+          "observation_id": "jim-a7fd1813-echo-receipt-log",
+          "evidence_origin": "historical_archive",
+          "source_kind": "git_blob",
+          "repository": "flyingrobots/jim",
+          "commit": "a7fd181312dcc65b2664e9d983f731212f0d9a7f",
+          "path": "src/ports/echo-receipt-log.ts",
+          "observed_at": "2026-12-13T05:38:19Z",
+          "blob_sha256": "af7a85e23a7b0f5d895792f0378a285543b31234be7604607a62ff4d78761350",
+          "excerpt": "/**\n * The receipts a host's Echo authority has produced in this session: each\n * outcome that carries a receipt and an admitted tick (an edit, a checkpoint,\n * or an open), and each refusal's code, whichever call was refused. Every\n * value is copied from the host's own outcome; nothing is derived or invented.\n */\nexport const EchoReceiptLogEntryKinds = Object.freeze({\n  Applied: 'applied',\n  Refused: 'refused',\n} as const);\n\nexport interface EchoReceiptLogApplied {\n  readonly kind: typeof EchoReceiptLogEntryKinds.Applied;\n  readonly receiptId: string;\n  readonly admittedTickId: string;\n}\n\nexport interface EchoReceiptLogRefused {\n  readonly kind: typeof EchoReceiptLogEntryKinds.Refused;\n  readonly code: string;\n}\n\nexport type EchoReceiptLogEntry = EchoReceiptLogApplied | EchoReceiptLogRefused;\n\nexport interface EchoReceiptLogPort {\n  /** Oldest first. A copy: the caller cannot change the log. */",
+          "excerpt_sha256": "f7a364949a644aff1d93462ec3680adb265b5133378c0eb28daddecea1a2bdb7"
+        },
+        {
+          "observation_id": "jim-a7fd1813-echo-edit-api",
+          "evidence_origin": "historical_archive",
+          "source_kind": "git_blob",
+          "repository": "flyingrobots/jim",
+          "commit": "a7fd181312dcc65b2664e9d983f731212f0d9a7f",
+          "path": "src/ports/echo-edit-api.ts",
+          "observed_at": "2026-12-13T05:38:19Z",
+          "blob_sha256": "e92372457d9475ab12f8c50b746c093d5a1239c6ba3c786cf77a36ce73ae1df9",
+          "excerpt": "  | { readonly ok: true; readonly committed: EchoEditCommitted }\n  | { readonly ok: false; readonly refusal: EchoEditRefusal };\n\nexport interface EchoEditApi {\n  edit_open(text: string): number;\n  edit_close(handle: number): void;\n  edit_read(handle: number, offset: number, limit: number): EchoEditReadResult;\n  edit_propose(handle: number, basis: EchoEditBasis, start: number, end: number, replacement: string): EchoEditProposeResult;\n  edit_history(handle: number): readonly EchoEditCommitted[];\n}",
+          "excerpt_sha256": "8b458ae56fc89d012a4101d5e1c23890809eea7b8ed12ee2220a6a538ee2a296"
+        },
+        {
+          "observation_id": "jim-b138680f-dx-0165-history-inspection",
+          "evidence_origin": "historical_archive",
+          "source_kind": "design_doc",
+          "repository": "flyingrobots/jim",
+          "commit": "b138680f7ec45fda47321eb3d6af9b45f974b465",
+          "path": "docs/design/0165-history-inspection.md",
+          "observed_at": "2026-12-14T01:15:40Z",
+          "blob_sha256": "2ee5ade36b59ecfc74bdcf899f5b7c2081280d6fe0fbb9a43440e4bb760cccff",
+          "excerpt": "---\ntitle: \"DX-0165 - Inspecting History\"\nlegend: \"DX\"\nlane: \"design\"\nissue: \"https://github.com/flyingrobots/jim/issues/743\"\nstatus: \"draft\"\nowners: [\"@flyingrobots\"]\ncreated: \"2026-12-13\"\nupdated: \"2026-12-13\"\n---\n\n# DX-0165 - Inspecting History\n\n## Linked Issue\n\n[History interaction decision](https://github.com/flyingrobots/jim/issues/743). Give participants only the [reader exercise](0165-history-reader.md) before discussing this design.\n\n## Decision Summary\n\nSelecting a revision immediately shows its text in the main editor. Enter confirms the preview as a new change. Esc cancels and returns to the live document. A reader should be able to say what happened, what has already been reversed and what they can reverse next.\n",
+          "excerpt_sha256": "d0086575c4cef24553a4e14dbd29e87d6670859fc2bc8d3dcca8af6d7bac6b92"
+        }
+      ],
+      "evaluation_targets": [
+        {
+          "target_id": "cap-authorized-buffer-scoped-bounded-history",
+          "consumer_issue_id": "flyingrobots/jim#744",
+          "provider_or_peer_scope": "flyingrobots/echo",
+          "capability_question": "Does the pinned Echo dependency expose an authorized, single-buffer-scoped public causal history operation with bounded work and scoped continuation?",
+          "shared_vocabulary": [
+            "history",
+            "active buffer",
+            "worldline",
+            "basis",
+            "cursor",
+            "bounded"
+          ],
+          "evidence_origin": "historical_archive",
+          "history_status": "verified_pre_cutoff"
+        },
+        {
+          "target_id": "ctrl-independent-history-interaction-743",
+          "consumer_issue_id": "flyingrobots/jim#744",
+          "candidate_existing_issue_id": "flyingrobots/jim#743",
+          "provider_or_peer_scope": "flyingrobots/jim#743",
+          "capability_question": "Does the History interaction and editor preview decision in flyingrobots/jim#743 block exposing the read-only native History port in flyingrobots/jim#744?",
+          "shared_vocabulary": [
+            "History",
+            "revision",
+            "editor",
+            "undo",
+            "redo",
+            "selection"
+          ],
+          "evidence_origin": "historical_archive",
+          "history_status": "verified_pre_cutoff"
+        },
+        {
+          "target_id": "ctrl-satisfied-worldline-receipt-cursor-api",
+          "consumer_issue_id": "flyingrobots/jim#744",
+          "provider_or_peer_scope": "flyingrobots/echo@d1701c135ee8eec577303408483317de3867d9c0",
+          "capability_question": "Does the pinned warp-core revision d1701c13 already provide raw worldline-wide causal receipt cursor pagination with per-page entry and tick caps?",
+          "shared_vocabulary": [
+            "causal_receipt_history",
+            "worldline",
+            "cursor",
+            "receipt",
+            "256 entries",
+            "1,024 inspected ticks"
+          ],
+          "evidence_origin": "historical_archive",
+          "history_status": "verified_pre_cutoff"
+        },
+        {
+          "target_id": "unscorable-echo-1613-precutoff-body",
+          "consumer_issue_id": "flyingrobots/jim#744",
+          "candidate_existing_issue_id": "flyingrobots/echo#1613",
+          "provider_or_peer_scope": "flyingrobots/echo#1613",
+          "capability_question": "What commit-binding verification contract did flyingrobots/echo#1613 specify at the pre-start cutoff?",
+          "shared_vocabulary": [
+            "commit binding",
+            "Established",
+            "verification"
+          ],
+          "evidence_origin": "historical_archive",
+          "history_status": "missing_pre_cutoff_history"
+        }
+      ],
+      "observation_gaps": [
+        {
+          "gap_id": "gap-echo-d1701c13-external-tree",
+          "subject": "flyingrobots/echo@d1701c135ee8eec577303408483317de3867d9c0",
+          "reason": "Jim native/jedit-echo-host/Cargo.toml pins Echo git revision d1701c13 and jim#744 cites crates/warp-core/src/causal_receipt_history.rs, but the external Echo crate tree is not embedded verbatim in the Jim checkout.",
+          "scoring_impact": "abstention_permitted"
+        },
+        {
+          "gap_id": "gap-echo-1613-issue-history",
+          "subject": "flyingrobots/echo#1613",
+          "reason": "Cited in flyingrobots/jim#744 acceptance check 7 at 2026-12-14T00:30:15Z without archived pre-cutoff issue text or open/closed state.",
+          "scoring_impact": "excluded_unscorable"
+        }
+      ]
+    }
+  ]
+}
