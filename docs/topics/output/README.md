@@ -630,19 +630,26 @@ Add `--collect-inventory` to collect a read-only inventory of existing issues in
 `--repo` before filing (taskalisk/taskalisk#663). The preflight reads repository
 metadata and up to `--max-pages N` pages of 100 items (default 50, maximum
 1000) from `repos/OWNER/REPO/issues?state=all&sort=created&direction=asc`,
-excluding pull requests and sorting collected issues by number ascending. It
+excluding pull requests and sorting collected issues by number ascending
+(excluded pull requests still occupy slots on GitHub's 100-item `/issues` pages,
+so raise `--max-pages` on pull-request-heavy repositories). It
 includes open, active, parked, blocked, reopened, unmodeled, completed, and
 declined (`not_planned` or `duplicate`) issues, preserving canonical identities,
 state reasons, revision evidence (`body_sha256`, timestamps, author, and
 association), and decoded frontmatter graph context (including `stale_id`
 documents that still carry an old repository spelling in `.id`, plus within-repo
-`blocks_in_inventory` dependents). Issue titles, bodies, and references remain
+`blocks_in_inventory` dependents). Inventory collection does not run the C1
+trust gate: issues authored by untrusted accounts appear in `issues`, `counts`
+(including `counts.modeled`, `counts.open`, and `counts.closed` when their body
+parses as `issue-dag` frontmatter), and `blocks_in_inventory` alongside
+maintainer issues. Issue titles, bodies, and references remain
 inert data: cross-repository `.blocked_by` or `.children` entries never expand
 read scope or confer write authority.
 
 Add `--capture-inventory FILE` alongside `--collect-inventory` to save a
 deterministic `taskalisk-create-inventory/1` JSON capture (`O_EXCL`, never
-overwriting an existing file), and replay it offline without `gh` or network
+overwriting an existing file, with declared secrets scrubbed; write capture
+files to an untracked or scratch path because they store raw issue bodies), and replay it offline without `gh` or network
 access using `--from-inventory FILE`. For example, run the checked-in replay
 fixture from a scratch working directory:
 
@@ -1118,6 +1125,11 @@ The ordinary run protocol follows this exit table. Standalone `compat` uses [its
 | `repository_move.rewrite_preflight_refused` | `compare-repo-moves --rewrite-preflight` could not show the comparison would accept: `detail.reason` is `baseline_invalid` (not a reproducible alias capture or record), `baseline_incomplete` (its plan has no complete rank and batch), `settings_refused` (the planned settings would not verify against the baseline's repository bindings; `detail.refusal` is the alias refusal), `settings_home_differs` (the planned settings resolve another home than the baseline's; `detail.baseline` and `detail.settings` name both) or `settings_roots_differ` (their roots, respelt through the approvals with canonical names, differ from the baseline's; `detail.baseline` and `detail.settings` list both). Respelling the home or a root with its canonical name passes | false |
 | `plan.reads_disabled` | `--offline` with no `--from-bundle` or `--from-record` | false |
 | `graph.cycle`, `graph.unresolved_prerequisites` | the graph could not be ranked | false |
+| `create.inventory_incomplete` | `create` with `--collect-inventory` or `--from-inventory` observed incomplete repository issue coverage (`detail.reasons` lists `ambiguous_redirect`, `page_failure`, `permission_denied`, `rate_limited`, `repeated_page`, `stale_observation`, or `truncated`) and withheld the approval preview without writing to GitHub | true on live `--collect-inventory` when every reason is transient (`page_failure`, `rate_limited`, `repeated_page`, or `stale_observation`); false otherwise and always false on `--from-inventory` |
+| `create.inventory_read_only` | `--approve` was combined with `--collect-inventory` or `--from-inventory`; nothing was written | false |
+| `create.inventory_capture_failed` | `--capture-inventory` could not create or write the new `taskalisk-create-inventory/1` file (`O_EXCL`, or a declared secret remained after scrubbing) | false |
+| `create.inventory_unreadable`, `create.inventory_invalid` | the `--from-inventory` file could not be read as UTF-8 within 64 MiB, or was not a valid `taskalisk-create-inventory/1` bundle within schema bounds | false |
+| `create.inventory_repo_mismatch` | the `--from-inventory` capture's `repository.requested` differed from `--repo` | false |
 
 An error from a `gh` or `git` call carries `detail: {source, error, phase}`, where `phase` is
 `edge_edit` (before or at the write), or `discovery`.
@@ -1148,7 +1160,9 @@ the scope, an untrusted child) is a command error with a receipt.
 The Rust writer creates a receipt under `.parley/receipts/` and keeps the
 newest 50. A receipt carries the redacted question, input digests, steps,
 results, and the final status. The copied results can contain titles of
-trusted issues. Issue bodies are omitted from receipts. A captured observation
+trusted issues, and for `create` with `--collect-inventory` or
+`--from-inventory` also contain titles of all collected repository
+issues—including untrusted issues—as inert data. Issue bodies are omitted from receipts. A captured observation
 bundle can contain trusted issue bodies and lives alongside the receipt.
 
 `artifact_hash` on the plan line is the SHA-256 of the canonical result document (keys sorted,

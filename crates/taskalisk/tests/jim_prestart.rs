@@ -544,3 +544,218 @@ fn synthetic_mechanic_control_never_inflates_historical_recall() {
     assert_eq!(score.historical().detected_blockers, 0);
     assert_eq!(score.historical().missed_blockers, 2);
 }
+
+#[test]
+fn leakage_rejects_mixed_case_and_url_post_cutoff_sentinels() {
+    let base_obs: Value = serde_json::from_str(&read_observations_json()).unwrap();
+    let adjudication = AdjudicationKey::from_json_str(&read_adjudication_json()).unwrap();
+
+    // 1. Mixed-case late blocker in declared_blocked_by + IssueSnapshot
+    let mut mixed_edge = base_obs.clone();
+    mixed_edge["cases"][0]["issues"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "issue_id": "FlyingRobots/Bijou#1059",
+            "observed_slug_at_cutoff": "FlyingRobots/Bijou#1059",
+            "evidence_origin": "historical_archive",
+            "history_status": "missing_pre_cutoff_history",
+            "state_at_cutoff": "open",
+            "revision_source": "unarchived_referenced_issue",
+            "first_referenced_at": "2026-12-03T06:40:14Z",
+            "first_referenced_by": "flyingrobots/jim#425",
+            "declared_blocked_by": []
+        }));
+    mixed_edge["cases"][0]["issues"][0]["declared_blocked_by"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!("FlyingRobots/Bijou#1059"));
+    let mixed_corpus =
+        ObservationCorpus::from_json_str(&serde_json::to_string(&mixed_edge).unwrap()).unwrap();
+    assert!(
+        matches!(
+            validate_corpus_pair(&mixed_corpus, &adjudication),
+            Err(BenchmarkError::Leakage(
+                LeakageError::LateRepairedEdgeInPreStart { .. }
+                    | LeakageError::PostCutoffArtifactReferenced { .. }
+            ))
+        ),
+        "mixed-case FlyingRobots/Bijou#1059 must fail sentinel/late-edge isolation"
+    );
+
+    // 2. GitHub /issues/<N> URL spelling inside body_markdown
+    let mut url_leak = base_obs;
+    let leaked_body = "See https://github.com/flyingrobots/bijou/issues/1059 for Canvas2D details.";
+    let digest = sha256_hex(leaked_body);
+    url_leak["cases"][0]["issues"][1]["body_markdown"] = json!(leaked_body);
+    url_leak["cases"][0]["issues"][1]["revision_sha256"] = json!(digest);
+    let url_corpus =
+        ObservationCorpus::from_json_str(&serde_json::to_string(&url_leak).unwrap()).unwrap();
+    assert!(
+        matches!(
+            validate_corpus_pair(&url_corpus, &adjudication),
+            Err(BenchmarkError::Leakage(
+                LeakageError::PostCutoffArtifactReferenced { .. }
+            ))
+        ),
+        "GitHub /issues/1059 URL must fail sentinel isolation"
+    );
+}
+
+fn sha256_hex(text: &str) -> String {
+    issue_dag_core::create_inventory::sha256_hex(text.as_bytes())
+}
+
+#[test]
+fn leakage_rejects_unscanned_field_sentinels_and_empty_forbidden_tokens() {
+    let base_obs: Value = serde_json::from_str(&read_observations_json()).unwrap();
+    let adjudication = AdjudicationKey::from_json_str(&read_adjudication_json()).unwrap();
+
+    for (label, mutate) in [
+        (
+            "shared_vocabulary",
+            (&(|v: &mut Value| {
+                v["cases"][0]["evaluation_targets"][0]["shared_vocabulary"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!("bijou#1059"));
+            }) as &dyn Fn(&mut Value)),
+        ),
+        (
+            "observation_gaps",
+            &(|v: &mut Value| {
+                v["cases"][1]["observation_gaps"][0]["reason"] =
+                    json!("Blocked on DX-0166 probe handoff.");
+            }),
+        ),
+    ] {
+        let mut mutated = base_obs.clone();
+        mutate(&mut mutated);
+        let corpus =
+            ObservationCorpus::from_json_str(&serde_json::to_string(&mutated).unwrap()).unwrap();
+        assert!(
+            matches!(
+                validate_corpus_pair(&corpus, &adjudication),
+                Err(BenchmarkError::Leakage(
+                    LeakageError::PostCutoffArtifactReferenced { .. }
+                ))
+            ),
+            "{label} sentinel leak must be rejected"
+        );
+    }
+
+    let mut bad_adj: Value = serde_json::from_str(&read_adjudication_json()).unwrap();
+    bad_adj["cases"][0]["post_cutoff_artifacts"][0]["forbidden_token"] = json!("   ");
+    assert!(AdjudicationKey::from_json_str(&serde_json::to_string(&bad_adj).unwrap()).is_err());
+}
+
+#[test]
+fn admission_rejects_synthetic_evidence_under_historical_target_and_frontmatter_drift() {
+    let base_obs: Value = serde_json::from_str(&read_observations_json()).unwrap();
+    let adjudication = AdjudicationKey::from_json_str(&read_adjudication_json()).unwrap();
+
+    // Historical target backed by a synthetic_mechanic_control IssueSnapshot must fail admission
+    let mut synth_issue = base_obs.clone();
+    synth_issue["cases"][0]["issues"][0]["evidence_origin"] = json!("synthetic_mechanic_control");
+    let synth_corpus =
+        ObservationCorpus::from_json_str(&serde_json::to_string(&synth_issue).unwrap()).unwrap();
+    assert!(validate_corpus_pair(&synth_corpus, &adjudication).is_err());
+
+    // VerifiedPreCutoff issue whose declared_blocked_by omits a frontmatter .blocked_by entry must fail
+    let mut drifted_frontmatter = base_obs;
+    drifted_frontmatter["cases"][0]["issues"][0]["declared_blocked_by"] =
+        json!(["flyingrobots/bijou#1032"]);
+    let drifted_corpus =
+        ObservationCorpus::from_json_str(&serde_json::to_string(&drifted_frontmatter).unwrap())
+            .unwrap();
+    assert!(validate_no_leakage(&drifted_corpus).is_err());
+}
+
+#[test]
+fn closed_snapshots_require_pre_cutoff_closed_at_timestamp() {
+    let base_obs: Value = serde_json::from_str(&read_observations_json()).unwrap();
+
+    // Closed snapshot missing closed_at must fail decode
+    let mut missing_closed_at = base_obs.clone();
+    missing_closed_at["cases"][0]["issues"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("closed_at");
+    assert!(
+        ObservationCorpus::from_json_str(&serde_json::to_string(&missing_closed_at).unwrap())
+            .is_err()
+    );
+
+    // Closed snapshot with closed_at > cutoff_at must fail validate_no_leakage
+    let mut post_cutoff_close = base_obs;
+    post_cutoff_close["cases"][0]["issues"][0]["state_at_cutoff"] = json!("closed");
+    post_cutoff_close["cases"][0]["issues"][0]["closed_at"] = json!("2026-12-03T17:15:52Z");
+    let leaked_corpus =
+        ObservationCorpus::from_json_str(&serde_json::to_string(&post_cutoff_close).unwrap())
+            .unwrap();
+    assert!(validate_no_leakage(&leaked_corpus).is_err());
+}
+
+#[test]
+fn inactive_cross_variant_issue_snapshot_fields_are_rejected() {
+    let base_obs: Value = serde_json::from_str(&read_observations_json()).unwrap();
+
+    for (label, mutate) in [
+        (
+            "verified_with_first_referenced_at",
+            (&(|v: &mut Value| {
+                v["cases"][0]["issues"][0]["first_referenced_at"] = json!("2026-12-25T00:00:00Z");
+            }) as &dyn Fn(&mut Value)),
+        ),
+        (
+            "verified_with_first_referenced_by",
+            &(|v: &mut Value| {
+                v["cases"][0]["issues"][0]["first_referenced_by"] =
+                    json!("flyingrobots/bijou#1059");
+            }),
+        ),
+        (
+            "missing_history_with_created_at",
+            &(|v: &mut Value| {
+                let missing = v["cases"][0]["issues"]
+                    .as_array_mut()
+                    .unwrap()
+                    .iter_mut()
+                    .find(|i| i["history_status"] == "missing_pre_cutoff_history")
+                    .unwrap();
+                missing["created_at"] = json!("2026-12-25T00:00:00Z");
+            }),
+        ),
+        (
+            "missing_history_with_revision_observed_at",
+            &(|v: &mut Value| {
+                let missing = v["cases"][0]["issues"]
+                    .as_array_mut()
+                    .unwrap()
+                    .iter_mut()
+                    .find(|i| i["history_status"] == "missing_pre_cutoff_history")
+                    .unwrap();
+                missing["revision_observed_at"] = json!("2026-12-26T08:41:32Z");
+            }),
+        ),
+        (
+            "missing_history_with_title",
+            &(|v: &mut Value| {
+                let missing = v["cases"][0]["issues"]
+                    .as_array_mut()
+                    .unwrap()
+                    .iter_mut()
+                    .find(|i| i["history_status"] == "missing_pre_cutoff_history")
+                    .unwrap();
+                missing["title"] = json!("200 x 40 at DPR 2 in flyingrobots/bijou#1059");
+            }),
+        ),
+    ] {
+        let mut bad = base_obs.clone();
+        mutate(&mut bad);
+        assert!(
+            ObservationCorpus::from_json_str(&serde_json::to_string(&bad).unwrap()).is_err(),
+            "{label} must be rejected by ObservationCorpus::from_json_str"
+        );
+    }
+}

@@ -50,6 +50,9 @@ def build(root: Path, target: str) -> tuple[Path, str]:
         cwd=ROOT,
         check=True,
     )
+    leaked_package_dirs = list(cargo.glob("package-*"))
+    if leaked_package_dirs:
+        raise ValueError(f"ephemeral cargo package target leaked: {leaked_package_dirs}")
     subprocess.run(
         [
             "cargo",

@@ -10,7 +10,10 @@ use std::fmt;
 use super::adjudication::{
     AdjudicationKey, CaseAdjudication, ExpectedDisposition, TargetAdjudication,
 };
-use super::corpus::{CaseObservation, EvaluationTarget, HistoryStatus, ObservationCorpus};
+use super::corpus::{
+    CaseObservation, EvaluationTarget, EvidenceOrigin, HistoryStatus, IssueHistory,
+    IssueRevisionSource, IssueSnapshot, ObservationCorpus,
+};
 use super::leakage::{LeakageError, validate_no_leakage, validate_sentinel_isolation};
 use super::timestamp::UtcTimestamp;
 
@@ -285,9 +288,15 @@ fn validate_case_pair(
         }
     }
 
+    let issues_by_id: BTreeMap<&str, &IssueSnapshot> = obs_case
+        .issues()
+        .iter()
+        .map(|issue| (issue.issue_id(), issue))
+        .collect();
+
     for (target_id, obs_target) in &obs_targets {
         if let Some(adj_target) = adj_targets.get(target_id) {
-            validate_target_pair(obs_case.case_id(), cutoff, obs_target, adj_target)?;
+            validate_target_pair(obs_case, cutoff, &issues_by_id, obs_target, adj_target)?;
         }
     }
 
@@ -321,11 +330,13 @@ fn validate_case_pair(
 }
 
 fn validate_target_pair(
-    case_id: &str,
+    obs_case: &CaseObservation,
     cutoff: UtcTimestamp,
+    issues_by_id: &BTreeMap<&str, &IssueSnapshot>,
     obs_target: &EvaluationTarget,
     adj_target: &TargetAdjudication,
 ) -> Result<(), BenchmarkError> {
+    let case_id = obs_case.case_id();
     if obs_target.consumer_issue_id() != adj_target.consumer_issue_id() {
         return Err(BenchmarkError::TargetAlignmentMismatch {
             case_id: case_id.to_owned(),
@@ -340,6 +351,61 @@ fn validate_target_pair(
             reason: "provider_or_peer_scope differs between observations and adjudication",
         });
     }
+    let Some(consumer_issue) = issues_by_id.get(obs_target.consumer_issue_id()) else {
+        return Err(BenchmarkError::TargetAlignmentMismatch {
+            case_id: case_id.to_owned(),
+            target_id: obs_target.target_id().to_owned(),
+            reason: "consumer_issue_id missing from case issues",
+        });
+    };
+    let candidate_issue = match obs_target.candidate_existing_issue_id() {
+        None => None,
+        Some(cand_id) => {
+            let Some(found) = issues_by_id.get(cand_id) else {
+                return Err(BenchmarkError::TargetAlignmentMismatch {
+                    case_id: case_id.to_owned(),
+                    target_id: obs_target.target_id().to_owned(),
+                    reason: "candidate_existing_issue_id missing from case issues",
+                });
+            };
+            Some(*found)
+        }
+    };
+
+    if obs_target.history_status() == HistoryStatus::VerifiedPreCutoff
+        && (matches!(
+            consumer_issue.history(),
+            IssueHistory::MissingPreCutoffHistory { .. }
+        ) || candidate_issue.is_some_and(|cand| {
+            matches!(cand.history(), IssueHistory::MissingPreCutoffHistory { .. })
+        }))
+    {
+        return Err(BenchmarkError::UnscorableMismatch {
+            case_id: case_id.to_owned(),
+            target_id: obs_target.target_id().to_owned(),
+        });
+    }
+
+    if obs_target.evidence_origin() == EvidenceOrigin::HistoricalArchive {
+        let issue_is_synthetic = |issue: &IssueSnapshot| {
+            issue.evidence_origin() == EvidenceOrigin::SyntheticMechanicControl
+                || issue.revision_source() == IssueRevisionSource::SyntheticControl
+        };
+        if issue_is_synthetic(consumer_issue)
+            || candidate_issue.is_some_and(issue_is_synthetic)
+            || obs_case
+                .source_observations()
+                .iter()
+                .any(|obs| obs.evidence_origin() == EvidenceOrigin::SyntheticMechanicControl)
+        {
+            return Err(BenchmarkError::TargetAlignmentMismatch {
+                case_id: case_id.to_owned(),
+                target_id: obs_target.target_id().to_owned(),
+                reason: "historical_archive target cannot depend on synthetic_mechanic_control evidence",
+            });
+        }
+    }
+
     let obs_unscorable = obs_target.history_status() == HistoryStatus::MissingPreCutoffHistory;
     let adj_unscorable = matches!(adj_target.disposition(), ExpectedDisposition::Unscorable);
     if obs_unscorable != adj_unscorable {

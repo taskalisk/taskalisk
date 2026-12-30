@@ -236,7 +236,23 @@ fn request_effects(draft_rel: &str, request: &Request, cwd: &Path) -> Value {
 }
 
 pub fn describe(run: &mut Run<'_>, schemas_requested: bool) {
-    let mut effects = plain_effects(Some("body file"), true);
+    let mut effects = json!({
+        "reads": [
+            "body file",
+            "github:authenticated account and repository permissions",
+            "github:new issue body",
+            "github:repository metadata (with --collect-inventory)",
+            "github:repository issues (with --collect-inventory)",
+            "inventory capture file (with --from-inventory)",
+        ],
+        "writes": [
+            "github:new issue",
+            "github:new issue body",
+            "inventory capture file (with --capture-inventory)",
+        ],
+        "network": true,
+        "idempotent": false,
+    });
     effects["bookkeeping"] = run.bookkeeping();
     run.describe(
         json!({
@@ -495,7 +511,8 @@ fn execute_live_inventory(
     let forge = GhForge::new(request.repo.clone())
         .current_dir(cwd)
         .env("GH_HOST", GITHUB_HOST);
-    let observation = forge.collect_create_inventory(limits);
+    let raw_observation = forge.collect_create_inventory(limits);
+    let observation = inventory::scrub_observation(&raw_observation, secrets);
     if let Some(capture_path) = capture
         && let Err(problem) = inventory::write_capture_file(capture_path, &observation, secrets)
     {
@@ -583,11 +600,12 @@ fn finish_inventory_preflight(
             .iter()
             .map(|reason| reason.as_str())
             .collect();
-        let retryable = compiled
-            .coverage
-            .reasons
-            .iter()
-            .all(|reason| reason.is_retryable());
+        let retryable = source == "github"
+            && compiled
+                .coverage
+                .reasons
+                .iter()
+                .all(|reason| reason.is_retryable());
         run.error(
             "create.inventory_incomplete",
             "the repository issue inventory is incomplete and cannot certify that no matching issue exists",
@@ -606,7 +624,7 @@ fn finish_inventory_preflight(
         run.error(
             "create.inventory_read_only",
             "inventory collection and replay are read-only preflight modes and never write a GitHub issue",
-            Some("review the emitted inventory and draft, then run create with --approve alone"),
+            Some("review the emitted inventory and draft, then rerun create with the same --repo, --title, and --body-file plus --approve, without inventory flags"),
             Some(false),
             None,
         );

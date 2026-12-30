@@ -90,7 +90,26 @@ if page_match:
     if slug.lower() != state.get("expected_slug", slug).lower():
         sys.stderr.write(f"unexpected repository query outside target: {slug}\n")
         sys.exit(1)
+    per_page = int(page_match.group(2))
     page_num = page_match.group(3)
+    if per_page == 1:
+        anchor_errors = state.get("anchor_errors", {})
+        if page_num in anchor_errors:
+            sys.stderr.write(anchor_errors[page_num] + "\n")
+            sys.exit(1)
+        anchor_pages = state.get("anchor_pages", {})
+        if page_num in anchor_pages:
+            print(json.dumps(anchor_pages[page_num]))
+            sys.exit(0)
+        pages = state.get("pages", {})
+        flat = [
+            item
+            for key in sorted(pages, key=lambda k: int(k))
+            for item in pages[key]
+        ]
+        idx = int(page_num) - 1
+        print(json.dumps([flat[idx]] if 0 <= idx < len(flat) else []))
+        sys.exit(0)
     page_errors = state.get("page_errors", {})
     if page_num in page_errors:
         sys.stderr.write(page_errors[page_num] + "\n")
@@ -154,6 +173,10 @@ impl InventoryFixture {
     }
 
     fn run(&self, cwd_name: &str, args: &[&str]) -> RunResult {
+        self.run_with_env(cwd_name, args, &[])
+    }
+
+    fn run_with_env(&self, cwd_name: &str, args: &[&str], extra_env: &[(&str, &str)]) -> RunResult {
         let cwd = self.dir.join(cwd_name);
         fs::create_dir_all(&cwd).expect("working directory");
         let mut path = self.dir.join("bin").into_os_string();
@@ -177,6 +200,9 @@ impl InventoryFixture {
             "GITHUB_ENTERPRISE_TOKEN",
         ] {
             command.env_remove(token);
+        }
+        for (key, value) in extra_env {
+            command.env(key, value);
         }
         let output = command.output().expect("taskalisk runs");
         RunResult { output, cwd }
@@ -1267,6 +1293,14 @@ fn approve_with_collect_inventory_refuses_read_only_mode_and_writes_nothing() {
         refused_apply.stderr()[0]["code"],
         "create.inventory_read_only"
     );
+    let refused_err = refused_apply.stderr();
+    let remedy = refused_err[0]["remedy"].as_str().expect("remedy string");
+    assert!(
+        remedy.contains("--repo")
+            && remedy.contains("--title")
+            && remedy.contains("--body-file")
+            && remedy.contains("--approve")
+    );
     for call in fixture.gh_calls() {
         assert!(is_github_read(&call), "{call:?}");
     }
@@ -1275,6 +1309,11 @@ fn approve_with_collect_inventory_refuses_read_only_mode_and_writes_nothing() {
 /// Verified skill claim `create-inventory-lines` marked in `skills/taskalisk/SKILL.md`.
 #[test]
 fn skill_claim_create_inventory_lines() {
+    assert_skill_claim_from_inventory_lines();
+    assert_skill_claim_live_collect_inventory_lines();
+}
+
+fn assert_skill_claim_from_inventory_lines() {
     let offline = InventoryFixture::offline();
     let sample_inventory = root().join("tests/fixtures/create_inventory/sample-inventory.json");
     let sample_draft = root().join("tests/fixtures/create_inventory/sample-draft.md");
@@ -1319,7 +1358,7 @@ fn skill_claim_create_inventory_lines() {
 
     let mut incomplete_bundle: Value =
         serde_json::from_str(&fs::read_to_string(&sample_inventory).unwrap()).unwrap();
-    incomplete_bundle["scan"]["truncated_by_limit"] = json!(true);
+    incomplete_bundle["scan"]["transport_reasons"] = json!(["rate_limited"]);
     let inc_path = offline.dir.join("incomplete.json");
     fs::write(&inc_path, incomplete_bundle.to_string()).unwrap();
     let inc = offline.run(
@@ -1354,5 +1393,432 @@ fn skill_claim_create_inventory_lines() {
         false
     );
     assert_eq!(inc.stderr()[0]["code"], "create.inventory_incomplete");
+    assert_eq!(inc.stderr()[0]["retryable"], false);
     assert_eq!(offline.raw_gh_log(), "");
+}
+
+fn assert_skill_claim_live_collect_inventory_lines() {
+    let live_ok_fixture = InventoryFixture::new(&json!({
+        "expected_slug": REPO,
+        "repo_response": {"full_name": REPO, "id": 4242},
+        "pages": {
+            "1": [rest_issue(REPO, 1, "Existing task", "body", "open", None, false, "2026-10-01T10:00:00Z")]
+        }
+    }));
+    let live_ok = live_ok_fixture.run(
+        "claim-live-ok",
+        &[
+            "create",
+            "--repo",
+            REPO,
+            "--title",
+            "Live complete inventory",
+            "--body-file",
+            "../draft.md",
+            "--collect-inventory",
+        ],
+    );
+    assert_eq!(live_ok.status(), 0, "{}", live_ok.explain());
+    let live_ok_out = live_ok.stdout();
+    assert_parley_valid(&live_ok_out);
+    let live_ok_results: Vec<&str> = live_ok_out
+        .iter()
+        .map(schema_id)
+        .filter(|id| id.starts_with("taskalisk."))
+        .collect();
+    assert_eq!(
+        live_ok_results,
+        vec![
+            "taskalisk.create_inventory",
+            "taskalisk.create_suggestions",
+            "taskalisk.create"
+        ]
+    );
+
+    let live_inc_fixture = InventoryFixture::new(&json!({
+        "expected_slug": REPO,
+        "repo_response": {"full_name": REPO, "id": 4242},
+        "page_errors": {
+            "1": "gh: API rate limit exceeded (HTTP 429)"
+        }
+    }));
+    let live_inc = live_inc_fixture.run(
+        "claim-live-inc",
+        &[
+            "create",
+            "--repo",
+            REPO,
+            "--title",
+            "Live incomplete inventory",
+            "--body-file",
+            "../draft.md",
+            "--collect-inventory",
+        ],
+    );
+    assert_eq!(live_inc.status(), 2, "{}", live_inc.explain());
+    let live_inc_out = live_inc.stdout();
+    assert_parley_valid(&live_inc_out);
+    assert_parley_valid(&live_inc.stderr());
+    let live_inc_results: Vec<&str> = live_inc_out
+        .iter()
+        .map(schema_id)
+        .filter(|id| id.starts_with("taskalisk."))
+        .collect();
+    assert_eq!(
+        live_inc_results,
+        vec!["taskalisk.create_inventory", "taskalisk.create_suggestions"]
+    );
+    assert_eq!(live_inc.stderr()[0]["code"], "create.inventory_incomplete");
+    assert_eq!(live_inc.stderr()[0]["retryable"], true);
+}
+
+#[test]
+fn from_inventory_rejects_out_of_schema_fields() {
+    let offline = InventoryFixture::offline();
+    let sample_inventory = root().join("tests/fixtures/create_inventory/sample-inventory.json");
+    let sample_draft = root().join("tests/fixtures/create_inventory/sample-draft.md");
+    let base: Value =
+        serde_json::from_str(&fs::read_to_string(&sample_inventory).unwrap()).unwrap();
+
+    for (label, mutate) in [
+        (
+            "pages_above_max",
+            (&(|v: &mut Value| v["scan"]["pages_read"] = json!(51)) as &dyn Fn(&mut Value)),
+        ),
+        (
+            "zero_database_id",
+            &(|v: &mut Value| v["issues"][0]["database_id"] = json!(0)),
+        ),
+        (
+            "empty_author_login",
+            &(|v: &mut Value| v["issues"][0]["author"]["login"] = json!("")),
+        ),
+        (
+            "empty_author_type",
+            &(|v: &mut Value| v["issues"][0]["author"]["type"] = json!("")),
+        ),
+    ] {
+        let mut bad = base.clone();
+        mutate(&mut bad);
+        let path = offline.dir.join(format!("{label}.json"));
+        fs::write(&path, bad.to_string()).unwrap();
+        let res = offline.run(
+            label,
+            &[
+                "create",
+                "--repo",
+                REPO,
+                "--title",
+                "Reject schema-invalid capture",
+                "--body-file",
+                sample_draft.to_str().unwrap(),
+                "--from-inventory",
+                path.to_str().unwrap(),
+            ],
+        );
+        assert_eq!(res.status(), 2, "{label}: {}", res.explain());
+        assert_parley_valid(&res.stdout());
+        assert_parley_valid(&res.stderr());
+        assert_eq!(
+            res.stderr()[0]["code"],
+            "create.inventory_invalid",
+            "{label}"
+        );
+    }
+}
+
+#[test]
+fn from_inventory_withholds_complete_coverage_on_zero_page_missing_id_or_short_counts() {
+    let offline = InventoryFixture::offline();
+    let sample_inventory = root().join("tests/fixtures/create_inventory/sample-inventory.json");
+    let sample_draft = root().join("tests/fixtures/create_inventory/sample-draft.md");
+    let base: Value =
+        serde_json::from_str(&fs::read_to_string(&sample_inventory).unwrap()).unwrap();
+
+    for (label, mutate) in [
+        (
+            "zero_pages_read",
+            (&(|v: &mut Value| {
+                v["scan"]["pages_read"] = json!(0);
+                v["issues"] = json!([]);
+            }) as &dyn Fn(&mut Value)),
+        ),
+        (
+            "missing_repo_database_id",
+            &(|v: &mut Value| {
+                v["repository"]["database_id"] = Value::Null;
+                v["post_scan_repository"] = Value::Null;
+            }),
+        ),
+        (
+            "total_reported_shortfall",
+            &(|v: &mut Value| {
+                v["scan"]["total_reported"] = json!(99);
+            }),
+        ),
+    ] {
+        let mut inc = base.clone();
+        mutate(&mut inc);
+        let path = offline.dir.join(format!("{label}.json"));
+        fs::write(&path, inc.to_string()).unwrap();
+        let res = offline.run(
+            label,
+            &[
+                "create",
+                "--repo",
+                REPO,
+                "--title",
+                "Refuse incomplete replay certification",
+                "--body-file",
+                sample_draft.to_str().unwrap(),
+                "--from-inventory",
+                path.to_str().unwrap(),
+            ],
+        );
+        assert_eq!(res.status(), 2, "{label}: {}", res.explain());
+        assert_parley_valid(&res.stdout());
+        assert_parley_valid(&res.stderr());
+        assert_eq!(
+            lines_of(&res.stdout(), "taskalisk.create_inventory")[0]["coverage"]["complete"],
+            false,
+            "{label}"
+        );
+        assert_eq!(
+            res.stderr()[0]["code"],
+            "create.inventory_incomplete",
+            "{label}"
+        );
+        assert_eq!(res.stderr()[0]["retryable"], false, "{label}");
+    }
+}
+
+#[test]
+fn multi_page_leftward_boundary_shift_reports_stale_observation() {
+    let page_1: Vec<Value> = (1..=100_u64)
+        .map(|n| {
+            rest_issue(
+                REPO,
+                n,
+                &format!("Issue {n}"),
+                "body",
+                "open",
+                None,
+                false,
+                "2026-10-01T10:00:00Z",
+            )
+        })
+        .collect();
+    let page_2: Vec<Value> = (102..=105_u64)
+        .map(|n| {
+            rest_issue(
+                REPO,
+                n,
+                &format!("Issue {n}"),
+                "body",
+                "open",
+                None,
+                false,
+                "2026-10-01T10:00:00Z",
+            )
+        })
+        .collect();
+    let shifted_anchor = rest_issue(
+        REPO,
+        101,
+        "Issue 101",
+        "body",
+        "open",
+        None,
+        false,
+        "2026-10-01T10:00:00Z",
+    );
+
+    let fixture = InventoryFixture::new(&json!({
+        "expected_slug": REPO,
+        "repo_response": {"full_name": REPO, "id": 4242},
+        "pages": {
+            "1": page_1,
+            "2": page_2,
+        },
+        "anchor_pages": {
+            "100": [shifted_anchor],
+        }
+    }));
+
+    let run = fixture.run(
+        "left-shift",
+        &[
+            "create",
+            "--repo",
+            REPO,
+            "--title",
+            "Detect leftward boundary shift",
+            "--body-file",
+            "../draft.md",
+            "--collect-inventory",
+        ],
+    );
+    assert_eq!(run.status(), 2, "{}", run.explain());
+    let run_out = run.stdout();
+    assert_parley_valid(&run_out);
+    assert_parley_valid(&run.stderr());
+    let inv = lines_of(&run_out, "taskalisk.create_inventory")[0];
+    assert_eq!(inv["coverage"]["complete"], false);
+    assert!(
+        inv["coverage"]["reasons"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("stale_observation")),
+        "expected stale_observation in {:?}",
+        inv["coverage"]["reasons"]
+    );
+    assert_eq!(run.stderr()[0]["code"], "create.inventory_incomplete");
+    assert_eq!(run.stderr()[0]["retryable"], true);
+}
+
+#[test]
+fn empty_single_page_repo_redirect_reports_ambiguous_redirect() {
+    let empty_redirect = InventoryFixture::new(&json!({
+        "expected_slug": REPO,
+        "repo_response": {"full_name": REPO, "id": 4242},
+        "post_scan_repo_response": {"full_name": "other/redirected", "id": 9999},
+        "pages": {
+            "1": [],
+        }
+    }));
+    let redir_run = empty_redirect.run(
+        "empty-redirect",
+        &[
+            "create",
+            "--repo",
+            REPO,
+            "--title",
+            "Detect 1-page empty repo redirect",
+            "--body-file",
+            "../draft.md",
+            "--collect-inventory",
+        ],
+    );
+    assert_eq!(redir_run.status(), 2, "{}", redir_run.explain());
+    let redir_out = redir_run.stdout();
+    assert_parley_valid(&redir_out);
+    assert_parley_valid(&redir_run.stderr());
+    let redir_inv = lines_of(&redir_out, "taskalisk.create_inventory")[0];
+    assert_eq!(redir_inv["coverage"]["complete"], false);
+    assert!(
+        redir_inv["coverage"]["reasons"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("ambiguous_redirect"))
+    );
+}
+
+#[test]
+fn live_capture_and_offline_replay_preserve_identical_fingerprint_under_secret_scrubbing() {
+    let secret = "ghp_super_secret_token_in_issue_body_98765";
+    let fixture = InventoryFixture::new(&json!({
+        "expected_slug": REPO,
+        "repo_response": {"full_name": REPO, "id": 4242},
+        "pages": {
+            "1": [
+                rest_issue(REPO, 1, "Issue mentioning token", &format!("body {secret} end"), "open", None, false, "2026-10-01T10:00:00Z")
+            ]
+        }
+    }));
+    let capture_path = fixture.dir.join("captured-scrubbed.json");
+    let live = fixture.run_with_env(
+        "live-secret",
+        &[
+            "create",
+            "--repo",
+            REPO,
+            "--title",
+            "Scrubbed parity",
+            "--body-file",
+            "../draft.md",
+            "--collect-inventory",
+            "--capture-inventory",
+            capture_path.to_str().unwrap(),
+        ],
+        &[("GH_TOKEN", secret)],
+    );
+    assert_eq!(live.status(), 0, "{}", live.explain());
+    let live_fp =
+        lines_of(&live.stdout(), "taskalisk.create_inventory")[0]["inventory_fingerprint"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+
+    let replay = fixture.run(
+        "replay-secret",
+        &[
+            "create",
+            "--repo",
+            REPO,
+            "--title",
+            "Scrubbed parity",
+            "--body-file",
+            "../draft.md",
+            "--from-inventory",
+            capture_path.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(replay.status(), 0, "{}", replay.explain());
+    let replay_fp =
+        lines_of(&replay.stdout(), "taskalisk.create_inventory")[0]["inventory_fingerprint"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+    assert_eq!(live_fp, replay_fp);
+}
+
+#[test]
+fn from_inventory_rejects_lone_cr_frontmatter_under_carrier_c4_and_c1() {
+    let offline = InventoryFixture::offline();
+    let sample_inventory = root().join("tests/fixtures/create_inventory/sample-inventory.json");
+    let sample_draft = root().join("tests/fixtures/create_inventory/sample-draft.md");
+    let mut bundle: Value =
+        serde_json::from_str(&fs::read_to_string(&sample_inventory).unwrap()).unwrap();
+    let target = bundle["issues"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|item| item["number"] == 1)
+        .unwrap();
+    target["state"] = json!("open");
+    target["state_reason"] = Value::Null;
+    target["closed_at"] = Value::Null;
+    target["body"] = json!(
+        "```yaml\n.dag: issue-dag/2\n.id: example/tasks#1\n.kind: task\n.type: feature\n.blocked_by: []\n# note\r.status: parked\n```\n"
+    );
+    let path = offline.dir.join("lone-cr.json");
+    fs::write(&path, bundle.to_string()).unwrap();
+
+    let res = offline.run(
+        "lone-cr",
+        &[
+            "create",
+            "--repo",
+            REPO,
+            "--title",
+            "Verify C4 lone-CR parity",
+            "--body-file",
+            sample_draft.to_str().unwrap(),
+            "--from-inventory",
+            path.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(res.status(), 0, "{}", res.explain());
+    let out = res.stdout();
+    assert_parley_valid(&out);
+    let issue_1 = lines_of(&out, "taskalisk.create_inventory")[0]["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == "example/tasks#1")
+        .unwrap();
+    assert_eq!(issue_1["modeled"], false);
+    assert_eq!(issue_1["work_state"], "unmodeled");
+    assert_eq!(issue_1["graph"]["frontmatter"], "invalid");
+    assert_eq!(issue_1["graph"]["violations"], json!(["C4"]));
 }

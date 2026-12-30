@@ -142,6 +142,59 @@ fn render_issue(issue: &InventoryIssue) -> Value {
 }
 
 /// Write a deterministic JSON capture bundle with `O_EXCL` (`create_new`),
+/// Return a copy of `observation` with declared secret values scrubbed from all
+/// free-text issue fields (`title`, `body`, `state_reason`, `author`, and
+/// `author_association`), so live compilation and captured files hash identical
+/// text.
+#[must_use]
+pub fn scrub_observation(
+    observation: &RawInventoryObservation,
+    secrets: &[String],
+) -> RawInventoryObservation {
+    if secrets.iter().all(String::is_empty) {
+        return observation.clone();
+    }
+    let raw_issues = observation
+        .raw_issues
+        .iter()
+        .map(|raw| RawInventoryIssue {
+            number: raw.number,
+            repository: raw.repository.clone(),
+            database_id: raw.database_id,
+            title: scrub_text(&raw.title, secrets),
+            body: scrub_text(&raw.body, secrets),
+            state: raw.state,
+            state_reason: raw.state_reason.as_deref().map(|s| scrub_text(s, secrets)),
+            reopened: raw.reopened,
+            created_at: raw.created_at.clone(),
+            updated_at: raw.updated_at.clone(),
+            closed_at: raw.closed_at.clone(),
+            author: raw.author.as_ref().map(|actor| Actor {
+                login: scrub_text(&actor.login, secrets),
+                actor_type: scrub_text(&actor.actor_type, secrets),
+            }),
+            author_association: raw
+                .author_association
+                .as_deref()
+                .map(|s| scrub_text(s, secrets)),
+        })
+        .collect();
+    RawInventoryObservation {
+        repository: observation.repository.clone(),
+        post_scan_canonical: observation.post_scan_canonical.clone(),
+        post_scan_database_id: observation.post_scan_database_id,
+        limits: observation.limits,
+        pages_read: observation.pages_read,
+        total_reported: observation.total_reported,
+        excluded_pull_requests: observation.excluded_pull_requests,
+        truncated_by_limit: observation.truncated_by_limit,
+        transport_reasons: observation.transport_reasons.clone(),
+        raw_issues,
+    }
+}
+
+/// Write `observation` as a deterministic `taskalisk-create-inventory/1` JSON
+/// file using exclusive file creation (`O_EXCL`, never overwriting),
 /// scrubbing any declared secret values before writing.
 pub fn write_capture_file(
     path: &Path,
@@ -352,6 +405,11 @@ fn decode_observation(
 
     let scan_obj = field_object(root, "scan")?;
     let pages_read = required_usize(scan_obj, "pages_read")?;
+    if pages_read > limits.max_pages() {
+        return Err(ReplayLoadError::Invalid(
+            "scan.pages_read exceeds limits.max_pages".into(),
+        ));
+    }
     let total_reported = optional_u64(scan_obj, "total_reported")?;
     let excluded_pull_requests = required_u64(scan_obj, "excluded_pull_requests")?;
     let truncated_by_limit = required_bool(scan_obj, "truncated_by_limit")?;
@@ -414,7 +472,7 @@ fn decode_raw_issue(obj: &Map<String, Value>) -> Result<RawInventoryIssue, Repla
                 .ok_or_else(|| ReplayLoadError::Invalid("invalid issue repository".into()))?,
         ),
     };
-    let database_id = optional_u64(obj, "database_id")?;
+    let database_id = optional_nonzero_u64(obj, "database_id")?.map(NonZeroU64::get);
     let title = required_str(obj, "title")?;
     let body = required_str(obj, "body")?;
     let state = match required_str(obj, "state")?.as_str() {
@@ -437,10 +495,14 @@ fn decode_raw_issue(obj: &Map<String, Value>) -> Result<RawInventoryIssue, Repla
             let actor_obj = val.as_object().ok_or_else(|| {
                 ReplayLoadError::Invalid("issue.author must be an object or null".into())
             })?;
-            Some(Actor {
-                login: required_str(actor_obj, "login")?,
-                actor_type: required_str(actor_obj, "type")?,
-            })
+            let login = required_str(actor_obj, "login")?;
+            let actor_type = required_str(actor_obj, "type")?;
+            if login.is_empty() || actor_type.is_empty() {
+                return Err(ReplayLoadError::Invalid(
+                    "issue.author login and type must be non-empty".into(),
+                ));
+            }
+            Some(Actor { login, actor_type })
         }
     };
     let author_association = optional_str(obj, "author_association")?;

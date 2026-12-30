@@ -6,10 +6,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use issue_dag_core::{Parse, Slot, Value, parse};
+
 use super::adjudication::{AdjudicationKey, CaseAdjudication};
 use super::corpus::{
-    CaseObservation, IssueHistory, IssueRevisionSource, IssueSnapshot, ObservationCorpus,
-    SourceKind, SourceObservation,
+    CaseObservation, IssueHistory, IssueRevisionSource, IssueSnapshot, IssueStateAtCutoff,
+    ObservationCorpus, SourceKind, SourceObservation,
 };
 use super::timestamp::UtcTimestamp;
 
@@ -57,6 +59,33 @@ pub enum LeakageError {
         observed_at: UtcTimestamp,
         /// Case cutoff timestamp.
         cutoff_at: UtcTimestamp,
+    },
+    /// A closed issue snapshot had `closed_at > cutoff_at` or `closed_at < created_at`.
+    IssueClosedAfterCutoff {
+        /// Case identifier.
+        case_id: String,
+        /// Issue identifier.
+        issue_id: String,
+        /// Recorded closure timestamp.
+        closed_at: UtcTimestamp,
+        /// Case cutoff timestamp.
+        cutoff_at: UtcTimestamp,
+    },
+    /// `primary_issue_id` on the case was absent from the case's `issues` list.
+    MissingPrimaryIssue {
+        /// Case identifier.
+        case_id: String,
+        /// Missing `primary_issue_id`.
+        primary_issue_id: String,
+    },
+    /// `declared_blocked_by` omitted a prerequisite present in pre-cutoff frontmatter `.blocked_by`.
+    DeclaredBlockedByMismatch {
+        /// Case identifier.
+        case_id: String,
+        /// Dependent issue identifier.
+        issue_id: String,
+        /// Omitted canonical prerequisite identifier.
+        missing_blocker_id: String,
     },
     /// An issue snapshot carried a forbidden post-start source (`pr_diagnosis`, `post_repair_frontmatter`, `post_cutoff_ticket`).
     ForbiddenIssueSource {
@@ -116,43 +145,78 @@ pub enum LeakageError {
     },
 }
 
-impl fmt::Display for LeakageError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl LeakageError {
+    fn fmt_timeline_and_issue(&self, f: &mut fmt::Formatter<'_>) -> Option<fmt::Result> {
         match self {
             Self::InvalidCaseTimeline {
                 case_id,
                 cutoff_at,
                 work_started_at,
                 pr_created_at,
-            } => write!(
+            } => Some(write!(
                 f,
                 "case {case_id} timeline invalid: cutoff {cutoff_at}, work_started {work_started_at}, pr_created {pr_created_at}"
-            ),
+            )),
             Self::BaseCommitAfterCutoff {
                 case_id,
                 base_committed_at,
                 cutoff_at,
-            } => write!(
+            } => Some(write!(
                 f,
                 "case {case_id} base commit {base_committed_at} exceeds cutoff {cutoff_at}"
-            ),
+            )),
             Self::IssueCreatedAfterCutoff {
                 case_id,
                 issue_id,
                 created_at,
                 cutoff_at,
-            } => write!(
+            } => Some(write!(
                 f,
                 "case {case_id} issue {issue_id} created_at {created_at} exceeds cutoff {cutoff_at}"
-            ),
+            )),
             Self::IssueRevisionAfterCutoff {
                 case_id,
                 issue_id,
                 observed_at,
                 cutoff_at,
-            } => write!(
+            } => Some(write!(
                 f,
                 "case {case_id} issue {issue_id} revision {observed_at} exceeds cutoff {cutoff_at}"
+            )),
+            Self::IssueClosedAfterCutoff {
+                case_id,
+                issue_id,
+                closed_at,
+                cutoff_at,
+            } => Some(write!(
+                f,
+                "case {case_id} issue {issue_id} closed_at {closed_at} invalid against cutoff {cutoff_at}"
+            )),
+            Self::MissingPrimaryIssue {
+                case_id,
+                primary_issue_id,
+            } => Some(write!(
+                f,
+                "case {case_id} primary_issue_id {primary_issue_id} absent from pre-start issues"
+            )),
+            _ => None,
+        }
+    }
+}
+
+impl fmt::Display for LeakageError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(res) = self.fmt_timeline_and_issue(f) {
+            return res;
+        }
+        match self {
+            Self::DeclaredBlockedByMismatch {
+                case_id,
+                issue_id,
+                missing_blocker_id,
+            } => write!(
+                f,
+                "case {case_id} issue {issue_id} declared_blocked_by omits frontmatter prerequisite {missing_blocker_id}"
             ),
             Self::ForbiddenIssueSource {
                 case_id,
@@ -203,6 +267,12 @@ impl fmt::Display for LeakageError {
                 f,
                 "case {case_id} pre-start {location} leaks post-cutoff artifact {artifact_id}"
             ),
+            Self::InvalidCaseTimeline { .. }
+            | Self::BaseCommitAfterCutoff { .. }
+            | Self::IssueCreatedAfterCutoff { .. }
+            | Self::IssueRevisionAfterCutoff { .. }
+            | Self::IssueClosedAfterCutoff { .. }
+            | Self::MissingPrimaryIssue { .. } => unreachable!(),
         }
     }
 }
@@ -253,15 +323,27 @@ fn validate_case_no_leakage(case: &CaseObservation) -> Result<(), LeakageError> 
         .collect();
 
     if !issues_by_id.contains_key(case.primary_issue_id()) {
-        return Err(LeakageError::UndeclaredBlockedByReference {
+        return Err(LeakageError::MissingPrimaryIssue {
             case_id: case.case_id().to_owned(),
-            dependent_issue_id: case.case_id().to_owned(),
-            blocker_issue_id: case.primary_issue_id().to_owned(),
+            primary_issue_id: case.primary_issue_id().to_owned(),
         });
     }
 
+    let mut slug_to_canonical_lower: BTreeMap<String, String> = BTreeMap::new();
     for issue in issues_by_id.values() {
-        validate_issue_no_leakage(case.case_id(), cutoff, issue, &issues_by_id)?;
+        let canon = issue.issue_id().to_ascii_lowercase();
+        slug_to_canonical_lower.insert(canon.clone(), canon.clone());
+        slug_to_canonical_lower.insert(issue.observed_slug_at_cutoff().to_ascii_lowercase(), canon);
+    }
+
+    for issue in issues_by_id.values() {
+        validate_issue_no_leakage(
+            case.case_id(),
+            cutoff,
+            issue,
+            &issues_by_id,
+            &slug_to_canonical_lower,
+        )?;
     }
 
     let obs_by_id: BTreeMap<&str, &SourceObservation> = case
@@ -298,6 +380,7 @@ fn validate_issue_no_leakage(
     cutoff: UtcTimestamp,
     issue: &IssueSnapshot,
     issues_by_id: &BTreeMap<&str, &IssueSnapshot>,
+    slug_to_canonical_lower: &BTreeMap<String, String>,
 ) -> Result<(), LeakageError> {
     match issue.revision_source() {
         IssueRevisionSource::PrDiagnosis
@@ -315,10 +398,13 @@ fn validate_issue_no_leakage(
         | IssueRevisionSource::UnarchivedReferencedIssue => {}
     }
 
+    let mut verified_created_at = None;
+    let mut verified_body = None;
     match issue.history() {
         IssueHistory::VerifiedPreCutoff {
             created_at,
             revision_observed_at,
+            body_markdown,
             ..
         } => {
             if *created_at > cutoff {
@@ -337,6 +423,8 @@ fn validate_issue_no_leakage(
                     cutoff_at: cutoff,
                 });
             }
+            verified_created_at = Some(*created_at);
+            verified_body = Some(body_markdown.as_str());
         }
         IssueHistory::MissingPreCutoffHistory {
             first_referenced_at,
@@ -353,18 +441,81 @@ fn validate_issue_no_leakage(
         }
     }
 
+    if issue.state_at_cutoff() == IssueStateAtCutoff::Closed {
+        let Some(closed_at) = issue.closed_at() else {
+            return Err(LeakageError::IssueClosedAfterCutoff {
+                case_id: case_id.to_owned(),
+                issue_id: issue.issue_id().to_owned(),
+                closed_at: cutoff,
+                cutoff_at: cutoff,
+            });
+        };
+        if closed_at > cutoff || verified_created_at.is_some_and(|created| closed_at < created) {
+            return Err(LeakageError::IssueClosedAfterCutoff {
+                case_id: case_id.to_owned(),
+                issue_id: issue.issue_id().to_owned(),
+                closed_at,
+                cutoff_at: cutoff,
+            });
+        }
+    }
+
     let sorted_blockers: BTreeSet<&str> = issue
         .declared_blocked_by()
         .iter()
         .map(String::as_str)
         .collect();
-    for blocker_id in sorted_blockers {
+    for blocker_id in &sorted_blockers {
         if !issues_by_id.contains_key(blocker_id) {
             return Err(LeakageError::UndeclaredBlockedByReference {
                 case_id: case_id.to_owned(),
                 dependent_issue_id: issue.issue_id().to_owned(),
-                blocker_issue_id: blocker_id.to_owned(),
+                blocker_issue_id: (*blocker_id).to_owned(),
             });
+        }
+    }
+
+    validate_frontmatter_blocked_by_sync(
+        case_id,
+        issue.issue_id(),
+        verified_body,
+        &sorted_blockers,
+        slug_to_canonical_lower,
+    )
+}
+
+fn validate_frontmatter_blocked_by_sync(
+    case_id: &str,
+    issue_id: &str,
+    verified_body: Option<&str>,
+    sorted_blockers: &BTreeSet<&str>,
+    slug_to_canonical_lower: &BTreeMap<String, String>,
+) -> Result<(), LeakageError> {
+    if let Some(body) = verified_body
+        && let Parse::Block(block) = parse(body)
+        && let Slot::One(Value::List(items)) = block.slot(".blocked_by")
+    {
+        let declared_lower: BTreeSet<String> = sorted_blockers
+            .iter()
+            .map(|id| {
+                let low = id.to_ascii_lowercase();
+                slug_to_canonical_lower.get(&low).cloned().unwrap_or(low)
+            })
+            .collect();
+        for raw_item in items {
+            let trimmed = raw_item.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let low = trimmed.to_ascii_lowercase();
+            let canonical = slug_to_canonical_lower.get(&low).cloned().unwrap_or(low);
+            if !declared_lower.contains(&canonical) {
+                return Err(LeakageError::DeclaredBlockedByMismatch {
+                    case_id: case_id.to_owned(),
+                    issue_id: issue_id.to_owned(),
+                    missing_blocker_id: trimmed.to_owned(),
+                });
+            }
         }
     }
 
@@ -405,13 +556,13 @@ fn check_case_sentinels(
     adj_case: &CaseAdjudication,
     all_post_cutoff_artifacts: &[&super::adjudication::PostCutoffArtifact],
 ) -> Result<(), LeakageError> {
-    let late_edges: BTreeSet<(&str, &str)> = adj_case
+    let late_edges: BTreeSet<(String, String)> = adj_case
         .post_repair_declared_edges()
         .iter()
         .map(|edge| {
             (
-                edge.dependent_issue_id.as_str(),
-                edge.blocker_issue_id.as_str(),
+                edge.dependent_issue_id.to_ascii_lowercase(),
+                edge.blocker_issue_id.to_ascii_lowercase(),
             )
         })
         .collect();
@@ -423,13 +574,18 @@ fn check_case_sentinels(
         .collect();
 
     for issue in issues_by_id.values() {
+        let dep_lower = issue.issue_id().to_ascii_lowercase();
+        let dep_slug_lower = issue.observed_slug_at_cutoff().to_ascii_lowercase();
         let blockers: BTreeSet<&str> = issue
             .declared_blocked_by()
             .iter()
             .map(String::as_str)
             .collect();
         for blocker in blockers {
-            if late_edges.contains(&(issue.issue_id(), blocker)) {
+            let blk_lower = blocker.to_ascii_lowercase();
+            if late_edges.contains(&(dep_lower.clone(), blk_lower.clone()))
+                || late_edges.contains(&(dep_slug_lower.clone(), blk_lower))
+            {
                 return Err(LeakageError::LateRepairedEdgeInPreStart {
                     case_id: obs_case.case_id().to_owned(),
                     dependent_issue_id: issue.issue_id().to_owned(),
@@ -460,13 +616,40 @@ fn check_case_sentinels(
     Ok(())
 }
 
+fn sentinel_needles(artifact_id: &str, forbidden_token: &str) -> Vec<String> {
+    let mut needles = BTreeSet::new();
+    for raw in [artifact_id, forbidden_token] {
+        let lower = raw.trim().to_ascii_lowercase();
+        if lower.is_empty() {
+            continue;
+        }
+        if let Some((prefix, num)) = lower.rsplit_once('#')
+            && !prefix.is_empty()
+            && !num.is_empty()
+            && num.bytes().all(|b| b.is_ascii_digit())
+        {
+            needles.insert(format!("{prefix}/issues/{num}"));
+            if let Some((_, repo_only)) = prefix.rsplit_once('/')
+                && !repo_only.is_empty()
+            {
+                needles.insert(format!("{repo_only}/issues/{num}"));
+            }
+        }
+        needles.insert(lower);
+    }
+    needles.into_iter().collect()
+}
+
 fn find_token_in_case(
     obs_case: &CaseObservation,
     artifact_id: &str,
     forbidden_token: &str,
 ) -> Option<String> {
-    let matches_sentinel =
-        |text: &str| text.contains(artifact_id) || text.contains(forbidden_token);
+    let needles = sentinel_needles(artifact_id, forbidden_token);
+    let matches_sentinel = |text: &str| {
+        let lower = text.to_ascii_lowercase();
+        needles.iter().any(|needle| lower.contains(needle.as_str()))
+    };
 
     let issues_by_id: BTreeMap<&str, &IssueSnapshot> = obs_case
         .issues()
@@ -509,7 +692,11 @@ fn find_token_in_case(
         .map(|obs| (obs.observation_id(), obs))
         .collect();
     for obs in obs_by_id.values() {
-        if matches_sentinel(obs.path()) || matches_sentinel(obs.excerpt()) {
+        if matches_sentinel(obs.observation_id())
+            || matches_sentinel(obs.repository())
+            || matches_sentinel(obs.path())
+            || matches_sentinel(obs.excerpt())
+        {
             return Some(format!("source_observation[{}]", obs.observation_id()));
         }
     }
@@ -517,14 +704,30 @@ fn find_token_in_case(
     let mut targets: Vec<_> = obs_case.evaluation_targets().iter().collect();
     targets.sort_by_key(|target| target.target_id());
     for target in targets {
-        if matches_sentinel(target.consumer_issue_id())
+        if matches_sentinel(target.target_id())
+            || matches_sentinel(target.consumer_issue_id())
             || matches_sentinel(target.provider_or_peer_scope())
             || matches_sentinel(target.capability_question())
             || target
                 .candidate_existing_issue_id()
                 .is_some_and(matches_sentinel)
+            || target
+                .shared_vocabulary()
+                .iter()
+                .any(|term| matches_sentinel(term))
         {
             return Some(format!("evaluation_target[{}]", target.target_id()));
+        }
+    }
+
+    let mut gaps: Vec<_> = obs_case.observation_gaps().iter().collect();
+    gaps.sort_by_key(|gap| gap.gap_id());
+    for gap in gaps {
+        if matches_sentinel(gap.gap_id())
+            || matches_sentinel(gap.subject())
+            || matches_sentinel(gap.reason())
+        {
+            return Some(format!("observation_gap[{}]", gap.gap_id()));
         }
     }
 

@@ -301,17 +301,23 @@ pub struct IssueSnapshot {
     observed_slug_at_cutoff: String,
     evidence_origin: EvidenceOrigin,
     state_at_cutoff: IssueStateAtCutoff,
+    closed_at: Option<UtcTimestamp>,
     revision_source: IssueRevisionSource,
     declared_blocked_by: Vec<String>,
     history: IssueHistory,
 }
 
 impl IssueSnapshot {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "internal validated constructor receives all decoded snapshot fields"
+    )]
     pub(super) const fn new(
         issue_id: String,
         observed_slug_at_cutoff: String,
         evidence_origin: EvidenceOrigin,
         state_at_cutoff: IssueStateAtCutoff,
+        closed_at: Option<UtcTimestamp>,
         revision_source: IssueRevisionSource,
         declared_blocked_by: Vec<String>,
         history: IssueHistory,
@@ -321,6 +327,7 @@ impl IssueSnapshot {
             observed_slug_at_cutoff,
             evidence_origin,
             state_at_cutoff,
+            closed_at,
             revision_source,
             declared_blocked_by,
             history,
@@ -349,6 +356,12 @@ impl IssueSnapshot {
     #[must_use]
     pub const fn state_at_cutoff(&self) -> IssueStateAtCutoff {
         self.state_at_cutoff
+    }
+
+    /// Pre-cutoff closure timestamp when `state_at_cutoff == IssueStateAtCutoff::Closed`.
+    #[must_use]
+    pub const fn closed_at(&self) -> Option<UtcTimestamp> {
+        self.closed_at
     }
 
     /// Provenance source of this snapshot.
