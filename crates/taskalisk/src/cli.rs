@@ -820,6 +820,12 @@ pub(crate) fn main_with_inputs(
         let failure = usage("an argument is not UTF-8");
         return parley::startup_failed(TOOL, VERSION, &failure, human_asked, &secrets, stderr);
     }
+    if raw.len() == 1 && raw[0] == "--version" {
+        return match writeln!(stdout, "{TOOL} {VERSION}").and_then(|()| stdout.flush()) {
+            Ok(()) => 0,
+            Err(_) => 4,
+        };
+    }
     if let Some(command) = raw.first().and_then(|name| direct_subcommand(name)) {
         return command(&raw[1..], cwd, &secrets, secret_names, stdout, stderr);
     }
@@ -2558,5 +2564,28 @@ mod tests {
             "{err}"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn version_flag_prints_tool_and_version_and_exits_zero() {
+        let args = [
+            std::ffi::OsString::from(super::TOOL),
+            std::ffi::OsString::from("--version"),
+        ];
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+
+        let status = super::main(&args, Path::new("."), &mut stdout, &mut stderr);
+
+        assert_eq!(status, 0);
+        assert_eq!(
+            String::from_utf8_lossy(&stdout),
+            format!("{} {}\n", super::TOOL, super::VERSION)
+        );
+        assert!(
+            stderr.is_empty(),
+            "unexpected stderr: {}",
+            String::from_utf8_lossy(&stderr)
+        );
     }
 }
