@@ -124,6 +124,8 @@ def stage(root: Path, workspace: Path) -> dict[str, Path]:
                 prefix / "src",
                 prefix / "tests/support",
                 prefix / "vendor",
+                Path("skills/taskalisk-explorer/assets/viewer.html"),
+                Path("skills/taskalisk-explorer/NOTICE"),
                 *CONTRACT_ROOTS,
             )
             copy_inputs(root, destination, tracked_files(root, resources))

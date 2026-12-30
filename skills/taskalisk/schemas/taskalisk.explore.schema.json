@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flyingrobots.dev/taskalisk/schemas/taskalisk.explore/1.0.0",
+  "title": "Taskalisk explorer page",
+  "description": "One explorer HTML page written from a compiled graph or a failed-plan backlog. The page is a local file. Opening it needs no server.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event",
+    "t",
+    "seq",
+    "run",
+    "_schema",
+    "kind",
+    "path",
+    "sha256"
+  ],
+  "properties": {
+    "event": {
+      "const": "explore"
+    },
+    "t": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "run": {
+      "type": "string",
+      "minLength": 1
+    },
+    "_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "const": "taskalisk.explore"
+        },
+        "version": {
+          "const": "1.0.0"
+        }
+      }
+    },
+    "kind": {
+      "enum": [
+        "written",
+        "backlog"
+      ]
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "graph": {
+      "type": "string",
+      "minLength": 1
+    },
+    "nodes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "artifact_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "repository": {
+      "type": "string",
+      "minLength": 3
+    },
+    "issues": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "errors": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "written"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "graph",
+          "nodes",
+          "artifact_hash"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "backlog"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "repository",
+          "issues",
+          "errors"
+        ]
+      }
+    }
+  ]
+}

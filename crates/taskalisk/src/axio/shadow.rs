@@ -83,9 +83,11 @@ fn build_bundle(input: &ShadowInput<'_>) -> MergeBundle {
         .integration_sha
         .clone()
         .unwrap_or_else(|| "unknown".to_owned());
+    // Axio echoes only the subject ID in its receipt. A retarget or base
+    // update must invalidate a receipt even when the candidate is unchanged.
     let subject_id = format!(
-        "taskalisk:{repo}#{pr_number}@{}:{integration}",
-        observed.head
+        "taskalisk:{repo}#{pr_number}@{}:{integration}:{base}:{}",
+        observed.head, observed.base
     );
     let coords_complete = observed.base_sha.is_some() && observed.integration_sha.is_some();
     let base_complete =
@@ -653,7 +655,12 @@ mod tests {
             profile: "merge/1".to_owned(),
             evaluator_semantics: "axio.merge.eval/1".to_owned(),
             result_kind: "receipt".to_owned(),
-            subject_id: "taskalisk:o/r#5@1111111111111111111111111111111111111111:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".to_owned(),
+            subject_id: concat!(
+                "taskalisk:o/r#5@1111111111111111111111111111111111111111:",
+                "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:",
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:main",
+            )
+            .to_owned(),
             policy_id: SHADOW_POLICY_ID.to_owned(),
             policy_digest: "1".repeat(64),
             evidence_manifest_digest: "2".repeat(64),

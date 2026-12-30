@@ -90,7 +90,7 @@ fn valid_axio_receipt(
 }
 
 fn expected_subject_id(integration: &str) -> String {
-    format!("taskalisk:{PR}@{HEAD}:{integration}")
+    format!("taskalisk:{PR}@{HEAD}:{integration}:{BASE}:main")
 }
 
 fn comment(author: &str, body: &str) -> Value {
@@ -403,6 +403,7 @@ fn shadow_export_writes_deterministic_axio_bundle_without_axio_installed() {
     assert_eq!(bundle["subject"]["base"], BASE);
     assert_eq!(bundle["subject"]["head"], HEAD);
     assert_eq!(bundle["subject"]["integration"], INTEGRATION);
+    assert_eq!(bundle["subject"]["id"], expected_subject_id(INTEGRATION));
     assert_eq!(bundle["policy"]["exception_allowed"], false);
     assert_eq!(bundle["context"]["trusted_grant_issuers"], json!([]));
     assert!(bundle["grant"].is_null());
@@ -974,6 +975,66 @@ fn shadow_classifies_non_taskalisk_receipt_subject_as_subject_mismatch() {
     assert_eq!(audit["classification"], "subject_mismatch");
 }
 
+// Only one gate coordinate changes. The receipt still names the original subject.
+fn assert_other_subject_excluded(field: &str, replacement: &str) {
+    let mut gate = admissible_with_coords();
+    gate[field] = json!(replacement);
+    let fixture = Fixture::new(&state(&gate));
+    let shadow_dir = fixture.dir.join("other-subject");
+    let receipt = valid_axio_receipt(
+        &expected_subject_id(INTEGRATION),
+        SHADOW_POLICY_ID,
+        true,
+        true,
+    );
+    let bin = fixture.write_fake_axio(
+        "axio-other-subject",
+        &format!("printf '%s\\n' '{receipt}'\nexit 0"),
+    );
+
+    let out = admit_shadow(&fixture, &shadow_dir, &bin, None);
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(result_line(&out)["admitted"], true);
+    let audit = audit_json(&shadow_dir);
+    assert_eq!(audit["authoritative_eligible"], true);
+    assert_eq!(audit["authorizes_merge"], false);
+    assert_eq!(audit["classification"], "subject_mismatch", "{field}");
+    fixture.assert_only_github_reads();
+}
+
+#[test]
+fn shadow_excludes_receipt_for_another_base_commit() {
+    assert_other_subject_excluded("base_sha", "dddddddddddddddddddddddddddddddddddddddd");
+}
+
+#[test]
+fn shadow_excludes_receipt_for_another_target_branch() {
+    assert_other_subject_excluded("base", "release/next");
+}
+
+#[test]
+fn shadow_excludes_legacy_receipts_without_target_and_base() {
+    let fixture = Fixture::new(&state(&admissible_with_coords()));
+    let shadow_dir = fixture.dir.join("legacy-id");
+    let receipt = valid_axio_receipt(
+        &format!("taskalisk:{PR}@{HEAD}:{INTEGRATION}"),
+        SHADOW_POLICY_ID,
+        false,
+        false,
+    );
+    let bin = fixture.write_fake_axio(
+        "axio-legacy-id",
+        &format!("printf '%s\\n' '{receipt}'\nexit 1"),
+    );
+    let out = admit_shadow(&fixture, &shadow_dir, &bin, None);
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(result_line(&out)["admitted"], true);
+    let audit = audit_json(&shadow_dir);
+    assert_eq!(audit["collection_complete"], true);
+    assert_eq!(audit["classification"], "subject_mismatch");
+    assert_eq!(audit["authorizes_merge"], false);
+}
+
 #[test]
 fn shadow_classifies_changed_integration_sha_on_same_head_as_subject_mismatch() {
     let fixture = Fixture::new(&state(&admissible_with_coords()));
@@ -1057,7 +1118,7 @@ fn shadow_classifies_incomplete_collection_receipt_as_incomplete_or_incomparable
     let fixture = Fixture::new(&state(&gate));
     let shadow_dir = fixture.dir.join("shadow-incomplete-receipt");
     let incomplete_receipt = valid_axio_receipt(
-        &expected_subject_id("unknown"),
+        &format!("taskalisk:{PR}@{HEAD}:unknown:unknown:main"),
         SHADOW_POLICY_ID,
         false,
         false,

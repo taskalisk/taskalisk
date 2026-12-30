@@ -29,6 +29,8 @@ pulldown-cmark = { version = "0.13", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = { version = "0.11", default-features = false }
+# Explorer completion previews use a private scratch directory on every target.
+tempfile = "3.27"
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 
 [features]
@@ -39,12 +41,6 @@ test-clock = []
 
 [dev-dependencies]
 taskalisk = { path = ".", features = ["test-clock"] }
-# Scratch-directory guards for test fixtures on every target
-# (flyingrobots/taskalisk#270).
-tempfile = "3.27"
-
-[target.'cfg(unix)'.dependencies]
-tempfile = "3.27"
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 rustix = { version = "1.1", features = ["event", "fs", "process"] }

@@ -114,7 +114,7 @@ THIS_REPO = ("taskalisk/taskalisk", 83)
 
 class InstalledTemplatesTest(unittest.TestCase):
     """flyingrobots/taskalisk#83: this repository's issue forms are the canonical templates, installed with
-    the skill's snippet (OWNER/REPO replaced by this repository), and cannot drift from them."""
+    the guarded installer (OWNER/REPO replaced by this repository), and cannot drift from them."""
 
     def test_the_installed_folder_holds_exactly_the_canonical_files(self):
         self.assertTrue(INSTALLED.is_dir(), ".github/ISSUE_TEMPLATE/ is missing")
@@ -144,7 +144,7 @@ class InstalledTemplatesTest(unittest.TestCase):
                 self.assertTrue(installed.is_file(), f"{canonical.name} is not installed")
                 expected = canonical.read_text(encoding="utf-8").replace("OWNER/REPO#NEW", f"{THIS_REPO[0]}#NEW")
                 self.assertEqual(installed.read_text(encoding="utf-8"), expected,
-                                 f"{canonical.name} differs from its canonical template; reinstall it with the skill's snippet")
+                                 f"{canonical.name} differs from its canonical template; reinstall it with the guarded installer")
 
 if __name__ == "__main__":
     unittest.main()

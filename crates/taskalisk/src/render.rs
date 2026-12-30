@@ -161,7 +161,7 @@ pub(crate) fn result_document(
 }
 
 /// The result lines and the result document with its `meta`.
-fn built(
+pub(crate) fn built(
     parameters: &Parameters,
     outcome: &Outcome,
     display: Option<&Display>,

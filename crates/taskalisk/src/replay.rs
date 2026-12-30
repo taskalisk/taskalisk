@@ -529,21 +529,8 @@ fn conclude(
             cause: None,
         } => unavailable(run, why),
         Outcome::Invalid { .. } | Outcome::Planned { .. } => {
-            let titles = observations
-                .issues
-                .iter()
-                .filter(|(_, slot)| matches!(slot, Observed::Value(_)))
-                .map(|(r, _)| (r.clone(), TITLE_NOT_RECORDED.to_owned()))
-                .collect();
-            let shown = Shown {
-                titles,
-                ..Shown::default()
-            };
-            let mut display = cli::display(shown, observations, parameters, &[]);
-            display.profile = profile;
-            display.alias_preview = alias_preview;
-            display.body_findings =
-                crate::task_body::for_plan(observations, outcome, None, profile.latest_format());
+            let display =
+                recorded_display(parameters, observations, outcome, profile, alias_preview);
             cli::results(
                 run,
                 parameters,
@@ -554,4 +541,30 @@ fn conclude(
             );
         }
     }
+}
+
+/// Assemble the same titles and findings for all consumers of a recorded plan.
+pub fn recorded_display(
+    parameters: &Parameters,
+    observations: &Observations,
+    outcome: &Outcome,
+    profile: PlanningProfile,
+    alias_preview: Option<AliasPreview>,
+) -> crate::render::Display {
+    let titles = observations
+        .issues
+        .iter()
+        .filter(|(_, slot)| matches!(slot, Observed::Value(_)))
+        .map(|(r, _)| (r.clone(), TITLE_NOT_RECORDED.to_owned()))
+        .collect();
+    let shown = Shown {
+        titles,
+        ..Shown::default()
+    };
+    let mut display = cli::display(shown, observations, parameters, &[]);
+    display.profile = profile;
+    display.alias_preview = alias_preview;
+    display.body_findings =
+        crate::task_body::for_plan(observations, outcome, None, profile.latest_format());
+    display
 }

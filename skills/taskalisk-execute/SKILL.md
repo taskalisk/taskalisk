@@ -11,7 +11,27 @@ description: >-
 
 # Taskalisk execute
 
-This skill turns a compiled frontier into merged pull requests. It is a procedure for agents, not an executor: no daemon runs it, and nothing here enforces itself. The read-only compiler skill is [`taskalisk`](../taskalisk/SKILL.md); read its *Propose, then apply* rule first, because it governs every issue write below.
+Check one captured task in isolation or coordinate live work through the gates below. This guide grants no authority to claim a task, launch a worker, write an issue or merge a pull request.
+
+## Isolated execution preflight
+
+Use a trusted saved observation bundle and an independently reviewed approval for one task. The check needs only the executable, the task inputs, this skill and a writable directory for Parley receipts. It needs no checkout, sibling skill, interpreter, network access or launch credentials.
+
+Resolve `BIN` once. If `TASKALISK_BIN` is set, use it as one absolute executable path. Stop on an empty, missing or unusable override. Only when unset, resolve `taskalisk` on PATH. Set `CONTRACT` to the absolute path of [contract.json](contract.json) beside this loaded guide. Stop if the skill root or contract is missing.
+
+Set `BUNDLE` to the saved bundle path and `APPROVAL` to one literal `OWNER/REPO#N=SHA256` argument. Use the approved lowercase SHA-256 of the UTF-8 task body with CRLF and CR normalized to LF. Never infer approval from the supplied bundle or a prior receipt. Replace the four placeholders as individual arguments and invoke the executable directly without a shell.
+
+```json
+["BIN","--skill-contract","CONTRACT","execute","--dry-run","--offline","--from-bundle","BUNDLE","--approved-body","APPROVAL"]
+```
+
+Require exit 0 and a matching `parley.end` with status 0. Use the bootstrap's `paths.receipt` to check the same run. Verify the exact bundle digest in `receipt.inputs`, the contract digest in `detail.compat`, and `execute.preflight@1` in `detail.operation`. Check the issue and both digests in `detail.preflight` against the reviewed approval. An eligible result has `eligible: true` and `authorizes_launch: false`. A stale approval for an otherwise eligible task exits 2 with `needs-reapproval`. A compatible version with only `plan.replay@1` declared exits 3 and lists the missing pair before creating a receipt on disk. <!-- claim: execution-preflight -->
+
+Stop on a refusal, a missing capability, inconsistent evidence or incomplete output. Never substitute a script or live operation. This check evaluates captured eligibility only. It skips live main, host, lease and sandbox checks.
+
+## Live integration prerequisites
+
+Live coordination requires the `taskalisk` planning skill, its threat model, a checkout, Git, authenticated `gh`, repository tools and independent review. Read the planning skill's *Propose, then apply* rule before any issue write. Live executor checks additionally need operator settings outside the checkout, git-locks and configured macOS sandbox and GitHub broker facilities. Worker launch requires separate authority and a configured agent. Stop if any required integration is unavailable.
 
 ## Trust gate
 

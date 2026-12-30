@@ -1,31 +1,31 @@
 # Skill inventory
 
-The current distribution has two tracked first-party skill roots. RC-3 requires a third, Explorer, through taskalisk/taskalisk#608. Use this inventory to identify the operations and integration requirements that must be accounted for before migrating each skill's domain operations into the executable.
+The distribution tracks three first-party skill roots. Use this inventory to check each skill’s operations, inputs and integration requirements.
 
 ## Distribution roots
 
-The baseline is Taskalisk revision `dccc833bae40b1fd4ef65a362e34faf00e4968c6`. The entries below reconcile the committed `skills/` tree with the `SKILLS` declaration in [the release builder](../../../scripts/build_skill_release.py). A Required root denotes a release obligation with delivery still pending.
+The baseline is Taskalisk revision `dccc833bae40b1fd4ef65a362e34faf00e4968c6`. The entries below reconcile the committed `skills/` tree with the `SKILLS` declaration in [the release builder](../../../scripts/build_skill_release.py). The counts refer to the baseline. Status reflects the current builder inputs.
 
 | Root | Status | Tracked entries at baseline | Resources |
 | --- | --- | ---: | --- |
-| `skills/taskalisk` | Shipped | 89 | Planning SKILL.md, WRITING-TASKS.md, templates, schemas, references, license and notice |
-| `skills/taskalisk-execute` | Shipped | 3 | Execution SKILL.md, license and notice |
-| `skills/taskalisk-explorer` | Required | 0 | Existing separately maintained renderer, graph and backlog modules, viewer template, schema and tests. Delivery owed by taskalisk/taskalisk#608 |
+| `skills/taskalisk` | Shipped | 89 | Planning SKILL.md, contract.json, WRITING-TASKS.md, templates, schemas, references, license and notice |
+| `skills/taskalisk-execute` | Shipped | 3 | Execution SKILL.md, contract.json, license and notice |
+| `skills/taskalisk-explorer` | Shipped | 0 | Explorer guide, contract.json, embedded viewer template, rebuild sources, dependency lock, vendored components, tests, license and notice |
 
-_Table 1. Tracked release roots and the pending RC-3 root._
+_Table 1. Current release roots with historical baseline counts._
 
-The builder produces a combined ZIP using Git blobs at a committed revision, resolving tracked links to regular files, and generates a checksum manifest per root. Both shipped roots contain guidance and data. The [separate Explorer snapshot](https://github.com/taskalisk/taskalisk/tree/d862c3b8a23b7177248156c6bc276f88d5802d9f/skills/taskalisk-explorer) has 50 tracked entries outside this baseline. Its current layout and dependencies below are inputs to the port. Reconcile them again against the actual port before certifying the release. The existing builder still declares two roots.
+The builder produces a combined ZIP using Git blobs at a committed revision, resolving tracked links to regular files, and generates a checksum manifest per root. Explorer contributes 46 tracked entries plus its generated checksum manifest. The binary embeds the same template.
 
 ## Planning
 
-The [planning skill](../../../skills/taskalisk/SKILL.md) uses the binary on PATH. Source installation needs Cargo, Rust and an approved checkout with the workspace dependencies available. Live operations use Git and authenticated GitHub CLI (`gh`), an accessible target repository and enough permission for the required trust lookups. Offline operations use explicit captured inputs. The [output reference](../output/README.md#commands) enumerates the binary's operation-specific reads and effects. Every ordinary run also needs a writable, Git-ignored receipt location in its working directory.
+The [planning skill](../../../skills/taskalisk/SKILL.md) uses one absolute executable from `TASKALISK_BIN` or resolves `taskalisk` on PATH when the override is unset. An invalid override stops dispatch. The [planning contract](../../../skills/taskalisk/contract.json) guards offline bundle replay and template installation. Both run without a shell or interpreter. Source installation needs Cargo, Rust and an approved checkout with the workspace dependencies available. Live operations use Git and authenticated GitHub CLI (`gh`), an accessible target repository and enough permission for the required trust lookups. Offline operations use explicit captured inputs. The [output reference](../output/README.md#commands) enumerates the binary's operation-specific reads and effects. Every ordinary run also needs a writable, Git-ignored receipt location in its working directory.
 
 | Operation | Reads, paths and prerequisites | Effects and migration boundary | Source |
 | --- | --- | --- | --- |
 | Discover output contracts | `taskalisk plan --help`, `taskalisk edit --help` or `taskalisk doctor --help`, embedded schemas and the ordinary receipt location | Emit `parley.command` and `parley.schema` events and finish the run before executing the operation | SKILL.md 345–355, [CLI dispatch](../../../crates/taskalisk/src/cli.rs#L851-L857) |
-| Install templates | Skill-root `templates/issue/`, WRITING-TASKS.md, selected skill directory, target repository argument and working directory. Shell, `mkdir`, `sed`, `basename`, globs and redirection | Creates or replaces target `.github/ISSUE_TEMPLATE/` files after approval. Move installation into a declared product operation | SKILL.md 69–103 |
+| Install templates | `templates.install@1`, bundled contract, approved repository and existing destination directory | Exclusively creates the eleven forms and config.yml from embedded templates after approval | [Issue templates](../../../skills/taskalisk/SKILL.md#issue-templates) |
 | Live `plan`, `--explain`, root filtering, profile, resource capacity, alias destination check | Named checkout or qualified repo, default branch scope, issues, issue history, permissions, CODEOWNERS, PR links and branches via Git/gh | Validation, readiness, metrics, frontier and batch calculated by binary, graph files on success | SKILL.md 328–388, 509–606 |
-| `plan --capture-bundle`, offline `--from-bundle` and `--from-record` replay | Live inputs for capture, then named bundle or evaluation record for replay. Matching profile and committed observations | Bundle, evaluation and graph artifacts in receipt sidecar directory. Preserve distinction between live and replay | SKILL.md 389–456, 678–705, 750–755 |
+| `plan --capture-bundle`, offline `--from-bundle` and `--from-record` replay | Live inputs for capture, then `plan.replay@1` with bundled contract for bundle replay or separate evaluation record replay. Matching profile and committed observations | Bundle, evaluation and graph artifacts in receipt sidecar directory. Preserve distinction between live and replay | SKILL.md 389–456, 678–705, 750–755 |
 | `compare-plans`, `neighborhood` | Captured bundle and two profiles or saved DAG and qualified issue ID | Binary compares profiles or reports dependency neighborhood and coverage | SKILL.md 367–388, 678–705 |
 | `doctor`, `doctor --bundle`, `doctor --issue-transfers`, repository moves | Live scope/identity inputs or saved bundle, target repo, optional graph capture and baseline as applicable | Findings, transfer preview, repository identity evidence. Preflight before live plan and after approved writes | SKILL.md 367–388, 678–705, 798–801 |
 | `compare-repo-moves`, rewrite preflight | Explicit baseline/candidate captures or baseline and alias settings files, optional execution scope | Comparison and rewrite preflight report | SKILL.md 367–388 |
@@ -50,48 +50,67 @@ Bundled schemas and references resolve relative to the loaded skill. Receipts an
 
 ## Execution
 
-The [execution skill](../../../skills/taskalisk-execute/SKILL.md) currently describes a human and agent coordination workflow. It expects the sibling planning skill and inherits its trust and approval policy. Its task-specific toolchain, repository gates and agent host vary with the assigned repository.
+The [execution skill](../../../skills/taskalisk-execute/SKILL.md) ships an [isolated preflight contract](../../../skills/taskalisk-execute/contract.json). Live coordination additionally requires the planning skill and its trust and approval policy. Its task-specific toolchain, repository gates and agent host vary with the assigned repository.
 
 | Operation | Reads and prerequisites | Effects and migration boundary | Source |
 | --- | --- | --- | --- |
-| Dispatch and duplicate-claim check | Live plan, target open PRs and branches via gh/Git, coordinator ledger (session or approved comment), trusted task | Coordinator assigns worker, workspace and constraints. Ledger is manually maintained | SKILL.md 20–49 |
-| Worker lifecycle | Full issue, dedicated branch/worktree off default branch, repository AGENTS.md, CI config, contributing guide, test plan. Git, gh, repo-specific development tools and gates | Draft PR, implementation and test runs, commits, pushes, comments from body files | SKILL.md 51–75 |
-| Read/display evidence | Current run bootstrap and exact receipt, possible sidecars, human projection or captured bundle | Copy evidence to durable ignored/external location and redact public excerpts. Shared planning operation | SKILL.md 77–110 |
-| Independent review and handoff | Exact PR head, review case, author identity, tests/checks and review state | Fresh-context reviewer verdict, handoff with head and wait reason, coordinator decision | SKILL.md 112–138 |
-| Wait for CI and bot review | `command -v gh-wait`, GitHub CLI review query, exact head, named checks, bot login, timeout | Bounded `gh-wait checks` or `gh-wait review` with outcome. Optional installation requires Git, Bun, sibling parley-vous and gh-wait checkouts and their install script after approval | SKILL.md 140–154 |
-| Alternate event wait | `gh event listen --help`, authenticated event subscription, `gh pr checks` and reviews on attach/reconnect/event, timeout | Bounded event-driven coordination and handoff | SKILL.md 155–170 |
-| Merge-gate snapshot and admission | `taskalisk gate` / `admit`, authenticated gh, PR head, base requirements, review receipts, thread and request states, CI and trust evidence | Structured report. Coordinator posts exact-head review receipt, handles reviews, then approved GitHub merge where authorized | SKILL.md 172–220 |
-| Post-merge coordination | Task, merged PR, fresh plan, branch and ledger state | Proposes issue closures and dependency changes, synchronizes base state and dispatches eligible work under existing policy | SKILL.md 231–261 |
+| `execute.preflight@1` | Executable from TASKALISK_BIN or PATH, skill-relative contract, recorded bundle and explicit task approval | Check status and digest in the [isolated preflight receipt](../output/README.md#isolated-execution-preflight). No launch or claim | [Execution archive scenario](../../../tests/execution_archive.py) |
+| Dispatch and duplicate-claim check | Live plan, target open PRs and branches via gh/Git, coordinator ledger (session or approved comment), trusted task | Coordinator assigns worker, workspace and constraints. Ledger is manually maintained | SKILL.md 40–47 |
+| Worker lifecycle | Full issue, dedicated branch/worktree off default branch, repository AGENTS.md, CI config, contributing guide, test plan. Git, gh, repo-specific development tools and gates | Draft PR, implementation and test runs, commits, pushes, comments from body files | SKILL.md 48–58 |
+| Read/display evidence | Current run bootstrap and exact receipt, possible sidecars, human projection or captured bundle | Copy evidence to durable ignored/external location and redact public excerpts. Shared planning operation | SKILL.md 59–69 |
+| Independent review and handoff | Exact PR head, review case, author identity, tests/checks and review state | Fresh-context reviewer verdict, handoff with head and wait reason, coordinator decision | SKILL.md 70–77 |
+| Wait for CI and bot review | `command -v gh-wait`, GitHub CLI review query, exact head, named checks, bot login, timeout | Bounded `gh-wait checks` or `gh-wait review` with outcome. Optional installation requires Git, Bun, sibling parley-vous and gh-wait checkouts and their install script after approval | SKILL.md 78–81 |
+| Alternate event wait | `gh event listen --help`, authenticated event subscription, `gh pr checks` and reviews on attach/reconnect/event, timeout | Bounded event-driven coordination and handoff | SKILL.md 82–87 |
+| Merge-gate snapshot and admission | `taskalisk gate` / `admit`, authenticated gh, PR head, base requirements, review receipts, thread and request states, CI and trust evidence | Structured report. Coordinator posts exact-head review receipt, handles reviews, then approved GitHub merge where authorized | SKILL.md 88 |
+| Post-merge coordination | Task, merged PR, fresh plan, branch and ledger state | Proposes issue closures and dependency changes, synchronizes base state and dispatches eligible work under existing policy | SKILL.md 99 onward |
 
 _Table 3. Execution workflow operations and external integrations._
 
-The product's preflight has additional prerequisites visible in [preflight.rs](../../../crates/taskalisk/src/preflight.rs) and [runner modules](../../../crates/taskalisk/src/runner/). These include Git, git-locks, `df`, configured agent executable, macOS containment facilities, shell/process inspection utilities, and configured GitHub broker facilities. The latter have platform and operator requirements. Treat execution and ordinary offline planning as distinct operation profiles. Repository-specific build and test tools and human review remain requirements of the execution workflow.
+The live executor preflight has additional prerequisites visible in [preflight.rs](../../../crates/taskalisk/src/preflight.rs) and [runner modules](../../../crates/taskalisk/src/runner/). These include Git, git-locks, `df`, configured agent executable, macOS containment facilities, shell/process inspection utilities, and configured GitHub broker facilities. The latter have platform and operator requirements. Treat execution and ordinary offline planning as distinct operation profiles. Repository-specific build and test tools and human review remain requirements of the execution workflow.
 
-## Explorer (required port)
+## Explorer
 
-The separate Explorer skill requires Node.js 20+, `scripts/explore.mjs`, its sibling modules and `assets/viewer.html`, accessed from the loaded skill directory. Set `SKILL_DIR` to the loaded skill's directory. Line references in Table 4 point to the [Explorer guide at the separate snapshot](https://github.com/taskalisk/taskalisk/blob/d862c3b8a23b7177248156c6bc276f88d5802d9f/skills/taskalisk-explorer/SKILL.md). Rendering writes a new local HTML file, and a browser is needed to view it. A local Node runtime and optional external integrations are current prerequisites to resolve during the required port.
+The [Explorer guide](../../../skills/taskalisk-explorer/SKILL.md) uses `graph.export@1` from [its contract](../../../skills/taskalisk-explorer/contract.json) for portable export. It needs no viewer, checkout or interpreter to export. A separate renderer accepts the verified graph on request through `taskalisk explore`. Rendering requires the binary and a writable receipt location. The viewer opens offline. Node.js and npm are maintainer tools for rebuilding the template.
 
-| Operation | Reads, subprocesses and paths | Effects | Existing source |
+| Operation | Reads, subprocesses and paths | Effects | Source |
 | --- | --- | --- | --- |
-| Inspect the renderer contract | Node runs `scripts/explore.mjs` with `--help` or `--schema`. Both read `schemas/explorer.json` relative to the script via `../schemas/explorer.json` | Emit help followed by the schema or just the schema. Return before planning or rendering. Preserve the schema with the port | scripts/explore.mjs 121–126 |
+| Verified offline export | Absolute `TASKALISK_BIN` override or PATH lookup when unset, extracted contract, bundle, complete plan stdout and matching graph | Validate the run and create a new graph file without invoking a viewer | SKILL.md 10–38 |
+| Optional external viewer | Explicit absolute `TASKALISK_VIEWER` executable, verified graph and original plan stdout | Create a new HTML page. Report a missing viewer and retain the graph without a fallback. | SKILL.md 39–57 |
+| Inspect the renderer contract | `taskalisk explore --help` and the embedded [result schema](../../../skills/taskalisk/schemas/taskalisk.explore.schema.json) | Describe the command without rendering a page | `explore.rs` |
 | Open native graph | Run's `dag.html` artifact path, browser | Opens existing standalone graph | SKILL.md 8 |
-| Live render | Project checkout or repo and optional roots/profile, binary on PATH, authenticated live Git/gh access. Node spawns `taskalisk plan` | Validated graph and new HTML output | SKILL.md 12–21 |
-| Captured plan / graph-only render | Explicit `--dag` and optional matching complete `--plan` stdout file, graph bytes, schema and hashes | Offline viewer, with captured estimates/batch only if plan present | SKILL.md 22–23 |
-| Bundle replay | Explicit `--bundle` file and compatible binary on PATH, Node spawns plan replay | Replayed graph and new HTML | SKILL.md 24 |
-| Failed live-plan backlog | Completed eligible full-repo failed plan and authenticated gh subprocess, open issue inventory with pagination | Diagnostic HTML without scheduling views | SKILL.md 28–32 |
-| Offline failed backlog | Matching explicit `--issues` inventory JSON and failed plan stdout | Validated diagnostic page | SKILL.md 34 |
-| Explore / critical path / plan | Local HTML with embedded artifacts, web browser | Local search, grouping, edge inspection, frontier, estimates and batch displays | SKILL.md 36–45 |
-| Agent proposal | Explicit `--guide` JSON, matching snapshot artifact hash, evidence and proposed order | Labeled advice in local viewer, separate from compiler results | SKILL.md 46–65 |
-| Completion preview | `--what-if`, neighborhood-capable binary on PATH, Node temporary directory, graph bytes. Spawns `taskalisk neighborhood` | Private scratch graph and per-task hypothetical results, removes scratch on completion | SKILL.md 66–70 |
-| Delivery and verification | New destination filename, original input and returned artifact hash/SHA-256, optional default browser | Local report, no overwrite, repeat rendering for determinism | SKILL.md 72–74 |
-| Maintainer template and test workflow | Node, npm, the skill's pinned dependencies, vendored viewer components, `viewer/build.cjs` and Ajv 8. Optional `TEST_TASKALISK=1` binary, `TEST_CHROME=1` Chrome and Playwright | Rebuild template or run Node tests during development | SKILL.md 76–78 |
+| Live render | Project checkout or repo and optional roots/profile, binary on PATH, authenticated live Git/gh access. The executable invokes its own `taskalisk plan` | Validated graph and new HTML output | SKILL.md 59–68 |
+| Captured plan / graph-only render | Explicit `--dag` and optional matching complete `--plan` stdout file, graph bytes, schema and hashes | Offline viewer, with captured estimates/batch only if plan present | SKILL.md 69–70 |
+| Bundle replay | Explicit `--bundle` file. The current executable invokes plan replay | Replayed graph and new HTML | SKILL.md 71 |
+| Failed live-plan backlog | Completed eligible full-repo failed plan and authenticated gh subprocess, open issue inventory with pagination | Diagnostic HTML without scheduling views | SKILL.md 75–79 |
+| Offline failed backlog | Full failed plan stdout, its capture bundle and matching open issue inventory | Diagnostic HTML for the captured home issues, including issues absent from stdout | SKILL.md 81 |
+| Explore / critical path / plan | Local HTML with embedded artifacts, web browser | Local search, grouping, edge inspection, frontier, estimates and batch displays | SKILL.md 83–92 |
+| Agent proposal | Explicit `--guide` JSON, matching snapshot artifact hash, evidence and proposed order | Labeled advice in local viewer, separate from compiler results | SKILL.md 93–112 |
+| Completion preview | `--what-if`, graph bytes and a private temporary directory. The binary invokes its own neighborhood command | Per-task hypothetical results in the page | SKILL.md 115 |
+| Delivery and verification | New destination filename, original input and returned artifact hash/SHA-256, optional default browser | Local report, no overwrite, repeat rendering for determinism | SKILL.md 119–122 |
+| Maintainer template and tests | Node.js, npm, pinned dependencies, vendored components and `viewer/build.cjs`. Optional Playwright and Chrome for layout tests | Rebuild the viewer with `npm ci` and `npm run build`. Run `node --test tests/viewer.test.mjs` from the skill root | SKILL.md 123–125 |
 
-_Table 4. Explorer's existing capabilities and their prerequisites, pending delivery in Taskalisk._
+_Table 4. Explorer operations and prerequisites._
 
-Move shared graph semantics into the binary, preserve captured evidence and the browser's view behavior, and reconcile the real port's input and subprocess inventory before declaring portability.
+Run `python3 tests/explorer_archive.py ABSOLUTE_TASKALISK_BINARY HEAD` from the checkout to extract `taskalisk-explorer.zip` from the combined release archive and exercise it twice under fresh Unicode paths. The test provisions a separate copy of the supplied binary as the external viewer, inspects the rendered page data and removes that copy to check the missing-viewer path. Python runs the test harness only.
+
+The Rust CLI tests cover saved graphs, proposal checks, completion previews, backlog inventory matching and output refusals. The maintainer tests cover the bundled viewer separately.
 
 ## Verification and maintenance
 
-From a Taskalisk checkout, run `python3 -m unittest discover -s tests -p test_skill_inventory.py -v`. The TD01 test compares the roots harvested from the actual committed Git tree with the builder's declaration and the Shipped rows of Table 1. It also checks Explorer's required classification and removes the real execution root from an in-memory copy of the document to observe the reconciliation refusal. Update the root table and builder declaration together when adding a root. Once Explorer is delivered, change its row to Shipped and census the real port. The baseline source census and omission control do not establish artifact installation, per-operation compatibility, or runtime success. Those observations belong to the subsequent release obligations.
+From a Taskalisk checkout, run `python3 -m unittest discover -s tests -p test_skill_inventory.py -v`. The TD01 test compares the roots harvested from the actual committed Git tree with the builder's declaration and the Shipped rows of Table 1. It also checks Explorer's classification and removes the real execution root from an in-memory copy of the document to observe the reconciliation refusal. Update the root table and builder declaration together when adding a root. The baseline source census and omission control do not establish artifact installation, per-operation compatibility, or runtime success. Those observations belong to the subsequent release obligations.
 
-Agent-written inventory, dated 2026-12-20, pending human review.
+For TD05, run `python3 tests/skill_candidate.py ABSOLUTE_TASKALISK_BINARY HEAD` from a clean checkout. Supply the absolute path of the executable built from that revision. The [candidate check](../../../tests/skill_candidate.py) builds one combined ZIP. It checks every required guide and contract against the checkout before selecting any skill. It rejects a copy missing each required root in turn and another containing a root with no scenario.
+
+Each workflow runs twice under fresh Unicode paths with spaces. The test host uses Python and Git to prepare and inspect the scenarios. Only the copied binary is on the operation search path. Explorer also exercises an explicitly selected viewer. The checks remove a capability declaration from each extracted contract and verify refusal. Keep the output with the tested revision, command and exit status. These local observations cover the selected executable and checkout. Transfer checks and cross-platform release validation remain separate.
+
+### Verify isolated consumers
+
+Run [the TD08 consumer check](../../../tests/isolated_consumer.py) from a clean checkout on Linux, macOS or Windows. Use Python 3.13, Git and the pinned Rust toolchain on the test host. Set `CARGO_TARGET_DIR` to a dedicated absolute build directory outside the checkout. For a fresh native rehearsal, run `python3 tests/isolated_consumer.py`. Preparation fetches locked dependencies and builds a single-platform [TD07 candidate](../../../README.md#verify-a-local-release-candidate).
+
+To check an existing candidate, run `python3 tests/isolated_consumer.py --candidate DIR --sha256 DIGEST`. Supply its directory and the independently retained SHA-256 of the top-level checksum file. Use only trusted builds. The harness copies the candidate into a temporary Unicode path with spaces outside the checkout and verifies it before running the selected host binary. On Linux or macOS, add `--install-source` to install the transferred Cargo packages and repeat all three scenarios. Follow the [source verification prerequisites](../source-packages/README.md) for the Cargo cache and concrete toolchain paths.
+
+The host prepares inputs and checks effects. Each operation receives only the isolated executable directory on PATH. The check rejects extra entries there. Explorer also tests a separately named viewer. This tests command lookup and observable effects. It does not sandbox absolute OS paths or trace system calls.
+
+Require exit 0 and retain the log with the candidate identity, platform, executable, archives and scenario revision. Each skill must pass twice per executable. In the planning control, compatibility succeeds before installation and stays true in the conflicting invocation. The second install must fail with status 2 and leave every installed byte unchanged. Compare skill ZIP digests across the native job logs before combining evidence from different hosts.
+
+Inventory updated 2026-12-26, pending human review.

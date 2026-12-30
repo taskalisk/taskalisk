@@ -853,6 +853,7 @@ fn help_with_no_command_lists_the_supported_commands() {
             "doctor",
             "compare-plans",
             "neighborhood",
+            "explore",
             "compare-repo-moves",
             "budget-plan",
             "audit",

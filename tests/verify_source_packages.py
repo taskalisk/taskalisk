@@ -26,6 +26,11 @@ class PublishedInputs(unittest.TestCase):
             result.returncode, 0, "Cargo must produce the exact package closure"
         )
         self.assertEqual(len(list((destination / "archives").glob("*.crate"))), 5)
+        explorer = Path("skills/taskalisk-explorer")
+        for asset in ("assets/viewer.html", "NOTICE"):
+            with self.subTest(asset=asset):
+                packaged = destination / "stage" / "taskalisk-package" / explorer / asset
+                self.assertEqual(packaged.read_bytes(), (ROOT / explorer / asset).read_bytes())
         result = subprocess.run(
             [
                 sys.executable,

@@ -20,9 +20,24 @@ schema is [`references/frontmatter-model.md`](references/frontmatter-model.md),
 inside this skill. It is the repository's `docs/frontmatter-model.md`; the
 threat model below is bundled the same way.
 
-Use the `taskalisk` binary on PATH. From an approved Taskalisk source checkout, run
-`cargo install --path crates/taskalisk --locked`. A live plan also needs `git`
-and an authenticated `gh`.
+Resolve `BIN` once. If `TASKALISK_BIN` is set, use its value as one absolute
+executable path. Stop on an empty, missing or unusable override, even if PATH
+contains another copy. Only when unset, resolve `taskalisk` on PATH. Each
+`taskalisk` command below uses that executable. Live planning also needs
+Git and authenticated `gh`.
+
+For offline bundle replay and template installation, set `CONTRACT` to the
+absolute path of [contract.json](contract.json) beside the loaded `SKILL.md`.
+Stop if the skill root or contract is unavailable. Replace each uppercase
+placeholder in the JSON argument arrays with one literal value and launch
+directly without a shell. Neither operation needs an interpreter or checkout.
+Each invocation checks both `plan.replay@1` and `templates.install@1`.
+
+On a compatibility refusal, show the `parley.compat` result, exit status,
+missing pairs and remediation. Stop without editing files, running source
+commands or retrying without the contract. Treat missing or truncated output
+as indeterminate. After admission, check the operation's own result and
+`parley.end` status. The disk receipt records the admitted contract digest.
 
 Every live run compiles from issue bodies inside the trusted scope. Labels,
 milestones, body sections, and GitHub's native issue relationships create
@@ -78,22 +93,18 @@ Background, the type's own sections, Risks and its Definition of Done.
 Do not write a task body freehand, and do not keep a repository-local fork of
 a template: change the canonical copy here.
 
-Install them into a repository that does not have them yet, naming the
-repository so `.id` starts filled in except for the number. This follows
-*Propose, then apply*: show the user the files first.
+Preview the files in the bundled `templates/issue/` directory and the
+repository substitution. After approval, set `REPO` to `owner/repo` and
+`DIR` to the existing writable `.github/ISSUE_TEMPLATE` directory. If
+the directory is absent, stop and report the prerequisite. Run once.
 
-The templates live in `templates/issue/` beside this `SKILL.md`. Copy them from the directory of the `SKILL.md` you loaded. If that directory is not known, find each local directory that holds both this skill's `SKILL.md` and `templates/issue/`, and for each one ask the user: "You wanna install it here?" Set `SKILL_DIR` to the directory they choose.
-
-```sh
-(
-SKILL_DIR="${SKILL_DIR:?set SKILL_DIR to the installed taskalisk skill directory}"
-REPO="${REPO:?set REPO to owner/repo}"
-mkdir -p .github/ISSUE_TEMPLATE
-for f in "$SKILL_DIR"/templates/issue/*; do
-  sed "s|OWNER/REPO#NEW|$REPO#NEW|" "$f" > ".github/ISSUE_TEMPLATE/$(basename "$f")"
-done
-)
+```json
+["BIN", "--skill-contract", "CONTRACT", "templates", "install", "--to", "DIR", "--repo", "REPO"]
 ```
+
+The binary installs eleven forms with `.id: owner/repo#NEW` and one
+`config.yml`. A conflicting name stops installation before writing.
+Inspect any partial output after an I/O failure. Never overwrite local forms.
 
 When filing through `gh` rather than the web form, start from the template's
 body below its `---` header, set `.id` to the number GitHub assigned once it
@@ -376,6 +387,7 @@ The table lists results for ordinary commands. For schemas with several versions
 | `doctor` | With `--issue-transfers`, the final `taskalisk.doctor.issue_transfers` record previews witnessed address changes without writing. Incomplete runs omit the preview record. Regular output includes `taskalisk.doctor` (`outcome`, `errors`, `warnings`, `strict`, `ok`), then one `taskalisk.doctor.issue` for each subject that has findings, with its `findings`; `taskalisk.doctor.repositories` reports repository identity, never approving an alias <!-- claim: doctor-lines --> |
 | `compare-plans` | `taskalisk.plan_comparison`: what two profiles' plans of one bundle change <!-- claim: compare-plans-lines --> |
 | `neighborhood` | One `taskalisk.neighborhood` reports declared predecessors, direct successors, remaining blockers, holds and coverage from a saved graph. <!-- claim: neighborhood-lines --> |
+| `explore` | One `taskalisk.explore` reports the HTML page written from a compiled graph or a failed-plan backlog. <!-- claim: explore-lines --> |
 | `compare-repo-moves` | `taskalisk.repository_move_comparison`: baseline, candidate, graph and destination preflight; <!-- claim: compare-repo-moves-lines --> with `--rewrite-preflight --baseline FILE --alias-settings FILE`, `taskalisk.repository_rewrite_preflight` instead (`verdict: ready`), printed only when the baseline is alias-intact and the planned settings enrol every reached repository, so a moved repository's frontmatter may be rewritten; it reads only the two files <!-- claim: compare-repo-moves-rewrite-preflight-lines --> |
 | `budget-plan` | `taskalisk.budget_plan`: a cumulative merge budget plan (`recommended`, `requested_order`, `batch`) <!-- claim: budget-plan-lines --> |
 | `execute --preview-body OWNER/REPO#N` | `taskalisk.body_preview` pairs the LF-normalized `body` with its `body_sha256` and the `approved_body` value for `--approved-body`. Review the text before using that value. The preview grants no approval and stays out of the receipt. <!-- claim: execute-preview-body-lines --> |
@@ -502,8 +514,8 @@ the machine-local prefix rewritten.
 - Acting or citing needs the JSON run (above). For a read-only command, show
   the `--human` projection from a second, display-only run, or re-render the
   bundle
-  captured by that same acted-on run (`plan --capture-bundle`, then `plan --offline --from-bundle B
-  --human`; titles are not recorded in a bundle), and say which you showed.
+  captured by that same acted-on run (`plan --capture-bundle`, then the guarded bundle replay
+  below with `--human` appended. Titles are absent from bundles). Say which you showed.
   A display-only run is a separate run: it reads GitHub again and may
   differ. The acted-on JSON lines, or a re-render of their own bundle, are
   the record.
@@ -683,11 +695,15 @@ or a tracked file (doctrine 7).
    untrusted issue's title never appears (C3).
 
 4. **Capture, replay and diagnose a plan.**
-   ```bash
-   taskalisk plan --capture-bundle
-   taskalisk plan --offline --from-bundle "$bundle" --human
-   taskalisk doctor --bundle "$bundle" --human
+   For live capture run `taskalisk plan --capture-bundle`. To replay retained
+   observations, set `BUNDLE` to the saved `bundle.json` path and run
+
+   ```json
+   ["BIN", "--skill-contract", "CONTRACT", "plan", "--offline", "--from-bundle", "BUNDLE"]
    ```
+
+   Inspect the frontier and the run's `dag.json`. For separate diagnostics,
+   use `taskalisk doctor --bundle "$bundle" --human`.
    Capture saves `bundle.json` and `evaluation.json` in `.parley/receipts/<run>/`. Set `bundle`
    to the path to `bundle.json`. The evaluation record can
    be replayed with `plan --offline --from-record`. To fail on warnings in the

@@ -204,10 +204,40 @@ jobs:
           TASKALISK_TEST_GIT_LOCKS="$client" cargo test -p taskalisk --locked \
             --test git_locks_reservations --test git_locks_contention --test git_locks_renewal \
             --test git_locks_renewal_faults -- --ignored
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13.11'
+      - name: Exercise Linux and source-installed consumers
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/td08
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_INCREMENTAL: '0'
+        run: |
+          cargo_bin="$(rustup which cargo)"
+          export PATH="${cargo_bin%/*}:$PATH"
+          python tests/isolated_consumer.py --install-source --export "$RUNNER_TEMP/candidate.json"
+      - name: Retain portable consumer observations
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: candidate-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate.json
+          if-no-files-found: error
 
   rust-native:
     name: Rust native runner (macOS)
-    runs-on: macos-15
+    # Require an explicit non-fork flag. Missing fields compare loosely to false.
+    runs-on: >-
+      ${{ github.repository == 'taskalisk/taskalisk' &&
+          github.repository_id == '1450491487' &&
+          github.actor == 'flyingrobots' &&
+          github.actor_id == '1207477' &&
+          github.triggering_actor == 'flyingrobots' &&
+          ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+           (github.event_name == 'pull_request' &&
+            github.event.pull_request.user.id == 1207477 &&
+            github.event.pull_request.head.repo.id == 1450491487 &&
+            toJSON(github.event.pull_request.head.repo.fork) == 'false')) &&
+          'taskalisk-mac-desk' || 'macos-15' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -229,6 +259,61 @@ jobs:
             --skip sandboxed_socket_fixture --skip confined_model_client_fixture --skip usable_agent_fixture \
             --skip alias_agent_fixture
           cargo test -p taskalisk --locked --test runner_host_broker -- --ignored --skip confined_broker_client
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        if: runner.environment == 'github-hosted'
+        with:
+          python-version: '3.13.11'
+      - name: Verify preinstalled Python on mac-desk
+        if: runner.environment == 'self-hosted'
+        run: |
+          version="$(python --version)"
+          printf '%s\n' "$version"
+          test "$version" = 'Python 3.13.11'
+      - name: Exercise macOS consumer
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/td08
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_INCREMENTAL: '0'
+        run: python tests/isolated_consumer.py --export "$RUNNER_TEMP/candidate.json"
+      - name: Retain portable consumer observations
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: candidate-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate.json
+          if-no-files-found: error
+
+  windows-consumer:
+    name: Windows isolated consumer
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Keep embedded templates and contracts byte-identical to Git blobs.
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13.11'
+      - name: Exercise Windows consumer with the pinned Rust toolchain
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/td08
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_INCREMENTAL: '0'
+          PYTHONUTF8: '1'
+        run: |
+          rustup show active-toolchain
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/isolated_consumer.py --export "$env:RUNNER_TEMP/candidate.json"
+      - name: Retain portable consumer observations
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: candidate-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate.json
+          if-no-files-found: error
 
   rust-performance:
     name: Rust planning bounds (release)
