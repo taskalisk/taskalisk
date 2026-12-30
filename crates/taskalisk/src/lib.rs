@@ -51,6 +51,7 @@ mod compatibility;
 #[cfg(unix)]
 pub mod coordinator;
 mod create;
+pub mod dependency_benchmark;
 mod doctor;
 mod edit;
 mod explain;

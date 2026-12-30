@@ -45,11 +45,15 @@ def build(root: Path, target: str) -> tuple[Path, str]:
     source = root / "packages"
     cargo = Path(os.environ["CARGO_TARGET_DIR"]).resolve()
     subprocess.run(["cargo", "fetch", "--locked"], cwd=ROOT, check=True)
+    before_package_dirs = set(cargo.glob("package-*"))
     subprocess.run(
         [sys.executable, ROOT / "scripts/build_source_packages.py", "--out", source],
         cwd=ROOT,
         check=True,
     )
+    leaked_package_dirs = sorted(set(cargo.glob("package-*")) - before_package_dirs)
+    if leaked_package_dirs:
+        raise ValueError(f"ephemeral cargo package target leaked: {leaked_package_dirs}")
     subprocess.run(
         [
             "cargo",

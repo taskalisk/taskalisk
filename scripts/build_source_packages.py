@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import tarfile
+import uuid
 from pathlib import Path
 
 import tomllib
@@ -190,30 +191,35 @@ def build(root: Path, destination: Path, target: Path) -> None:
     destination.mkdir(parents=True, exist_ok=False)
     workspace = destination / "stage"
     members = stage(root, workspace)
-    subprocess.run(
-        [
-            "cargo",
-            "package",
-            "--workspace",
-            "--locked",
-            "--offline",
-            "--target-dir",
-            str(target),
-        ],
-        cwd=workspace,
-        check=True,
-    )
-    archives = destination / "archives"
-    archives.mkdir()
+    package_target = target / f"package-{uuid.uuid4().hex}"
+    package_target.mkdir(parents=True, exist_ok=False)
     listings = {}
-    for name, source in members.items():
-        version = tomllib.loads((source / "Cargo.toml").read_text(encoding="utf-8"))[
-            "package"
-        ]["version"]
-        filename = f"{name}-{version}.crate"
-        archive = archives / filename
-        shutil.copyfile(target / "package" / filename, archive)
-        listings[filename] = check_archive(archive, source)
+    archives = destination / "archives"
+    try:
+        subprocess.run(
+            [
+                "cargo",
+                "package",
+                "--workspace",
+                "--locked",
+                "--offline",
+                "--target-dir",
+                str(package_target),
+            ],
+            cwd=workspace,
+            check=True,
+        )
+        archives.mkdir()
+        for name, source in members.items():
+            version = tomllib.loads((source / "Cargo.toml").read_text(encoding="utf-8"))[
+                "package"
+            ]["version"]
+            filename = f"{name}-{version}.crate"
+            archive = archives / filename
+            shutil.copyfile(package_target / "package" / filename, archive)
+            listings[filename] = check_archive(archive, source)
+    finally:
+        shutil.rmtree(package_target, ignore_errors=True)
     shutil.copyfile(root / "Cargo.lock", archives / "workspace-lock.toml")
     (archives / "SHA256SUMS").write_text(
         "".join(

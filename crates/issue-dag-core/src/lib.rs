@@ -18,6 +18,7 @@ mod batch;
 mod body;
 mod carrier;
 mod create;
+pub mod create_inventory;
 mod edit;
 mod finding;
 mod forge;
@@ -50,6 +51,13 @@ pub use batch::{
 pub use body::{BODY_WARNINGS, BodyWarning, body_warnings, body_warnings_through};
 pub use carrier::{Block, Entry, Integer, Parse, Slot, Value, parse, trim};
 pub use create::{CreateFailure, ForgeCreate, TaskDraft};
+pub use create_inventory::{
+    CreateInventory, DEFAULT_INVENTORY_MAX_PAGES, DEFAULT_INVENTORY_PAGE_SIZE, FrontmatterState,
+    IncompleteReason, InventoryCounts, InventoryCoverage, InventoryGraphContext, InventoryIssue,
+    InventoryLimitError, InventoryLimits, InventoryRepository, InventoryRevision,
+    InventoryWorkState, MAX_INVENTORY_PAGE_SIZE, MAX_INVENTORY_PAGES, RawInventoryIssue,
+    RawInventoryObservation, compile_inventory,
+};
 pub use edit::{
     AliasEditRefusal, Checked, Conflict, EditRefusal, ForgeWrite, Proposed, check_alias_edit,
     check_edit, check_edit_with_profile, recheck, reread_edit_body, writer_admitted,
