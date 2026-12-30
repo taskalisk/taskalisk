@@ -126,6 +126,7 @@ pub fn render(line: &Value) -> Option<String> {
         )),
         "neighborhood" => Some(neighborhood(line)),
         "capabilities" => Some(crate::capabilities::prose(line)),
+        "create_inventory" => Some(create_inventory(line)),
         "explore" => Some(explore(line)),
         "batch" => Some(batch(line)),
         "node" | "wave" | "edge" => Some(String::new()),
@@ -543,6 +544,62 @@ fn explore(line: &Value) -> String {
     } else {
         format!("Saved {} nodes to {}.", line["nodes"], hs(&line["path"]))
     }
+}
+
+fn create_inventory(line: &Value) -> String {
+    let requested = hs(&line["repository"]["requested"]);
+    let canonical = if line["repository"]["canonical"].is_string() {
+        hs(&line["repository"]["canonical"])
+    } else {
+        "unverified".to_owned()
+    };
+    let cov = &line["coverage"];
+    let pages_read = &cov["pages_read"];
+    let max_pages = &cov["max_pages"];
+    let collected = &cov["issues_collected"];
+    let excluded = &cov["excluded_pull_requests"];
+    let header = if cov["complete"] == true {
+        format!(
+            "Issue inventory for {requested} (canonical {canonical}): complete ({pages_read}/{max_pages} page(s), {collected} issue(s), {excluded} pull request(s) excluded)"
+        )
+    } else {
+        let reasons = texts(&cov["reasons"]).join(", ");
+        format!(
+            "Issue inventory for {requested} (canonical {canonical}): incomplete ({reasons}) — partial scan cannot certify that no matching issue exists ({pages_read}/{max_pages} page(s), {collected} issue(s), {excluded} pull request(s) excluded)"
+        )
+    };
+    let counts = &line["counts"];
+    let mut lines = vec![
+        header,
+        format!("Fingerprint: {}", hs(&line["inventory_fingerprint"])),
+        format!(
+            "Counts: {} total, {} open, {} closed, {} modeled, {} unmodeled, {} parked, {} completed, {} declined, {} reopened",
+            counts["total"],
+            counts["open"],
+            counts["closed"],
+            counts["modeled"],
+            counts["unmodeled"],
+            counts["parked"],
+            counts["completed"],
+            counts["declined"],
+            counts["reopened"],
+        ),
+    ];
+    let issues: Vec<_> = line["issues"].as_array().into_iter().flatten().collect();
+    if issues.is_empty() {
+        lines.push("  (no issues observed)".to_owned());
+    } else {
+        for item in issues {
+            lines.push(format!(
+                "  {}  [{}]  {}  {}",
+                hs(&item["id"]),
+                hs(&item["work_state"]),
+                hs(&item["graph"]["frontmatter"]),
+                hs(&item["title"]),
+            ));
+        }
+    }
+    lines.join("\n")
 }
 
 fn neighborhood(line: &Value) -> String {
